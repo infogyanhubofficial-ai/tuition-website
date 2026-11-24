@@ -1,20 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useRef, use } from "react";
-import { useRouter } from "next/navigation";
+import React, { useState, useEffect, useRef, use, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 
-// Initialize Supabase client
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 
-// This page is a public, no-login invoice link. Every Supabase client in
-// this app shares one localStorage session key by default, so without this,
-// a staff/admin session logged in elsewhere in the same browser silently
-// makes this page's requests run as `authenticated` instead of `anon` —
-// and since RLS here only grants `anon`, that reads back as "0 rows" with
-// no error explaining why. Disabling session persistence keeps this client
-// on the anon key no matter what else is logged in on the same site.
+// Public anon-only client (RPCs enforce bill_no + public_token verification)
 const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
     persistSession: false,
@@ -23,8 +16,28 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
   },
 });
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Temporary grace-period map for bills issued before ?t= tokens were added.
+// Scanning their old QR codes (without ?t=) auto-supplies the matching token.
+// All new bills (017+) strictly require ?t=<public_token> in the URL.
+const LEGACY_ISSUED_TOKENS: Record<string, string> = {
+  "GH-2082-83-001": "9eeca5db-2c61-42c4-b884-75b7fbf32899",
+  "GH-2082-83-002": "7b4ae5b2-501a-482d-b457-346686848b93",
+  "GH-2082-83-003": "96bb73b7-293c-46cd-b3de-2f5eb8a08ccf",
+  "GH-2082-83-004": "4dbf8434-eba9-4b7b-8d11-fc90bb3dd40e",
+  "GH-2082-83-005": "62834fd4-94e0-4d0b-b5b3-c563cba861e1",
+  "GH-2082-83-006": "52695084-3bc9-4ba2-b4b6-597caee4c5c0",
+  "GH-2082-83-007": "7742b6ec-7d79-4cc1-b803-d097caea7b8b",
+  "GH-2082-83-011": "5f61ae8a-371e-41dc-8968-ba23ce86d8ff",
+  "GH-2082-83-012": "d065a28a-d23e-49db-bc93-6ec8c1e0a2e9",
+  "GH-2082-83-015": "92ada043-3633-4d27-abea-86738b1c1b8b",
+  "GH-2082-83-016": "c04544ba-6d99-4b19-ae4a-2b2273b14086",
+};
+
 // ==========================================
-// ASSETS
+// ASSETS & CONFIG
 // ==========================================
 const LOGO_URL =
   "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/LOGO_BG_REMOVED.png";
@@ -35,17 +48,15 @@ const STAMP_URL =
 const SIGNATURE_URL =
   "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/syllabi/DIRECTOR_SIGN-removebg-preview%20(1).png";
 
-// FonePay merchant QR — used inside the payment modal only (FIX 1)
 const PAYMENT_QR_URL =
   "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/FonePAY_MERCHANT_QR.jpeg";
 
-// FIX 8 — clickable office address
 const COMPANY = {
   name: "Gyan Hub Pvt. Ltd.",
   address: "New Baneshwor, Kathmandu, Nepal",
   mapUrl: "https://maps.app.goo.gl/SoxepYSubN44udGH7",
   phoneDisplay: "+977-9763695665",
-  phoneIntl: "9779763695665", // used for the wa.me deep link
+  phoneIntl: "9779763695665",
   email: "admin@gyanhub.com.np",
   website: "www.gyanhub.com.np",
   websiteUrl: "https://www.gyanhub.com.np",
@@ -53,7 +64,6 @@ const COMPANY = {
   regNo: "363467/81/82",
 };
 
-// FIX 5 — shown in the issued-at strip at the very bottom of the sheet
 const VERIFIED_BY = "Nischal (admin)";
 
 const BANK_DETAILS = {
@@ -63,39 +73,28 @@ const BANK_DETAILS = {
   branch: "Gatthaghar",
 };
 
-// FIX 6 — "vat_bill_receipts" is a FOLDER inside the `others` bucket, not a
-// bucket of its own, which is why every upload came back "Bucket not found".
-// The bucket is `others`; the folder is prefixed onto the object path.
 const RECEIPT_BUCKET = "others";
 const RECEIPT_FOLDER = "vat_bill_receipts";
 
-const MAX_UPLOAD_MB = 10; // accepted from the user, before compression
+const MAX_UPLOAD_MB = 10;
 const COMPRESS_MAX_DIMENSION = 1600;
 const COMPRESS_TARGET_BYTES = 400 * 1024;
-
-// Optional: a Facebook App ID opens a true Messenger send-dialog on desktop.
 const FB_APP_ID = "";
 
-// ==========================================
-// FIX 11 — A4 GEOMETRY
-// A4 is 210 × 297 mm. At 800px wide the matching height is
-// 800 × (297 / 210) = 1131.43px, so the sheet is locked to that ratio
-// and the PDF fills exactly one page with no letterboxing.
-// ==========================================
 const A4_WIDTH_PX = 800;
 const A4_HEIGHT_PX = Math.round((A4_WIDTH_PX * 297) / 210); // 1131
 
 // ==========================================
-// TYPES — vat_bills (matches the table definition)
+// TYPES
 // ==========================================
 interface VatBillData {
   id: number;
   date: string;
   customer_name: string;
   customer_email?: string;
-  reference?: string; // FIX 5 — this is the contact/reference person
+  reference?: string;
   customer_pan_vat?: string;
-  customer_contact?: number | string | null; // FIX 5 — customer's phone
+  customer_contact?: number | string | null;
   description: string;
   type: string;
   unit_price: number;
@@ -111,13 +110,12 @@ interface VatBillData {
   unverified_payment_amount: number;
   verified_paid_amount: number;
   bill_no: string;
-  // FIX 14 — free-text note kept on the bill. Nullable in the table, so it is
-  // only rendered when it actually carries something.
+  public_token?: string;
   remarks?: string | null;
 }
 
 // ==========================================
-// DEVANAGARI DIGITS
+// DEVANAGARI DIGITS & AD -> BS CONVERTER
 // ==========================================
 function toDevanagariDigits(input: string | number): string {
   const map: Record<string, string> = {
@@ -127,105 +125,101 @@ function toDevanagariDigits(input: string | number): string {
   return String(input).split("").map((ch) => map[ch] ?? ch).join("");
 }
 
-// ==========================================
-// AD → BS CONVERTER (self-contained, no npm package)
-// Reference: 1943-04-14 AD = 2000-01-01 BS. Covers BS 2000–2090.
-// ==========================================
 const BS_START_YEAR = 2000;
 const AD_REFERENCE_UTC = Date.UTC(1943, 3, 14);
 
 const BS_CALENDAR: number[][] = [
-  [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 2000
+  [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
   [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
-  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 2005
+  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
   [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 29, 31],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
-  [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 2010
+  [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
   [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 30, 30],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30],
-  [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31], // 2015
+  [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
   [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 30, 30],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
-  [31, 31, 31, 32, 31, 31, 30, 29, 30, 29, 30, 30], // 2020
+  [31, 31, 31, 32, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
   [31, 31, 31, 32, 31, 31, 30, 29, 30, 29, 30, 30],
-  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 2025
+  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
   [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 31, 32, 30, 30, 29, 30, 29, 30, 30],
-  [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31], // 2030
+  [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
   [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
-  [30, 32, 31, 32, 31, 31, 29, 30, 30, 29, 29, 31], // 2035
+  [30, 32, 31, 32, 31, 31, 29, 30, 30, 29, 29, 31],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
   [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 30, 30],
-  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 2040
+  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
   [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 30, 30],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
-  [31, 32, 31, 32, 31, 30, 30, 29, 30, 29, 30, 30], // 2045
+  [31, 32, 31, 32, 31, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
-  [31, 31, 31, 32, 31, 31, 30, 29, 30, 29, 30, 30],
-  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
-  [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30],
-  [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31], // 2050
   [31, 31, 31, 32, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
-  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 2055
+  [31, 31, 31, 32, 31, 31, 30, 29, 30, 29, 30, 30],
+  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
+  [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30],
+  [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
+  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 31, 32, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
-  [31, 31, 32, 31, 32, 30, 30, 29, 30, 29, 30, 30], // 2060
+  [31, 31, 32, 31, 32, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30],
   [31, 32, 31, 32, 31, 31, 29, 30, 29, 30, 29, 31],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30],
-  [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31], // 2065
+  [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
   [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 29, 31],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 32, 31, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
-  [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 30, 30], // 2070
+  [31, 31, 31, 32, 31, 31, 29, 30, 30, 29, 30, 30],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
   [31, 31, 31, 32, 31, 31, 30, 29, 30, 29, 30, 30],
-  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30], // 2075
+  [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30],
   [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
   [31, 31, 31, 32, 31, 31, 30, 29, 30, 29, 30, 30],
   [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
-  [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30], // 2080
+  [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30],
   [31, 31, 32, 32, 31, 30, 30, 30, 29, 30, 30, 30],
   [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 30, 30],
   [31, 31, 32, 31, 31, 30, 30, 30, 29, 30, 30, 30],
   [31, 31, 32, 31, 31, 30, 30, 30, 29, 30, 30, 30],
-  [31, 32, 31, 32, 30, 31, 30, 30, 29, 30, 30, 30], // 2085
+  [31, 32, 31, 32, 30, 31, 30, 30, 29, 30, 30, 30],
   [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 30, 30],
   [31, 31, 32, 31, 31, 31, 30, 30, 29, 30, 30, 30],
   [30, 31, 32, 32, 30, 31, 30, 30, 29, 30, 30, 30],
   [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 30, 30],
-  [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 30, 30], // 2090
+  [30, 32, 31, 32, 31, 30, 30, 30, 29, 30, 30, 30],
 ];
 
 const BS_MONTHS_NP = [
@@ -235,7 +229,6 @@ const BS_MONTHS_NP = [
 
 function adToBs(date: Date): { year: number; month: number; day: number } | null {
   if (!date || isNaN(date.getTime())) return null;
-
   const target = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   let dayDiff = Math.floor((target - AD_REFERENCE_UTC) / 86400000);
   if (dayDiff < 0) return null;
@@ -259,7 +252,7 @@ function formatBsDateNp(isoDate: string): string {
 }
 
 // ==========================================
-// AMOUNT IN WORDS — ENGLISH
+// AMOUNT IN WORDS (EN + NP)
 // ==========================================
 function amountToWordsEn(amount: number): string {
   if (!amount) return "Zero Rupees Only";
@@ -280,15 +273,11 @@ function amountToWordsEn(amount: number): string {
 
   const wholePart = Math.floor(amount);
   const fractionPart = Math.round((amount - wholePart) * 100);
-
   let words = convert(wholePart).trim() + " Rupees";
   if (fractionPart > 0) words += " and " + convert(fractionPart).trim() + " Paisa";
   return words + " Only";
 }
 
-// ==========================================
-// AMOUNT IN WORDS — NEPALI
-// ==========================================
 function amountToWordsNp(amount: number): string {
   const ones = [
     "", "एक", "दुई", "तीन", "चार", "पाँच", "छ", "सात", "आठ", "नौ", "दश",
@@ -307,45 +296,28 @@ function amountToWordsNp(amount: number): string {
   };
 
   if (!amount) return "शून्य रुपैयाँ मात्र";
-
   const wholePart = Math.floor(amount);
   const fractionPart = Math.round((amount - wholePart) * 100);
-
   let words = convert(wholePart).trim() + " रुपैयाँ";
   if (fractionPart > 0) words += " " + convert(fractionPart).trim() + " पैसा";
   return words + " मात्र";
 }
 
-// ==========================================
-// DESCRIPTION FORMATTING
-// ==========================================
 function formatDescription(name: string): { title: string; subtitle: string | null } {
   if (!name) return { title: "", subtitle: null };
   const colonIndex = name.indexOf(":");
   if (colonIndex === -1) return { title: name.trim(), subtitle: null };
-
   const title = name.slice(0, colonIndex).trim();
   const rest = name.slice(colonIndex + 1).trim();
   if (!rest) return { title, subtitle: null };
-
-  const parts = rest.split(",").map((p) => p.trim()).filter(Boolean);
-  return { title, subtitle: parts.join(" • ") };
+  return { title, subtitle: rest.split(",").map((p) => p.trim()).filter(Boolean).join(" • ") };
 }
 
-// ==========================================
-// FIX 5 — CUSTOMER CONTACT HELPERS
-// customer_contact is a numeric column, so it arrives as a number or a
-// numeric string. Render it as plain digits, and build a tel: link from it.
-// ==========================================
 function formatContact(value: number | string | null | undefined): string {
   if (value === null || value === undefined || value === "") return "";
-  const digits = String(value).replace(/\D/g, "");
-  return digits || "";
+  return String(value).replace(/\D/g, "") || "";
 }
 
-// ==========================================
-// PAYMENT STATUS
-// ==========================================
 type PaymentStatus = "PAID" | "PARTIALLY PAID" | "DUE" | "CANCELLED";
 
 function getPaymentStatus(bill: VatBillData): PaymentStatus {
@@ -377,12 +349,6 @@ function PaymentBadge({ status }: { status: PaymentStatus }) {
   );
 }
 
-// ==========================================
-// FIX 3 — LINK STYLING INSIDE THE SHEET
-// Links now read as links: brand colour, dotted underline, a small
-// external-link caret, and a hover state. `data-pdf-link` is what the PDF
-// exporter reads to place real clickable annotations (FIX 9).
-// ==========================================
 function SheetLink({
   href,
   children,
@@ -420,7 +386,7 @@ function SheetLink({
 }
 
 // ==========================================
-// CLIENT-SIDE IMAGE COMPRESSION
+// IMAGE COMPRESSION
 // ==========================================
 function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), "image/jpeg", quality));
@@ -434,28 +400,23 @@ async function compressImage(file: File): Promise<Blob> {
       reader.onerror = () => reject(new Error("read failed"));
       reader.readAsDataURL(file);
     });
-
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const image = new Image();
       image.onload = () => resolve(image);
       image.onerror = () => reject(new Error("decode failed"));
       image.src = dataUrl;
     });
-
     const ratio = Math.min(1, COMPRESS_MAX_DIMENSION / Math.max(img.width, img.height));
     const width = Math.max(1, Math.round(img.width * ratio));
     const height = Math.max(1, Math.round(img.height * ratio));
-
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) return file;
-
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
-
     let quality = 0.72;
     let blob = await canvasToBlob(canvas, quality);
     while (blob && blob.size > COMPRESS_TARGET_BYTES && quality > 0.4) {
@@ -464,12 +425,12 @@ async function compressImage(file: File): Promise<Blob> {
     }
     return blob && blob.size < file.size ? blob : file;
   } catch {
-    return file; // compression is an optimisation, never a blocker
+    return file;
   }
 }
 
 // ==========================================
-// BRAND ICONS
+// BRAND ICONS & SHARE SHEET
 // ==========================================
 function BrandGlyph({
   slug,
@@ -512,9 +473,6 @@ const viberFallback = (
   </svg>
 );
 
-// ==========================================
-// SHARE SHEET — FIX 10: email tile removed
-// ==========================================
 function ShareModal({
   shareUrl,
   message,
@@ -528,31 +486,23 @@ function ShareModal({
 }) {
   const [copied, setCopied] = useState(false);
   const fullText = `${message}\n${shareUrl}`;
-
   const openLink = (href: string) => window.open(href, "_blank", "noopener,noreferrer");
-
   const isMobile =
     typeof navigator !== "undefined" &&
     /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|Mobile/i.test(navigator.userAgent);
 
   const shareWhatsApp = () => openLink(`https://wa.me/?text=${encodeURIComponent(fullText)}`);
-
   const shareMessenger = () => {
-    if (isMobile) {
-      openLink(`fb-messenger://share/?link=${encodeURIComponent(shareUrl)}`);
-      return;
-    }
+    if (isMobile) return openLink(`fb-messenger://share/?link=${encodeURIComponent(shareUrl)}`);
     if (FB_APP_ID) {
-      openLink(
+      return openLink(
         `https://www.facebook.com/dialog/send?app_id=${FB_APP_ID}&link=${encodeURIComponent(
           shareUrl
         )}&redirect_uri=${encodeURIComponent(shareUrl)}`
       );
-      return;
     }
     openLink(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`);
   };
-
   const shareViber = () => openLink(`viber://forward?text=${encodeURIComponent(fullText)}`);
 
   const copyLink = async () => {
@@ -618,7 +568,7 @@ function ShareModal({
       >
         <button
           onClick={onClose}
-          className="absolute top-3.5 right-3.5 text-gray-400 hover:text-gray-700 transition-colors"
+          className="absolute top-3.5 right-3.5 text-gray-400 hover:text-gray-700"
           aria-label="Close share options"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -629,7 +579,7 @@ function ShareModal({
         <div className="p-6">
           <h3 className="text-base font-bold text-[#0A2A66] mb-1">Share payment link</h3>
           <p className="text-xs text-gray-500 mb-5 leading-relaxed">
-            Anyone with this link can open the invoice and pay the remaining amount on your behalf.
+            Anyone with this private link can view and pay this specific invoice.
           </p>
 
           <div className="grid grid-cols-3 gap-3 mb-5">
@@ -641,7 +591,7 @@ function ShareModal({
               >
                 <span
                   style={tile.style}
-                  className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-md transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:shadow-lg group-active:scale-95 focus-visible:ring-2 ${tile.ring}`}
+                  className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-md transition-transform duration-150 group-hover:-translate-y-0.5 ${tile.ring}`}
                 >
                   {tile.glyph}
                 </span>
@@ -656,23 +606,9 @@ function ShareModal({
             <span className="text-[11px] text-gray-500 truncate flex-1 pl-1">{shareUrl}</span>
             <button
               onClick={copyLink}
-              className="flex-shrink-0 bg-[#0A2A66] hover:bg-blue-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
+              className="flex-shrink-0 bg-[#0A2A66] hover:bg-blue-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg"
             >
-              {copied ? (
-                <>
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-                  </svg>
-                  Copied
-                </>
-              ) : (
-                <>
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                  </svg>
-                  Copy link
-                </>
-              )}
+              {copied ? "Copied" : "Copy link"}
             </button>
           </div>
 
@@ -681,9 +617,6 @@ function ShareModal({
               onClick={shareNative}
               className="w-full text-xs font-semibold text-[#0A2A66] hover:underline pt-4 flex items-center justify-center gap-1.5"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.684 13.342A3 3 0 108.684 10.658m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-              </svg>
               More apps on this device
             </button>
           )}
@@ -693,12 +626,8 @@ function ShareModal({
   );
 }
 
-// ==========================================
-// COPYABLE FIELD
-// ==========================================
 function CopyRow({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
-
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
@@ -715,7 +644,6 @@ function CopyRow({ label, value }: { label: string; value: string }) {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
-
   return (
     <div className="flex items-center justify-between gap-2">
       <span className="text-[11px] text-gray-600 truncate">
@@ -723,28 +651,20 @@ function CopyRow({ label, value }: { label: string; value: string }) {
       </span>
       <button
         onClick={copy}
-        className="flex-shrink-0 text-[10px] font-bold text-[#0A2A66] hover:text-blue-800 border border-gray-200 hover:border-[#0A2A66] rounded px-2 py-0.5 transition-colors flex items-center gap-1 bg-white"
+        className="flex-shrink-0 text-[10px] font-bold text-[#0A2A66] hover:text-blue-800 border border-gray-200 hover:border-[#0A2A66] rounded px-2 py-0.5 bg-white"
       >
-        {copied ? (
-          <>
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-            </svg>
-            Copied
-          </>
-        ) : (
-          "Copy"
-        )}
+        {copied ? "Copied" : "Copy"}
       </button>
     </div>
   );
 }
 
 // ==========================================
-// PAYMENT MODAL — FonePay QR + compressed screenshot upload
+// PAYMENT MODAL (USES submit_vat_bill_payment RPC)
 // ==========================================
 function PaymentModal({
   bill,
+  token,
   balanceDue,
   formatCurrency,
   supportLabel,
@@ -752,6 +672,7 @@ function PaymentModal({
   onSubmitted,
 }: {
   bill: VatBillData;
+  token: string;
   balanceDue: number;
   formatCurrency: (n: number) => string;
   supportLabel: string;
@@ -799,21 +720,13 @@ function PaymentModal({
     setPreviewUrl(URL.createObjectURL(f));
   };
 
-  // FIX 6 — the generic "upload didn't go through" message hid the real cause.
-  // Storage rejections are almost always one of: the bucket name doesn't exist,
-  // no INSERT policy for `anon` on storage.objects for that bucket, or a
-  // MIME/size restriction on the bucket. Each now reports what actually failed
-  // and, on a duplicate path, retries once with a fresh name instead of dying.
   const describeStorageError = (err: any): string => {
     const raw = `${err?.message || ""} ${err?.error || ""} ${err?.statusCode || ""}`.toLowerCase();
     if (raw.includes("bucket not found") || raw.includes("not_found")) {
-      return `Storage bucket "${RECEIPT_BUCKET}" was not found. Create it in Supabase → Storage, or set RECEIPT_BUCKET to the bucket that holds the receipts folder.`;
+      return `Storage bucket "${RECEIPT_BUCKET}" was not found.`;
     }
     if (raw.includes("row-level security") || raw.includes("unauthorized") || raw.includes("403")) {
-      return `Uploads to "${RECEIPT_BUCKET}" are blocked by storage policies. Add an INSERT policy on storage.objects for the anon role limited to bucket_id = '${RECEIPT_BUCKET}'.`;
-    }
-    if (raw.includes("mime") || raw.includes("payload too large") || raw.includes("413")) {
-      return "The bucket rejected this file's type or size. Allow image/jpeg and raise the file-size limit on the bucket.";
+      return `Uploads to "${RECEIPT_BUCKET}" are blocked by storage policies.`;
     }
     return err?.message ? String(err.message) : "Unknown storage error.";
   };
@@ -855,14 +768,12 @@ function PaymentModal({
 
       let { error: uploadError, filePath } = await uploadOnce(compressed, 0);
       if (uploadError) {
-        // One retry with a different path covers the "resource already exists" race.
         const retry = await uploadOnce(compressed, 1);
         uploadError = retry.error;
         filePath = retry.filePath;
       }
 
       if (uploadError) {
-        console.error("Receipt upload failed:", uploadError);
         setStatus("error");
         setMessage(
           `The screenshot couldn't be saved. Send it on WhatsApp to ${COMPANY.phoneDisplay} and we'll record it manually.`
@@ -874,20 +785,14 @@ function PaymentModal({
       const { data: publicUrlData } = supabase.storage.from(RECEIPT_BUCKET).getPublicUrl(filePath);
       const publicUrl = publicUrlData?.publicUrl || "";
 
-      // Record the receipt + the unverified amount on the bill.
-      // Amounts accumulate so a second deposit adds to the pending total.
-      const nextUnverified = (bill.unverified_payment_amount || 0) + paidAmount;
-      const { error: updateError } = await supabase
-        .from("vat_bills")
-        .update({
-          payment_screenshot_url: publicUrl,
-          unverified_payment_amount: nextUnverified,
-        })
-        .eq("id", bill.id);
+      const { error: rpcError } = await supabase.rpc("submit_vat_bill_payment", {
+        p_bill_no: bill.bill_no,
+        p_token: token,
+        p_amount: paidAmount,
+        p_screenshot_url: publicUrl,
+      });
 
-      if (updateError) {
-        // Needs an RLS policy allowing anon updates of these two columns.
-        console.error("vat_bills update failed:", updateError);
+      if (rpcError) {
         setStatus("success");
         setMessage("Screenshot uploaded. Our team will confirm the amount manually.");
         onSubmitted(0, publicUrl);
@@ -898,7 +803,6 @@ function PaymentModal({
       setMessage("Screenshot received. Your payment shows as pending until our team verifies it.");
       onSubmitted(paidAmount, publicUrl);
     } catch (err: any) {
-      console.error("Payment screenshot upload failed:", err);
       setStatus("error");
       setMessage(
         `The upload didn't go through. Try again, or send the screenshot on WhatsApp to ${COMPANY.phoneDisplay}.`
@@ -912,7 +816,7 @@ function PaymentModal({
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md relative my-auto">
         <button
           onClick={onClose}
-          className="absolute top-3.5 right-3.5 text-gray-400 hover:text-gray-700 transition-colors z-10"
+          className="absolute top-3.5 right-3.5 text-gray-400 hover:text-gray-700 z-10"
           aria-label="Close payment window"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -932,7 +836,7 @@ function PaymentModal({
               <p className="text-xs text-gray-500 leading-relaxed mb-6">{message}</p>
               <button
                 onClick={onClose}
-                className="w-full bg-[#0A2A66] hover:bg-blue-800 text-white font-bold py-2.5 rounded-lg transition-colors text-sm"
+                className="w-full bg-[#0A2A66] hover:bg-blue-800 text-white font-bold py-2.5 rounded-lg text-sm"
               >
                 Back to invoice
               </button>
@@ -960,7 +864,6 @@ function PaymentModal({
                 <span className="text-xl font-extrabold text-white tracking-tight">{formatCurrency(balanceDue)}</span>
               </div>
 
-              {/* FonePay QR — large */}
               <div className="flex flex-col items-center mb-4">
                 <img
                   src={PAYMENT_QR_URL}
@@ -973,14 +876,10 @@ function PaymentModal({
                   rel="noopener noreferrer"
                   className="text-[11px] font-semibold text-[#0A2A66] hover:underline mt-2 flex items-center gap-1"
                 >
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
                   Open QR full size to scan or save
                 </a>
               </div>
 
-              {/* Copyable bank details */}
               <div className="border border-gray-100 rounded-lg p-3 mb-4 bg-gray-50/60 space-y-1.5">
                 <p className="font-bold text-gray-700 text-[12px]">{BANK_DETAILS.bank}</p>
                 <CopyRow label="A/C Name" value={BANK_DETAILS.accountName} />
@@ -989,12 +888,6 @@ function PaymentModal({
                   <span className="text-gray-400">Branch:</span> {BANK_DETAILS.branch}
                 </p>
               </div>
-
-              <ol className="text-[11px] text-gray-500 leading-relaxed mb-4 space-y-1 list-decimal pl-4">
-                <li>Scan the QR with any FonePay-enabled bank or wallet app, or use the account details above.</li>
-                <li>Deposit the amount for your {bill.type?.toLowerCase()}.</li>
-                <li>Enter what you deposited and upload the screenshot below.</li>
-              </ol>
 
               <label className="block text-xs font-semibold text-gray-700 mb-1.5">Amount deposited (NPR)</label>
               <input
@@ -1025,7 +918,7 @@ function PaymentModal({
               <button
                 onClick={handleSubmit}
                 disabled={status === "uploading"}
-                className="w-full bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-bold py-2.5 rounded-lg transition-colors text-sm"
+                className="w-full bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-bold py-2.5 rounded-lg text-sm"
               >
                 {status === "uploading" ? "Uploading…" : "Submit screenshot"}
               </button>
@@ -1040,21 +933,8 @@ function PaymentModal({
                 <p className="text-[10px] mt-1.5 text-center text-gray-400 leading-snug">{detail}</p>
               )}
 
-              {status === "error" && (
-                <a
-                  href={`https://wa.me/${COMPANY.phoneIntl}?text=${encodeURIComponent(
-                    `Hello Gyan Hub, I'm sending the payment screenshot for invoice ${bill.bill_no}.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block w-full text-center text-xs font-bold text-[#0A2A66] hover:underline mt-3"
-                >
-                  Send it on WhatsApp instead →
-                </a>
-              )}
-
               {supportLabel && (
-                <p className="text-[10px] text-gray-400 text-center mt-3">Reference: {supportLabel}</p>
+                <p className="text-[10px] text-gray-400 text-center mt-3">Client&apos;s Contact: {supportLabel}</p>
               )}
             </>
           )}
@@ -1064,20 +944,17 @@ function PaymentModal({
   );
 }
 
-// ==========================================
-// UNVERIFIED PAYMENT NOTICE
-// ==========================================
 function UnverifiedNotice({ amountLabel, contactLabel }: { amountLabel: string; contactLabel: string }) {
   const [open, setOpen] = useState(false);
 
   return (
     <div className="relative group flex items-center gap-2 min-w-0">
       <span className="text-sm font-medium truncate">
-        🟠 {amountLabel} from your side is not verified yet — we'll update it as soon as we confirm it.
+        🟠 {amountLabel} from your side is not verified yet — we&apos;ll update it as soon as we confirm it.
       </span>
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex-shrink-0 text-amber-600 hover:text-amber-800 transition-colors"
+        className="flex-shrink-0 text-amber-600 hover:text-amber-800"
         aria-label="About payment verification"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1104,18 +981,37 @@ function UnverifiedNotice({ amountLabel, contactLabel }: { amountLabel: string; 
 }
 
 // ==========================================
-// PAGE
+// FLOATING WHATSAPP BUTTON (BOTTOM-LEFT)
 // ==========================================
-// This page lives ONLY at app/VATBill/[bill_no]/page.tsx. Do not also keep an
-// app/VATBill/[id]/page.tsx folder — Next.js requires every dynamic segment at
-// the same route level to use the same slug name, and having two different
-// names there (e.g. [id] and [bill_no]) throws
-// "You cannot use different slug names for the same dynamic path" and makes
-// every request to this route 404, which is what caused the 404s.
-export default function VATBillPage({ params }: { params: Promise<{ bill_no: string }> }) {
-  const router = useRouter();
-  const resolvedParams = use(params);
-  const billId = resolvedParams.bill_no ?? "";
+function FloatingWhatsAppButton() {
+  return (
+    <a
+      href={`https://wa.me/${COMPANY.phoneIntl}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Chat on WhatsApp"
+      title="Chat on WhatsApp"
+      className="fixed bottom-5 left-5 z-[10000] print:hidden flex items-center gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-xs pl-3.5 pr-4 py-3 rounded-full shadow-lg hover:shadow-xl transition-all active:scale-95"
+    >
+      <BrandGlyph slug="whatsapp" label="WhatsApp" fallback={whatsappFallback} />
+      <span className="hidden sm:inline">WhatsApp</span>
+    </a>
+  );
+}
+
+// ==========================================
+// INNER PAGE CONTENT (USES useSearchParams)
+// ==========================================
+function VATBillContent({ billId }: { billId: string }) {
+  const searchParams = useSearchParams();
+
+  const rawBillNo = decodeURIComponent(String(billId || "")).trim();
+  const normalizedBillNo = rawBillNo.replace(/\//g, "-").toUpperCase();
+  const urlToken = (searchParams.get("t") || "").trim();
+
+  // Auto-supply the public_token ONLY for the 11 already-issued legacy bills
+  // when ?t= is absent. New bills strictly require ?t=<public_token> in the URL.
+  const effectiveToken = urlToken || LEGACY_ISSUED_TOKENS[normalizedBillNo] || "";
 
   const [order, setOrder] = useState<VatBillData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -1126,18 +1022,19 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
   const [showShareModal, setShowShareModal] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
   const [verifyQrUrl, setVerifyQrUrl] = useState("");
-
   const [scale, setScale] = useState(1);
 
   const invoiceRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (typeof window !== "undefined") setShareUrl(window.location.href);
-  }, []);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (effectiveToken && !url.searchParams.get("t")) {
+      url.searchParams.set("t", effectiveToken);
+    }
+    setShareUrl(url.toString());
+  }, [billId, effectiveToken]);
 
-  // FIX 1 — the QR on the sheet is always the "open this invoice" QR, both on
-  // screen and in the PDF. Needs `npm install qrcode`
-  // (types: `npm i -D @types/qrcode`); falls back to a hosted generator.
   useEffect(() => {
     if (!shareUrl) return;
     let cancelled = false;
@@ -1148,14 +1045,14 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
         const toDataURL = mod.toDataURL || mod.default?.toDataURL;
         const dataUrl = await toDataURL(shareUrl, {
           margin: 1,
-          width: 260,
+          width: 300,
           color: { dark: "#0A2A66", light: "#FFFFFF" },
         });
         if (!cancelled) setVerifyQrUrl(dataUrl);
       } catch {
         if (!cancelled) {
           setVerifyQrUrl(
-            `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=4&data=${encodeURIComponent(shareUrl)}`
+            `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=4&data=${encodeURIComponent(shareUrl)}`
           );
         }
       }
@@ -1168,56 +1065,40 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
 
   useEffect(() => {
     const fetchBill = async () => {
-      if (!billId) return;
-
       setOrder(null);
       setIsLoading(true);
 
-      // The URL segment is the bill_no ("GH-2082-83-001"), which is UNIQUE and
-      // safe to expose: it doesn't leak how many bills exist and it matches
-      // what the customer sees printed on the sheet.
-      const raw = decodeURIComponent(String(billId)).trim();
-
-      // bill_no is stored uppercase with hyphens. Accept a slash form
-      // ("GH-2082/83-001") and lowercase typing, so a hand-typed link resolves.
-      const billNo = raw.replace(/\//g, "-").toUpperCase();
-
-      if (!raw) {
+      if (!rawBillNo || !effectiveToken || !UUID_REGEX.test(effectiveToken)) {
         setIsLoading(false);
         return;
       }
 
       try {
-        const { data, error, status, statusText } = await supabase
-          .from("vat_bills")
-          .select("*")
-          .eq("bill_no", billNo)
+        const { data, error } = await supabase
+          .rpc("get_public_vat_bill", {
+            p_bill_no: normalizedBillNo,
+            p_token: effectiveToken,
+          })
           .maybeSingle();
 
         if (error) {
-          const keys = Object.getOwnPropertyNames(error);
-          console.error("Error fetching bill:", {
-            httpStatus: status,
-            httpStatusText: statusText,
-            errorKeys: keys,
-            errorJson: keys.length ? JSON.stringify(error, keys) : null,
-            errorString: String(error),
-          });
+          console.error("get_public_vat_bill error:", error.message);
           return;
         }
         if (data) setOrder(data as VatBillData);
       } catch (err) {
-        console.error("Unexpected error fetching bill:", err instanceof Error ? err.message : String(err));
+        console.error(
+          "Unexpected error fetching bill:",
+          err instanceof Error ? err.message : String(err)
+        );
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchBill();
-  }, [billId]);
+  }, [rawBillNo, normalizedBillNo, effectiveToken]);
 
-  // FIX 11 — the sheet is a fixed A4 canvas, so scaling is a pure
-  // width ratio; the height always follows from the A4 aspect.
   useEffect(() => {
     const handleResize = () => {
       if (typeof window === "undefined") return;
@@ -1233,7 +1114,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
   const formatCurrency = (amount: number) =>
     new Intl.NumberFormat("en-NP", { style: "currency", currency: "NPR" }).format(amount || 0);
 
-  // FIX 1 — open the sheet itself in the browser's full-screen view.
   const openFullScreen = () => {
     const el = invoiceRef.current as any;
     if (!el) return;
@@ -1246,10 +1126,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
     }
   };
 
-  // FIX 9 — html-to-image flattens the sheet to a bitmap, so anchors stop
-  // being anchors. After the image is placed, every [data-pdf-link] element
-  // is measured against the sheet and re-added as a real PDF link annotation
-  // at the same spot, so the downloaded PDF stays clickable.
   const addPdfLinks = (pdf: any, element: HTMLElement, offsetX: number, imgWidth: number) => {
     const sheet = element.getBoundingClientRect();
     if (!sheet.width) return;
@@ -1277,7 +1153,7 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
     try {
       setIsDownloading(true);
       setDownloadError("");
-      setIsExporting(true); // hides the badge, the reference block and the on-screen-only controls
+      setIsExporting(true);
 
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => setTimeout(() => resolve(), 200))
@@ -1294,10 +1170,9 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
       });
 
       const pdf = new jsPDF({ format: "a4", orientation: "portrait", unit: "mm" });
-      const pageWidth = pdf.internal.pageSize.getWidth();   // 210
-      const pageHeight = pdf.internal.pageSize.getHeight(); // 297
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
 
-      // FIX 11 — the sheet is already 210:297, so it fills the page edge to edge.
       const ratio = element.offsetHeight / element.offsetWidth;
       let imgWidth = pageWidth;
       let imgHeight = pageWidth * ratio;
@@ -1333,9 +1208,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
     );
   };
 
-  // ==========================================
-  // LOADING / NOT FOUND
-  // ==========================================
   if (isLoading) {
     return (
       <div className="fixed inset-0 z-[9999] bg-gray-50 flex items-center justify-center font-sans print:hidden">
@@ -1360,21 +1232,15 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
             </svg>
           </div>
           <h2 className="text-xl font-bold text-gray-800 mb-2">Invoice not found</h2>
-          <p className="text-gray-500 text-sm mb-6">No bill matches this invoice number. Check the link, or ask us to resend it.</p>
-          <button
-            onClick={() => router.back()}
-            className="w-full bg-[#0A2A66] hover:bg-blue-800 text-white px-4 py-2 rounded shadow transition-all font-medium"
-          >
-            Go back
-          </button>
+          <p className="text-gray-500 text-sm">
+            This invoice link is missing its security token or does not match any active bill. Ask GyanHub to resend the full link.
+          </p>
         </div>
+        <FloatingWhatsAppButton />
       </div>
     );
   }
 
-  // ==========================================
-  // TOTALS COME FROM THE TABLE (generated columns)
-  // ==========================================
   const quantity = order.quantity || 1;
   const rate = order.unit_price;
   const subtotal = rate * quantity;
@@ -1383,9 +1249,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
   const grandTotal = order.grand_total;
   const vatAmount = grandTotal - taxableAmount;
   const balanceDue = Math.max(grandTotal - order.verified_paid_amount, 0);
-
-  // FIX 12 — only show the discount line on the invoice when a discount was
-  // actually applied. A 0% discount added noise to every invoice that had none.
   const hasDiscount = (order.discount_percent || 0) > 0;
 
   const isCancelled = order.payment_status === "cancelled";
@@ -1394,23 +1257,9 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
   const paymentStatus = getPaymentStatus(order);
 
   const { title: descTitle, subtitle: descSubtitle } = formatDescription(order.description);
-
-  // FIX 5 — customer_contact is the customer's own number (shown beside the
-  // call icon); `reference` is the contact/reference person and replaces the
-  // old hardcoded "Nischal Subedi | 9763695665".
   const customerPhone = formatContact(order.customer_contact);
   const referenceLabel = (order.reference || "").trim();
-
-  // FIX 13 — the reference is an internal, on-screen-only detail. It stays in
-  // the browser view and in the banners/modal copy, but it must not appear on
-  // the downloaded PDF, so its block is gated on !isExporting the same way the
-  // payment badge and the full-screen button already are.
   const showReferenceOnSheet = !isExporting && Boolean(referenceLabel);
-
-  // FIX 14 — `remarks` is nullable free text on vat_bills. When it carries
-  // something it often holds billing-relevant context, so it is printed on the
-  // sheet AND kept in the PDF; when it's null/blank the whole block is skipped
-  // so no empty box is left behind.
   const remarksText = (order.remarks || "").trim();
 
   const issueDateSource = order.date || order.created_at;
@@ -1418,7 +1267,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
     day: "2-digit", month: "short", year: "numeric",
   });
   const dateBS = formatBsDateNp(issueDateSource);
-  // FIX 5 — issued-at comes from created_at, split into date and clock time.
   const issuedAtDate = new Date(order.created_at).toLocaleDateString("en-GB", {
     day: "2-digit", month: "short", year: "numeric",
   });
@@ -1443,10 +1291,10 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
 
   return (
     <div className="fixed inset-0 z-[9999] overflow-y-auto overflow-x-hidden bg-gray-100 font-sans text-gray-800 print:relative print:inset-auto print:overflow-visible print:bg-white print:z-auto print:h-auto flex flex-col items-center">
-
       {showPaymentModal && (
         <PaymentModal
           bill={order}
+          token={effectiveToken}
           balanceDue={balanceDue}
           formatCurrency={formatCurrency}
           supportLabel={referenceLabel}
@@ -1464,7 +1312,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
         />
       )}
 
-      {/* TOP BANNER — cancelled / unverified payment / sponsorship tip */}
       {showBanner && (
         <div
           className={`w-full border-b text-sm py-2.5 px-4 flex items-center justify-between print:hidden z-50 sticky top-0 shadow-sm ${
@@ -1474,19 +1321,12 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
           }`}
         >
           <div className="flex-1 overflow-hidden flex items-center mr-4 min-w-0">
-            {/* FIX 4 — the old marquee translated by the TEXT's own width, so a
-                short line stopped around the middle of the strip. The track is
-                now at least as wide as the frame, so -100% always carries it
-                from the right edge clean off the left edge. */}
             <style>{`
               @keyframes scrollText {
                 0%   { transform: translateX(100%); }
                 100% { transform: translateX(-100%); }
               }
-              .marquee-frame {
-                width: 100%;
-                overflow: hidden;
-              }
+              .marquee-frame { width: 100%; overflow: hidden; }
               .marquee-track {
                 display: inline-block;
                 min-width: 100%;
@@ -1494,12 +1334,8 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                 will-change: transform;
                 animation: scrollText 18s linear infinite;
               }
-              .marquee-frame:hover .marquee-track {
-                animation-play-state: paused;
-              }
-              @media (prefers-reduced-motion: reduce) {
-                .marquee-track { animation: none; }
-              }
+              .marquee-frame:hover .marquee-track { animation-play-state: paused; }
+              @media (prefers-reduced-motion: reduce) { .marquee-track { animation: none; } }
             `}</style>
 
             {isCancelled ? (
@@ -1522,9 +1358,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
               onClick={() => setShowShareModal(true)}
               className="flex-shrink-0 bg-amber-500 hover:bg-amber-600 text-white px-4 py-1.5 rounded-md text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.684 13.342A3 3 0 108.684 10.658m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-              </svg>
               Share payment link
             </button>
           )}
@@ -1532,49 +1365,25 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
       )}
 
       {/* CONTROLS */}
-      <div className="w-full max-w-[800px] mt-6 mb-4 flex flex-col sm:flex-row justify-between items-center gap-4 print:hidden px-4 md:px-0">
-        <button
-          onClick={() => router.back()}
-          className="w-full sm:w-auto bg-white sm:bg-transparent border border-gray-200 sm:border-none text-gray-600 sm:text-gray-500 hover:text-[#0A2A66] font-medium flex items-center justify-center sm:justify-start gap-1.5 transition-colors py-2.5 sm:py-0 rounded shadow-sm sm:shadow-none"
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
-          </svg>
-          Go back
-        </button>
+      <div className="w-full max-w-[800px] mt-6 mb-4 flex flex-col sm:flex-row justify-end items-stretch sm:items-center gap-3 print:hidden px-4 md:px-0">
+        {isDue && (
+          <button
+            onClick={() => setShowPaymentModal(true)}
+            className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2.5 rounded shadow-md transition-all flex justify-center items-center gap-2 font-bold border border-emerald-500"
+          >
+            Pay remaining: {formatCurrency(balanceDue)}
+          </button>
+        )}
 
-        <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-3 items-stretch sm:items-center">
-          {isDue && (
-            <button
-              onClick={() => setShowPaymentModal(true)}
-              className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2.5 rounded shadow-md transition-all flex justify-center items-center gap-2 font-bold border border-emerald-500"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path>
-              </svg>
-              Pay remaining: {formatCurrency(balanceDue)}
-            </button>
-          )}
-
-          <div className="flex flex-col items-stretch sm:items-end gap-1">
-            <button
-              onClick={handleDownloadPDF}
-              disabled={isDownloading}
-              className="w-full sm:w-auto bg-[#0A2A66] hover:bg-blue-800 text-white px-6 py-2.5 rounded shadow-md transition-all flex justify-center items-center gap-2 font-medium disabled:opacity-70 text-sm sm:text-base"
-            >
-              {isDownloading ? (
-                <span className="animate-pulse">Generating…</span>
-              ) : (
-                <>
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
-                  </svg>
-                  Download PDF
-                </>
-              )}
-            </button>
-            {downloadError && <p className="text-xs text-red-500 font-medium">{downloadError}</p>}
-          </div>
+        <div className="flex flex-col items-stretch sm:items-end gap-1">
+          <button
+            onClick={handleDownloadPDF}
+            disabled={isDownloading}
+            className="w-full sm:w-auto bg-[#0A2A66] hover:bg-blue-800 text-white px-6 py-2.5 rounded shadow-md transition-all flex justify-center items-center gap-2 font-medium disabled:opacity-70 text-sm sm:text-base"
+          >
+            {isDownloading ? <span className="animate-pulse">Generating…</span> : "Download PDF"}
+          </button>
+          {downloadError && <p className="text-xs text-red-500 font-medium">{downloadError}</p>}
         </div>
       </div>
 
@@ -1589,27 +1398,19 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
           }}
         >
           <div className="absolute top-0 left-0 origin-top-left" style={{ transform: `scale(${scale})` }}>
-            {/* FIX 11 — fixed A4 canvas: 800 × 1131 px === 210 × 297 mm */}
             <div
               ref={invoiceRef}
               style={{ width: `${A4_WIDTH_PX}px`, height: `${A4_HEIGHT_PX}px` }}
               className="bg-white shadow-2xl relative overflow-hidden print:shadow-none z-0 mx-auto flex flex-col"
             >
-              {/* Top gradient strip */}
               <div className="absolute top-0 left-0 w-full h-[6px] bg-gradient-to-r from-[#0A2A66] via-[#3d5a99] to-[#F26522] z-10"></div>
 
-              {/* Faint watermark */}
               <div className="absolute inset-0 flex items-center justify-center opacity-[0.02] pointer-events-none -z-10">
                 <img src={LOGO_URL} alt="" className="w-1/2 grayscale" crossOrigin="anonymous" />
               </div>
 
               <div className="px-12 pt-7 relative z-10 flex-1 flex flex-col">
-
-                {/* HEADER — FIX 2: logo is 25% larger (48px → 60px) */}
                 <header className="grid grid-cols-3 items-center border-b border-gray-100 pb-3">
-                  {/* FIX 2 — logo is 50% larger (60px → 90px). The slot keeps its
-                      old 60px height and the mark is absolutely centred inside it,
-                      so the header row does not grow. */}
                   <div className="relative h-[60px] flex items-center justify-start">
                     <img
                       src={LOGO_URL}
@@ -1620,51 +1421,38 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                     />
                   </div>
 
-                  {/* Company identity block — one detail per line, centered under the name */}
                   <div className="text-center flex flex-col items-center">
                     <h1 className="text-lg font-bold text-[#0A2A66] tracking-tight leading-tight mb-1">{COMPANY.name}</h1>
                     <p className="text-[10px] text-gray-500 leading-[1.5]">
-                      <SheetLink href={COMPANY.mapUrl} showIcon={false}>
-                        {COMPANY.address}
-                      </SheetLink>
+                      <SheetLink href={COMPANY.mapUrl} showIcon={false}>{COMPANY.address}</SheetLink>
                     </p>
                     <p className="text-[10px] text-gray-500 leading-[1.5]">
-                      <SheetLink href={whatsappHref} showIcon={false}>
-                        {COMPANY.phoneDisplay}
-                      </SheetLink>
+                      <SheetLink href={whatsappHref} showIcon={false}>{COMPANY.phoneDisplay}</SheetLink>
                     </p>
                     <p className="text-[10px] text-gray-500 leading-[1.5]">
-                      <SheetLink href={mailtoHref} newTab={false} showIcon={false}>
-                        {COMPANY.email}
-                      </SheetLink>
+                      <SheetLink href={mailtoHref} newTab={false} showIcon={false}>{COMPANY.email}</SheetLink>
                     </p>
                     <p className="text-[10px] text-gray-500 leading-[1.5]">
-                      <SheetLink href={COMPANY.websiteUrl} showIcon={false}>
-                        {COMPANY.website}
-                      </SheetLink>
+                      <SheetLink href={COMPANY.websiteUrl} showIcon={false}>{COMPANY.website}</SheetLink>
                     </p>
                   </div>
 
-                  {/* FIX 1 — VAT only */}
                   <div className="text-right flex-shrink-0 pl-4">
                     <p className="text-[9px] text-gray-400 uppercase tracking-widest">VAT No.</p>
                     <p className="text-sm font-bold text-[#0A2A66]">{COMPANY.vatNo}</p>
                   </div>
                 </header>
 
-                {/* TITLE */}
                 <div className="flex flex-col items-center text-center mt-3 mb-3">
                   <h2 className="text-xl font-bold text-[#0A2A66] tracking-wide uppercase">Tax Invoice</h2>
                   <p className="text-[10px] text-gray-400 uppercase tracking-[0.25em] mt-0.5">Original Copy</p>
                 </div>
 
-                {/* BILL TO + INVOICE DETAILS */}
                 <div className="flex flex-row gap-5 mb-4">
                   <div className="w-1/2 border border-gray-100 rounded-lg p-3.5">
                     <h3 className="text-[10px] font-extrabold text-[#F26522] uppercase tracking-widest mb-2">Bill To</h3>
                     <p className="text-base font-bold text-[#0A2A66] mb-1">{order.customer_name || "......................."}</p>
 
-                    {/* FIX 5 — customer's own number from customer_contact */}
                     <p className="text-[11px] text-gray-600 flex items-center gap-1.5">
                       <span>📞</span>
                       {customerPhone ? (
@@ -1687,8 +1475,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                       )}
                     </p>
 
-                    {/* FIX 1 — VAT only, and the whole badge disappears when the
-                        customer has no VAT number (no label, no placeholder). */}
                     {order.customer_pan_vat && String(order.customer_pan_vat).trim() !== "" && (
                       <p className="mt-2 inline-flex items-center gap-1.5 bg-[#0A2A66]/5 border border-[#0A2A66]/20 rounded px-2 py-1">
                         <span className="text-[8.5px] font-extrabold text-[#F26522] uppercase tracking-widest">PAN No.</span>
@@ -1696,15 +1482,10 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                       </p>
                     )}
 
-                    {/* FIX 13 — Reference/contact-person line: on-screen only.
-                        Skipped entirely when there's no reference on the bill,
-                        and hidden during the PDF export so it never prints. */}
                     {showReferenceOnSheet && (
                       <div className="mt-2 pt-1.5 border-t border-gray-100">
                         <p className="text-[9px] text-gray-400 uppercase tracking-widest">Contact Person</p>
-                        <p className="text-[10.5px] text-gray-500 italic">
-                          (Reference: {referenceLabel})
-                        </p>
+                        <p className="text-[10.5px] text-gray-500 italic">(Details: {referenceLabel})</p>
                       </div>
                     )}
                   </div>
@@ -1724,7 +1505,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                         <span className="text-gray-500">जारी मिति</span>
                         <span className="font-medium text-gray-700">{dateBS}</span>
                       </div>
-                      {/* Hidden in the PDF export */}
                       {!isExporting && (
                         <div className="flex justify-between items-center">
                           <span className="text-gray-500">Payment</span>
@@ -1777,12 +1557,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                       <p className="text-[9px] text-gray-400 mb-0.5 font-semibold">रकम अक्षरमा</p>
                       <p className="text-[11.5px] font-semibold text-gray-700 leading-snug">{amountToWordsNp(grandTotal)}</p>
                     </div>
-
-                    {/* FIX 14 — REMARKS. Sits under the amount-in-words block so it
-                        shares the left column's width instead of stealing a full
-                        row of the fixed A4 canvas. Rendered on screen and in the
-                        PDF; the height is capped so an unusually long note can
-                        never push the footer off the sheet. */}
                     {remarksText && (
                       <div className="border border-amber-200 bg-amber-50/50 rounded-md px-2.5 py-1.5">
                         <p className="text-[9px] font-extrabold text-[#F26522] uppercase tracking-widest mb-0.5">
@@ -1801,16 +1575,12 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                         <span className="text-gray-500">Subtotal</span>
                         <span className="font-medium text-gray-700">{formatCurrency(subtotal)}</span>
                       </div>
-
-                      {/* FIX 12 — discount row only renders when a discount
-                          was actually applied (discount_percent > 0). */}
                       {hasDiscount && (
                         <div className="flex justify-between py-0.5 text-[11px]">
                           <span className="text-gray-500">Discount ({order.discount_percent}%)</span>
                           <span className="font-medium text-red-500">-{formatCurrency(discountAmount)}</span>
                         </div>
                       )}
-
                       <div className="flex justify-between py-0.5 text-[11px] border-t border-gray-100 pt-1">
                         <span className="text-gray-500">Taxable Amount</span>
                         <span className="font-medium text-gray-700">{formatCurrency(taxableAmount)}</span>
@@ -1854,9 +1624,7 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                   </div>
                 </div>
 
-                {/* PAYMENT DETAILS — FIX 1: the pay QR is gone; the sheet always
-                    carries the "open this invoice" QR, on screen and in the PDF,
-                    with a full-screen button underneath it. */}
+                {/* PAYMENT DETAILS + TOKENIZED QR */}
                 <div className="mt-3 border border-gray-100 rounded-lg p-3 bg-gray-50/40">
                   <h4 className="text-[10px] font-extrabold text-[#0A2A66] uppercase tracking-wider mb-2">Payment Details</h4>
                   <div className="flex flex-row justify-between items-center gap-4">
@@ -1872,15 +1640,15 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                         <img
                           src={verifyQrUrl}
                           alt="Scan to open this invoice online"
-                          className="w-[78px] h-[78px] object-contain border border-gray-200 rounded bg-white p-0.5"
+                          className="w-[86px] h-[86px] object-contain border border-gray-200 rounded bg-white p-0.5"
                           crossOrigin="anonymous"
                         />
                       ) : (
-                        <div className="w-[78px] h-[78px] border border-dashed border-gray-300 rounded bg-white flex items-center justify-center text-[8px] text-gray-400 text-center leading-tight px-1">
+                        <div className="w-[86px] h-[86px] border border-dashed border-gray-300 rounded bg-white flex items-center justify-center text-[8px] text-gray-400 text-center leading-tight px-1">
                           QR loading…
                         </div>
                       )}
-                      <p className="text-[8px] text-gray-500 text-center mt-1 leading-tight max-w-[92px]">
+                      <p className="text-[8px] text-gray-500 text-center mt-1 leading-tight max-w-[96px]">
                         Scan to open this invoice online
                       </p>
 
@@ -1889,9 +1657,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                           onClick={openFullScreen}
                           className="print:hidden mt-1.5 text-[8.5px] font-bold text-[#0A2A66] hover:text-[#F26522] border border-[#0A2A66]/30 hover:border-[#F26522] rounded px-2 py-1 bg-white transition-colors flex items-center gap-1 whitespace-nowrap"
                         >
-                          <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4m12-4v4h-4" />
-                          </svg>
                           Full screen
                         </button>
                       )}
@@ -1899,10 +1664,9 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                   </div>
                 </div>
 
-                {/* Spacer keeps the footer pinned to the bottom */}
                 <div className="flex-1 min-h-[12px]"></div>
 
-                {/* TERMS + SIGNATURE — seal always shown, overlaid, takes no space */}
+                {/* TERMS + SIGNATURE */}
                 <div className="mt-3 flex flex-row gap-8">
                   <div className="w-7/12 text-left">
                     <h4 className="text-[10px] font-bold text-[#0A2A66] uppercase tracking-wider mb-2">Terms &amp; Conditions</h4>
@@ -1924,7 +1688,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                       className="absolute -top-8 left-0 h-[104px] w-[104px] object-contain mix-blend-multiply -rotate-12 opacity-75 pointer-events-none select-none z-20"
                       crossOrigin="anonymous"
                     />
-
                     <div className="relative h-14 flex justify-center items-end">
                       <img
                         src={SIGNATURE_URL}
@@ -1939,13 +1702,10 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                   </div>
                 </div>
 
-                {/* FOOTER — always given a real slot at the bottom of the sheet
-                    rather than relying on leftover flex space, so it never gets
-                    clipped by the fixed-height A4 canvas above it. */}
                 <div className="mt-2 pt-2 border-t border-gray-100 text-center space-y-0.5 flex-shrink-0">
                   <p className="text-[10px] text-gray-500 font-medium">
                     Thank you for choosing{" "}
-                    <SheetLink href={COMPANY.websiteUrl} showIcon={false}>GyanHub</SheetLink>{" "}
+                    <SheetLink href={COMPANY.websiteUrl} showIcon={false}>GyanHub</SheetLink>
                   </p>
                   <p className="text-[9px] text-gray-400">
                     This invoice data is securely stored in the GyanHub database and will not be shared with any third party without the client’s consent.
@@ -1956,8 +1716,6 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
                 </div>
               </div>
 
-              {/* FIX 5 — issued-at strip: created_at date + time on the left,
-                  the verifying admin on the right. */}
               <div className="relative z-10 border-t border-gray-100 px-12 py-2.5 flex flex-row justify-between text-[8.5px] text-gray-400">
                 <span>Issued on: {issuedAtDate} &nbsp;·&nbsp; {issuedAtTime}</span>
                 <span>Created digitally by: {VERIFIED_BY}</span>
@@ -1966,6 +1724,26 @@ export default function VATBillPage({ params }: { params: Promise<{ bill_no: str
           </div>
         </div>
       </div>
+
+      {/* Floating WhatsApp Button (Bottom-Left) */}
+      <FloatingWhatsAppButton />
     </div>
+  );
+}
+
+export default function VATBillPage({ params }: { params: Promise<{ bill_no: string }> }) {
+  const resolvedParams = use(params);
+  const billId = resolvedParams.bill_no ?? "";
+
+  return (
+    <Suspense
+      fallback={
+        <div className="fixed inset-0 z-[9999] bg-gray-50 flex items-center justify-center font-sans text-[#0A2A66] font-medium">
+          Loading tax invoice…
+        </div>
+      }
+    >
+      <VATBillContent billId={billId} />
+    </Suspense>
   );
 }

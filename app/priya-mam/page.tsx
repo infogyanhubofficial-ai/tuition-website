@@ -3,7 +3,7 @@
 /**
  * app/admin/crm-leads/page.tsx
  *
- * Customer Handler Dashboard — public.crm_leads
+ * Customer Handler Dashboard — public.crm_leads + Admissions Desk
  */
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
@@ -18,6 +18,7 @@ import {
   SlidersHorizontal,
   ArrowUp,
   ArrowDown,
+  ArrowLeft,
   MessageSquarePlus,
   Copy,
   BookOpen,
@@ -38,8 +39,13 @@ import {
   Sparkles,
   UserPlus,
   Lock,
-  Download,
-  Trash, // <-- Added Trash icon
+  Trash,
+  GraduationCap,
+  Globe2,
+  Building2,
+  Plus,
+  Edit2,
+  ExternalLink,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -87,58 +93,276 @@ const supabase = createClient(
 // Types & Interfaces
 // ---------------------------------------------------------------------------
 
-type LeadStatus = "new" | "old" | "contacted" | "follow_up" | "interested" | "not_interested" | "enrolled";
+type LeadStatus =
+  | "new"
+  | "old"
+  | "contacted"
+  | "follow_up"
+  | "interested"
+  | "not_interested"
+  | "enrolled";
 type PaymentStatus = "unpaid" | "advance" | "paid";
 type LearningMode = "online" | "physical";
 type Priority = "high" | "normal" | "low";
 
-interface CallNote { id: string; note: string; created_at: string; created_by?: string; }
-interface SyllabusRef { id: number; name: string; description?: string | null; online_tutors?: { name: string }[] | null; }
+interface CallNote {
+  id: string;
+  note: string;
+  created_at: string;
+  created_by?: string;
+}
+
+interface SyllabusRef {
+  id: number;
+  name: string;
+  description?: string | null;
+  online_tutors?: { name: string }[] | null;
+}
 
 interface CrmLead {
-  id: number; name: string | null; phone_number: string | null; course_id: number | null;
-  lead_status: LeadStatus | null; payment_status: PaymentStatus | null; learning_mode: LearningMode | null;
-  priority: Priority | null; call_notes: CallNote[] | null; last_contacted_at: string | null;
-  follow_up_date: string | null; updated_at: string | null; created_at: string | null;
-  interested_course_ids: number[] | null; syllabi_v2: SyllabusRef | null;
+  id: number;
+  name: string | null;
+  phone_number: string | null;
+  course_id: number | null;
+  lead_status: LeadStatus | null;
+  payment_status: PaymentStatus | null;
+  learning_mode: LearningMode | null;
+  priority: Priority | null;
+  call_notes: CallNote[] | null;
+  last_contacted_at: string | null;
+  follow_up_date: string | null;
+  updated_at: string | null;
+  created_at: string | null;
+  interested_course_ids: number[] | null;
+  syllabi_v2: SyllabusRef | null;
+}
+
+interface AdmissionOnlineCourse {
+  id: string;
+  title: string;
+  fee: number;
+  discount: number;
+  created_at: string;
+}
+
+interface AdmissionCourseBatch {
+  id: string;
+  course_id: string;
+  course_name: string;
+  batch_no: number;
+  created_at?: string;
+}
+
+interface AdmissionPhysicalCourse {
+  id: string;
+  title: string;
+  course_code: string | null;
+  category: string;
+  location: string | null;
+  price: number;
+  discount_price: number | null;
+  batch_no: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface AdmissionOrder {
+  id: string;
+  enrollment_id?: string | null;
+  leads_id?: string | null;
+  locked_price: number;
+  paid_amount: number;
+  pending_amount: number;
+  notes?: string | null;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+interface AdmissionEntry {
+  id: string;
+  desk: "online" | "physical";
+  course_id: string;
+  course_code?: string | null;
+  course_title: string;
+  batch_no: number | null;
+  full_name: string;
+  phone: string;
+  email: string;
+  locked_price: number;
+  paid_amount: number;
+  remaining_amount: number;
+  is_confirmed: boolean;
+  is_cancelled?: boolean;
+  order_id: string | null;
+  order_updated_at?: string | null;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface AdmissionDueItem {
+  id: string;
+  desk: "online" | "physical";
+  courseId: string;
+  courseCode?: string | null;
+  courseTitle: string;
+  batchNo: number | null;
+  fullName: string;
+  phone: string;
+  email: string;
+  lockedPrice: number;
+  paidAmount: number;
+  remainingDue: number;
+  orderId: string | null;
+  notes: string;
+}
+
+interface AdmissionNoteTarget {
+  id: string;
+  desk: "online" | "physical";
+  course_title: string;
+  full_name: string;
+  phone: string;
+  email: string;
+  locked_price: number;
+  paid_amount: number;
+  order_id: string | null;
+  notes: string;
 }
 
 type SortDir = "asc" | "desc";
-type QuickFilter = "new" | "contactedToday" | "followupsToday" | "overdue" | "enrolledToday" | null;
+type QuickFilter =
+  | "new"
+  | "contactedToday"
+  | "followupsToday"
+  | "overdue"
+  | "enrolledToday"
+  | null;
 
 interface DashboardStats {
-  totalLeads: number; newLeads: number; contactedToday: number; followupsToday: number;
-  overdue: number; enrolledToday: number; highPriority: number;
+  totalLeads: number;
+  newLeads: number;
+  contactedToday: number;
+  followupsToday: number;
+  overdue: number;
+  enrolledToday: number;
+  highPriority: number;
 }
 
 const PAGE_SIZE = 50;
 const INACTIVE_DAYS_THRESHOLD = 15;
+const SEVENTY_FIVE_DAYS_MS = 75 * 24 * 60 * 60 * 1000;
+
+function toTimestamp(dateStr?: string | null): number {
+  if (!dateStr) return 0;
+  const ts = new Date(dateStr).getTime();
+  return Number.isNaN(ts) ? 0 : ts;
+}
+
+function isWithinRecentWindow(ts: number, cutoffTs: number): boolean {
+  return ts >= cutoffTs;
+}
+
+function appendNoteString(
+  existing: string | null | undefined,
+  addition: string
+): string {
+  const oldVal = (existing ?? "").trim();
+  const newVal = addition.trim();
+  if (!newVal) return oldVal;
+  return oldVal ? `${oldVal} || ${newVal}` : newVal;
+}
 
 // ---------------------------------------------------------------------------
 // Dictionaries
 // ---------------------------------------------------------------------------
 
-interface ChipOption<T extends string> { value: T; label: string; dot: string; tone: string; }
+interface ChipOption<T extends string> {
+  value: T;
+  label: string;
+  dot: string;
+  tone: string;
+}
 
 const STATUS_META: ChipOption<LeadStatus>[] = [
-  { value: "new", label: "New", dot: "bg-slate-400", tone: "bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200" },
-  { value: "old", label: "Old", dot: "bg-slate-300", tone: "bg-slate-50 text-slate-400 ring-1 ring-inset ring-slate-200" },
-  { value: "contacted", label: "Contacted", dot: "bg-sky-500", tone: "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200" },
-  { value: "follow_up", label: "Follow-up", dot: "bg-amber-500", tone: "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200" },
-  { value: "interested", label: "Interested", dot: "bg-indigo-500", tone: "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200" },
-  { value: "not_interested", label: "Not interested", dot: "bg-rose-400", tone: "bg-rose-50 text-rose-500 ring-1 ring-inset ring-rose-200" },
-  { value: "enrolled", label: "Enrolled", dot: "bg-emerald-500", tone: "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200" },
+  {
+    value: "new",
+    label: "New",
+    dot: "bg-slate-400",
+    tone: "bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200",
+  },
+  {
+    value: "old",
+    label: "Old",
+    dot: "bg-slate-300",
+    tone: "bg-slate-50 text-slate-400 ring-1 ring-inset ring-slate-200",
+  },
+  {
+    value: "contacted",
+    label: "Contacted",
+    dot: "bg-sky-500",
+    tone: "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200",
+  },
+  {
+    value: "follow_up",
+    label: "Follow-up",
+    dot: "bg-amber-500",
+    tone: "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200",
+  },
+  {
+    value: "interested",
+    label: "Interested",
+    dot: "bg-indigo-500",
+    tone: "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200",
+  },
+  {
+    value: "not_interested",
+    label: "Not interested",
+    dot: "bg-rose-400",
+    tone: "bg-rose-50 text-rose-500 ring-1 ring-inset ring-rose-200",
+  },
+  {
+    value: "enrolled",
+    label: "Enrolled",
+    dot: "bg-emerald-500",
+    tone: "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200",
+  },
 ];
 
 const PRIORITY_META: ChipOption<Priority>[] = [
-  { value: "high", label: "High", dot: "bg-[var(--c-danger)]", tone: "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200" },
-  { value: "normal", label: "Normal", dot: "bg-slate-400", tone: "bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200" },
-  { value: "low", label: "Low", dot: "bg-slate-300", tone: "bg-slate-50 text-slate-400 ring-1 ring-inset ring-slate-200" },
+  {
+    value: "high",
+    label: "High",
+    dot: "bg-[var(--c-danger)]",
+    tone: "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200",
+  },
+  {
+    value: "normal",
+    label: "Normal",
+    dot: "bg-slate-400",
+    tone: "bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200",
+  },
+  {
+    value: "low",
+    label: "Low",
+    dot: "bg-slate-300",
+    tone: "bg-slate-50 text-slate-400 ring-1 ring-inset ring-slate-200",
+  },
 ];
 
 const MODE_META: ChipOption<LearningMode>[] = [
-  { value: "online", label: "Online", dot: "bg-sky-500", tone: "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200" },
-  { value: "physical", label: "Physical", dot: "bg-violet-500", tone: "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200" },
+  {
+    value: "online",
+    label: "Online",
+    dot: "bg-sky-500",
+    tone: "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200",
+  },
+  {
+    value: "physical",
+    label: "Physical",
+    dot: "bg-violet-500",
+    tone: "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200",
+  },
 ];
 
 const PAYMENT_BADGE: Record<PaymentStatus, string> = {
@@ -178,75 +402,149 @@ const BTN_GHOST_CLS = cnBase(
   "disabled:opacity-40 disabled:cursor-not-allowed"
 );
 
-function cnBase(...parts: string[]) { return parts.join(" "); }
-function cn(...parts: (string | false | null | undefined)[]) { return parts.filter(Boolean).join(" "); }
+function cnBase(...parts: string[]) {
+  return parts.join(" ");
+}
+function cn(...parts: (string | false | null | undefined)[]) {
+  return parts.filter(Boolean).join(" ");
+}
 
 // Date / Format Helpers
+function normalizePhoneDigits(raw: string | null | undefined): string {
+  if (!raw) return "";
+  let digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("977") && digits.length > 10) {
+    digits = digits.slice(3);
+  }
+  if (digits.length > 10) {
+    digits = digits.slice(-10);
+  }
+  return digits;
+}
+
 function formatRelative(iso: string | null | undefined): string {
   if (!iso) return "Never";
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-  if (min < 1) return "Just now"; if (min < 60) return `${min}m ago`;
-  const hr = Math.round(min / 60); if (hr < 24) return `${hr}h ago`;
-  const day = Math.round(hr / 24); if (day < 30) return `${day}d ago`;
-  return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short" });
+  if (min < 1) return "Just now";
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.round(hr / 24);
+  if (day < 30) return `${day}d ago`;
+  return new Date(iso).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+  });
 }
 
 function formatTimestamp(iso: string | null | undefined): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return new Date(iso).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 function formatPhone(raw: string | null | undefined): string {
   if (!raw) return "—";
   const digits = raw.replace(/\D/g, "");
-  return digits.length === 10 ? `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}` : raw;
+  return digits.length === 10
+    ? `${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`
+    : raw;
 }
 
 function toDateInputValue(iso: string | null | undefined): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+    2,
+    "0"
+  )}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function todayInputValue(): string { return toDateInputValue(new Date().toISOString()); }
-function startOfTodayIso(): string { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); }
+function todayInputValue(): string {
+  return toDateInputValue(new Date().toISOString());
+}
+function startOfTodayIso(): string {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.toISOString();
+}
 
-// Dynamically computes the ISO cutoff timestamp for the "old & inactive" rule.
-// A lead counts as inactive when last_contacted_at is older than this cutoff.
 function getActivityCutoffIso(days: number = INACTIVE_DAYS_THRESHOLD): string {
   const d = new Date();
   d.setDate(d.getDate() - days);
   return d.toISOString();
 }
 
-function formatFollowUp(iso: string | null | undefined): { label: string; overdue: boolean } {
+function formatFollowUp(iso: string | null | undefined): {
+  label: string;
+  overdue: boolean;
+} {
   if (!iso) return { label: "Not set", overdue: false };
-  const d = new Date(iso); if (Number.isNaN(d.getTime())) return { label: "Not set", overdue: false };
-  const target = new Date(d); target.setHours(0, 0, 0, 0);
-  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { label: "Not set", overdue: false };
+  const target = new Date(d);
+  target.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
-  let label = diffDays === 0 ? "Today" : diffDays === 1 ? "Tomorrow" : diffDays === -1 ? "1 day ago" : diffDays > 0 ? `In ${diffDays} days` : `${Math.abs(diffDays)} days ago`;
+  const label =
+    diffDays === 0
+      ? "Today"
+      : diffDays === 1
+      ? "Tomorrow"
+      : diffDays === -1
+      ? "1 day ago"
+      : diffDays > 0
+      ? `In ${diffDays} days`
+      : `${Math.abs(diffDays)} days ago`;
   return { label, overdue: diffDays < 0 };
 }
 
 function initials(name: string | null | undefined): string {
   if (!name || name.trim() === "") return "?";
-  return name.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("");
 }
 
 function avatarTone(seed: string): { bg: string; text: string } {
-  let hash = 0; for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++)
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   return AVATAR_PALETTE[hash % AVATAR_PALETTE.length];
 }
 
 function dayLabel(iso: string): string {
-  const diffDays = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86400000);
-  return diffDays === 0 ? "Today" : diffDays === 1 ? "Yesterday" : new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const diffDays = Math.round(
+    (new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) /
+      86400000
+  );
+  return diffDays === 0
+    ? "Today"
+    : diffDays === 1
+    ? "Yesterday"
+    : new Date(iso).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
 }
 
-function groupNotesByDay(notes: CallNote[]): { label: string; notes: CallNote[] }[] {
-  const sorted = [...notes].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+function groupNotesByDay(
+  notes: CallNote[]
+): { label: string; notes: CallNote[] }[] {
+  const sorted = [...notes].sort(
+    (a, b) =>
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
   const groups: { label: string; notes: CallNote[] }[] = [];
   for (const n of sorted) {
     const label = dayLabel(n.created_at);
@@ -257,28 +555,50 @@ function groupNotesByDay(notes: CallNote[]): { label: string; notes: CallNote[] 
   return groups;
 }
 
-function getPageNumbers(current: number, total: number): (number | "ellipsis")[] {
+function getPageNumbers(
+  current: number,
+  total: number
+): (number | "ellipsis")[] {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const pages = new Set([1, 2, total - 1, total, current - 1, current, current + 1]);
-  const sorted = [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+  const pages = new Set([
+    1,
+    2,
+    total - 1,
+    total,
+    current - 1,
+    current,
+    current + 1,
+  ]);
+  const sorted = [...pages]
+    .filter((p) => p >= 1 && p <= total)
+    .sort((a, b) => a - b);
   const result: (number | "ellipsis")[] = [];
   let prev = 0;
   for (const p of sorted) {
     if (prev && p - prev > 1) result.push("ellipsis");
-    result.push(p); prev = p;
+    result.push(p);
+    prev = p;
   }
   return result;
 }
 
-function multiSelectLabel(selectedIds: number[], courses: SyllabusRef[], placeholder: string): string {
+function multiSelectLabel(
+  selectedIds: number[],
+  courses: SyllabusRef[],
+  placeholder: string
+): string {
   if (selectedIds.length === 0) return placeholder;
-  const names = selectedIds.map((id) => courses.find((c) => c.id === id)?.name).filter(Boolean);
+  const names = selectedIds
+    .map((id) => courses.find((c) => c.id === id)?.name)
+    .filter(Boolean);
   if (names.length === 0) return placeholder;
-  return names.length === 1 ? names[0]! : `${names[0]} +${names.length - 1} more`;
+  return names.length === 1
+    ? names[0]!
+    : `${names[0]} +${names.length - 1} more`;
 }
 
 // ---------------------------------------------------------------------------
-// Components
+// Shared UI Components
 // ---------------------------------------------------------------------------
 
 function AnimatedNumber({ value }: { value: number }) {
@@ -301,48 +621,237 @@ function AnimatedNumber({ value }: { value: number }) {
   return <>{display.toLocaleString()}</>;
 }
 
-function KpiCard({ label, value, icon, accent, onClick, active }: { label: string; value: number; icon: React.ReactNode; accent: string; onClick?: () => void; active?: boolean; }) {
+function KpiCard({
+  label,
+  value,
+  icon,
+  accent,
+  onClick,
+  active,
+}: {
+  label: string;
+  value: number;
+  icon: React.ReactNode;
+  accent: string;
+  onClick?: () => void;
+  active?: boolean;
+}) {
   const Tag = onClick ? "button" : "div";
   return (
-    <Tag onClick={onClick} title={onClick ? `View ${label.toLowerCase()}` : undefined} className={cn("group flex items-center gap-3 rounded-[var(--radius-card)] border px-3.5 py-2.5 text-left transition-all duration-150", onClick && "cursor-pointer hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.07]", active ? "border-white/30 bg-white/[0.09] shadow-[0_8px_20px_-8px_rgba(0,0,0,0.5)]" : "border-white/10 bg-white/[0.04]")}>
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] transition-transform duration-150 group-hover:scale-110" style={{ background: `linear-gradient(135deg, ${accent}33, ${accent}14)`, color: accent }}>{icon}</span>
+    <Tag
+      onClick={onClick}
+      title={onClick ? `View ${label.toLowerCase()}` : undefined}
+      className={cn(
+        "group flex items-center gap-3 rounded-[var(--radius-card)] border px-3.5 py-2.5 text-left transition-all duration-150",
+        onClick &&
+          "cursor-pointer hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.07]",
+        active
+          ? "border-white/30 bg-white/[0.09] shadow-[0_8px_20px_-8px_rgba(0,0,0,0.5)]"
+          : "border-white/10 bg-white/[0.04]"
+      )}
+    >
+      <span
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] transition-transform duration-150 group-hover:scale-110"
+        style={{
+          background: `linear-gradient(135deg, ${accent}33, ${accent}14)`,
+          color: accent,
+        }}
+      >
+        {icon}
+      </span>
       <div className="min-w-0">
-        <p className={cn(TX.emph, "font-mono font-semibold leading-none text-white")}><AnimatedNumber value={value} /></p>
-        <p className={cn(TX.micro, "mt-1 truncate uppercase tracking-wide text-slate-300")}>{label}</p>
+        <p className={cn(TX.emph, "font-mono font-semibold leading-none text-white")}>
+          <AnimatedNumber value={value} />
+        </p>
+        <p className={cn(TX.micro, "mt-1 truncate uppercase tracking-wide text-slate-300")}>
+          {label}
+        </p>
       </div>
     </Tag>
   );
 }
 
-function CourseMultiSelect({ courses, selected, onChange, placeholder, addNewToFront = false }: { courses: SyllabusRef[]; selected: number[]; onChange: (ids: number[]) => void; placeholder: string; addNewToFront?: boolean; }) {
+function InlineNoteEditor({
+  notes,
+  onSave,
+}: {
+  notes: string;
+  onSave: (newNote: string) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async () => {
+    const trimmed = draft.trim();
+    if (!trimmed || saving) return;
+    setSaving(true);
+    try {
+      await onSave(trimmed);
+      setDraft("");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="min-w-[220px] max-w-[320px] space-y-1.5">
+      {notes?.trim() ? (
+        <p
+          className={cn(
+            TX.micro,
+            "max-h-20 overflow-y-auto whitespace-pre-wrap break-words rounded border border-slate-200/80 bg-slate-50 px-2 py-1 leading-snug text-slate-600"
+          )}
+          title={notes}
+        >
+          {notes}
+        </p>
+      ) : (
+        <p className={cn(TX.micro, "italic text-slate-400")}>No notes yet</p>
+      )}
+      <div className="flex items-center gap-1">
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              handleSubmit();
+            }
+          }}
+          disabled={saving}
+          placeholder="Append note…"
+          className={cn(INPUT_CLS, TX.micro, "h-7 min-w-0 flex-1 px-2")}
+        />
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={!draft.trim() || saving}
+          title="Append note (keeps old notes)"
+          className={cn(
+            BTN_PRIMARY_CLS,
+            "h-7 w-7 shrink-0 bg-[var(--c-accent)] hover:bg-[var(--c-accent)]/90"
+          )}
+        >
+          {saving ? (
+            <Loader2 size={11} className="animate-spin" />
+          ) : (
+            <MessageSquarePlus size={11} />
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CourseMultiSelect({
+  courses,
+  selected,
+  onChange,
+  placeholder,
+  addNewToFront = false,
+}: {
+  courses: SyllabusRef[];
+  selected: number[];
+  onChange: (ids: number[]) => void;
+  placeholder: string;
+  addNewToFront?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onClick = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
-  const toggle = (id: number) => { onChange(selected.includes(id) ? selected.filter((s) => s !== id) : addNewToFront ? [id, ...selected] : [...selected, id]); };
+  const toggle = (id: number) => {
+    onChange(
+      selected.includes(id)
+        ? selected.filter((s) => s !== id)
+        : addNewToFront
+        ? [id, ...selected]
+        : [...selected, id]
+    );
+  };
   return (
     <div className="relative w-full" ref={ref}>
-      <button onClick={() => setOpen(!open)} className={cn("flex h-8 w-full items-center gap-2 rounded-[var(--radius-control)] border px-2.5 bg-white transition-colors duration-150", TX.dense, "font-medium", selected.length > 0 ? "border-[var(--c-blue)] text-[var(--c-blue)] bg-[var(--c-blue-soft)]" : "border-slate-300 text-slate-500 hover:border-slate-400")}>
-        <span className="truncate">{multiSelectLabel(selected, courses, placeholder)}</span>
-        <ChevronDown size={ICON.sm} className={cn("ml-auto shrink-0 transition-transform duration-150", open && "rotate-180")} />
+      <button
+        onClick={() => setOpen(!open)}
+        className={cn(
+          "flex h-8 w-full items-center gap-2 rounded-[var(--radius-control)] border px-2.5 bg-white transition-colors duration-150",
+          TX.dense,
+          "font-medium",
+          selected.length > 0
+            ? "border-[var(--c-blue)] text-[var(--c-blue)] bg-[var(--c-blue-soft)]"
+            : "border-slate-300 text-slate-500 hover:border-slate-400"
+        )}
+      >
+        <span className="truncate">
+          {multiSelectLabel(selected, courses, placeholder)}
+        </span>
+        <ChevronDown
+          size={ICON.sm}
+          className={cn(
+            "ml-auto shrink-0 transition-transform duration-150",
+            open && "rotate-180"
+          )}
+        />
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={MOTION} className="absolute left-0 z-30 mt-1.5 max-h-72 w-64 overflow-y-auto rounded-[var(--radius-control)] border border-slate-200 bg-white p-1.5 shadow-lg">
-            {courses.length === 0 && <p className={cn(TX.body, "px-2 py-3 text-center text-slate-400")}>No courses found</p>}
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={MOTION}
+            className="absolute left-0 z-30 mt-1.5 max-h-72 w-64 overflow-y-auto rounded-[var(--radius-control)] border border-slate-200 bg-white p-1.5 shadow-lg"
+          >
+            {courses.length === 0 && (
+              <p className={cn(TX.body, "px-2 py-3 text-center text-slate-400")}>
+                No courses found
+              </p>
+            )}
             {courses.map((c) => {
               const active = selected.includes(c.id);
               return (
-                <button key={c.id} onClick={() => toggle(c.id)} className={cn("flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-slate-50", TX.body, "text-slate-700")}>
-                  <span className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded border", active ? "border-[var(--c-blue)] bg-[var(--c-blue)]" : "border-slate-300")}>{active && <Check size={11} className="text-white" strokeWidth={3} />}</span>
+                <button
+                  key={c.id}
+                  onClick={() => toggle(c.id)}
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-slate-50",
+                    TX.body,
+                    "text-slate-700"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                      active
+                        ? "border-[var(--c-blue)] bg-[var(--c-blue)]"
+                        : "border-slate-300"
+                    )}
+                  >
+                    {active && (
+                      <Check size={11} className="text-white" strokeWidth={3} />
+                    )}
+                  </span>
                   <span className="truncate">{c.name}</span>
                 </button>
               );
             })}
-            {selected.length > 0 && <button onClick={() => onChange([])} className={cn(TX.dense, "mt-1 w-full rounded px-2 py-1.5 text-left font-medium text-slate-400 hover:bg-slate-50 hover:text-slate-600")}>Clear selection</button>}
+            {selected.length > 0 && (
+              <button
+                onClick={() => onChange([])}
+                className={cn(
+                  TX.dense,
+                  "mt-1 w-full rounded px-2 py-1.5 text-left font-medium text-slate-400 hover:bg-slate-50 hover:text-slate-600"
+                )}
+              >
+                Clear selection
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -350,42 +859,111 @@ function CourseMultiSelect({ courses, selected, onChange, placeholder, addNewToF
   );
 }
 
-function PillSelect<T extends string>({ label, value, options, onChange }: { label: string; value: T | "all"; options: { value: T; label: string }[]; onChange: (v: T | "all") => void; }) {
+function PillSelect<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T | "all";
+  options: { value: T; label: string }[];
+  onChange: (v: T | "all") => void;
+}) {
   return (
     <div className="relative">
-      <select value={value} onChange={(e) => onChange(e.target.value as T | "all")} className={cn("h-9 cursor-pointer appearance-none rounded-[var(--radius-control)] border bg-white pl-3 pr-8 outline-none transition-colors duration-150", TX.body, "font-medium", value !== "all" ? "border-[var(--c-blue)] bg-[var(--c-blue-soft)] text-[var(--c-blue)]" : "border-slate-300 text-slate-600 hover:border-slate-400")}>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as T | "all")}
+        className={cn(
+          "h-9 cursor-pointer appearance-none rounded-[var(--radius-control)] border bg-white pl-3 pr-8 outline-none transition-colors duration-150",
+          TX.body,
+          "font-medium",
+          value !== "all"
+            ? "border-[var(--c-blue)] bg-[var(--c-blue-soft)] text-[var(--c-blue)]"
+            : "border-slate-300 text-slate-600 hover:border-slate-400"
+        )}
+      >
         <option value="all">{label}</option>
-        {options.map((o) => (<option key={o.value} value={o.value}>{o.label}</option>))}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
       </select>
-      <ChevronDown size={ICON.sm} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+      <ChevronDown
+        size={ICON.sm}
+        className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+      />
     </div>
   );
 }
 
-function ChipSelect<T extends string>({ value, options, onChange, disabled }: { value: T; options: ChipOption<T>[] ; onChange: (v: T) => void; disabled?: boolean; }) {
+function ChipSelect<T extends string>({
+  value,
+  options,
+  onChange,
+  disabled,
+}: {
+  value: T;
+  options: ChipOption<T>[];
+  onChange: (v: T) => void;
+  disabled?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const current = options.find((o) => o.value === value) ?? options[0];
   useEffect(() => {
-    const onClick = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onClick = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
   return (
     <div className="relative w-full" ref={ref}>
-      <button onClick={() => !disabled && setOpen(!open)} disabled={disabled} className={cn("flex h-8 w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 font-medium transition-opacity duration-150 disabled:opacity-50", TX.dense, current.tone)}>
+      <button
+        onClick={() => !disabled && setOpen(!open)}
+        disabled={disabled}
+        className={cn(
+          "flex h-8 w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 font-medium transition-opacity duration-150 disabled:opacity-50",
+          TX.dense,
+          current.tone
+        )}
+      >
         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", current.dot)} />
         <span className="truncate">{current.label}</span>
         <ChevronDown size={ICON.sm} className="ml-auto shrink-0 opacity-60" />
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={MOTION} className="absolute left-0 z-30 mt-1.5 w-44 overflow-hidden rounded-[var(--radius-control)] border border-slate-200 bg-white p-1 shadow-lg">
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={MOTION}
+            className="absolute left-0 z-30 mt-1.5 w-44 overflow-hidden rounded-[var(--radius-control)] border border-slate-200 bg-white p-1 shadow-lg"
+          >
             {options.map((o) => (
-              <button key={o.value} onClick={() => { onChange(o.value); setOpen(false); }} className={cn("flex w-full items-center gap-2 rounded px-2 py-1.5 text-left font-medium hover:bg-slate-50", TX.dense, o.value === value ? "text-slate-900" : "text-slate-600")}>
-                <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", o.dot)} />
+              <button
+                key={o.value}
+                onClick={() => {
+                  onChange(o.value);
+                  setOpen(false);
+                }}
+                className={cn(
+                  "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left font-medium hover:bg-slate-50",
+                  TX.dense,
+                  o.value === value ? "text-slate-900" : "text-slate-600"
+                )}
+              >
+                <span
+                  className={cn("h-1.5 w-1.5 shrink-0 rounded-full", o.dot)}
+                />
                 {o.label}
-                {o.value === value && <Check size={ICON.sm} className="ml-auto text-slate-400" />}
+                {o.value === value && (
+                  <Check size={ICON.sm} className="ml-auto text-slate-400" />
+                )}
               </button>
             ))}
           </motion.div>
@@ -395,44 +973,101 @@ function ChipSelect<T extends string>({ value, options, onChange, disabled }: { 
   );
 }
 
-function CoursesModal({ courses, onClose }: { courses: SyllabusRef[]; onClose: () => void }) {
+function CoursesModal({
+  courses,
+  onClose,
+}: {
+  courses: SyllabusRef[];
+  onClose: () => void;
+}) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-      <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={MOTION} className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-[var(--radius-card)] bg-white shadow-2xl">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.96 }}
+        transition={MOTION}
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-[var(--radius-card)] bg-white shadow-2xl"
+      >
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-4">
           <div className="flex items-center gap-2">
             <BookOpen size={ICON.lg} className="text-violet-500" />
-            <h2 className={cn(TX.emph, "font-semibold text-slate-800")}>Available Courses</h2>
+            <h2 className={cn(TX.emph, "font-semibold text-slate-800")}>
+              Available Courses
+            </h2>
           </div>
-          <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-slate-400 hover:bg-slate-200"><X size={ICON.md} /></button>
+          <button
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-slate-400 hover:bg-slate-200"
+          >
+            <X size={ICON.md} />
+          </button>
         </div>
         <div className="flex-1 space-y-2 overflow-y-auto bg-slate-50/50 p-4">
           {courses.map((c) => (
-            <div key={c.id} className="overflow-hidden rounded-[var(--radius-control)] border border-slate-200 bg-white">
-              <button onClick={() => setExpandedId(expandedId === c.id ? null : c.id)} className="flex w-full items-center justify-between px-4 py-3.5 text-left hover:bg-slate-50/80">
-                <span className={cn(TX.body, "font-medium text-slate-800")}>{c.name}</span>
-                <ChevronDown size={ICON.md} className={cn("text-slate-400", expandedId === c.id && "rotate-180")} />
+            <div
+              key={c.id}
+              className="overflow-hidden rounded-[var(--radius-control)] border border-slate-200 bg-white"
+            >
+              <button
+                onClick={() => setExpandedId(expandedId === c.id ? null : c.id)}
+                className="flex w-full items-center justify-between px-4 py-3.5 text-left hover:bg-slate-50/80"
+              >
+                <span className={cn(TX.body, "font-medium text-slate-800")}>
+                  {c.name}
+                </span>
+                <ChevronDown
+                  size={ICON.md}
+                  className={cn(
+                    "text-slate-400",
+                    expandedId === c.id && "rotate-180"
+                  )}
+                />
               </button>
               <AnimatePresence>
                 {expandedId === c.id && (
-                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}>
-                    <div className={cn("border-t border-slate-100 bg-slate-50 px-4 py-4 leading-relaxed text-slate-600", TX.body)}>
-                      <p className="whitespace-pre-wrap">{c.description || "No description available for this course."}</p>
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                  >
+                    <div
+                      className={cn(
+                        "border-t border-slate-100 bg-slate-50 px-4 py-4 leading-relaxed text-slate-600",
+                        TX.body
+                      )}
+                    >
+                      <p className="whitespace-pre-wrap">
+                        {c.description ||
+                          "No description available for this course."}
+                      </p>
                     </div>
                   </motion.div>
                 )}
               </AnimatePresence>
             </div>
           ))}
-          {courses.length === 0 && <p className={cn(TX.body, "py-10 text-center text-slate-400")}>No courses available.</p>}
+          {courses.length === 0 && (
+            <p className={cn(TX.body, "py-10 text-center text-slate-400")}>
+              No courses available.
+            </p>
+          )}
         </div>
       </motion.div>
     </div>
   );
 }
 
-function LeadDrawer({ lead, onClose, onAddNote }: { lead: CrmLead; onClose: () => void; onAddNote: (leadId: number, note: string) => Promise<void> }) {
+function LeadDrawer({
+  lead,
+  onClose,
+  onAddNote,
+}: {
+  lead: CrmLead;
+  onClose: () => void;
+  onAddNote: (leadId: number, note: string) => Promise<void>;
+}) {
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const groups = groupNotesByDay(lead.call_notes ?? []);
@@ -440,28 +1075,91 @@ function LeadDrawer({ lead, onClose, onAddNote }: { lead: CrmLead; onClose: () =
 
   return (
     <>
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={MOTION} onClick={onClose} className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-[1px]" />
-      <motion.aside initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }} transition={{ type: "spring", stiffness: 320, damping: 32 }} className="fixed right-0 top-0 z-50 flex h-screen w-full max-w-[440px] flex-col border-l border-slate-200 bg-white shadow-2xl">
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={MOTION}
+        onClick={onClose}
+        className="fixed inset-0 z-40 bg-slate-900/30 backdrop-blur-[1px]"
+      />
+      <motion.aside
+        initial={{ x: "100%" }}
+        animate={{ x: 0 }}
+        exit={{ x: "100%" }}
+        transition={{ type: "spring", stiffness: 320, damping: 32 }}
+        className="fixed right-0 top-0 z-50 flex h-screen w-full max-w-[440px] flex-col border-l border-slate-200 bg-white shadow-2xl"
+      >
         <div className="flex items-center gap-3 border-b border-slate-200 bg-[var(--c-navy)] px-5 py-4">
-          <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-mono font-semibold", TX.body, tone.bg, tone.text)}>{initials(lead.name)}</span>
+          <span
+            className={cn(
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-mono font-semibold",
+              TX.body,
+              tone.bg,
+              tone.text
+            )}
+          >
+            {initials(lead.name)}
+          </span>
           <div className="min-w-0 flex-1">
-            <p className={cn(TX.emph, "truncate font-mono font-semibold text-white")}>{formatPhone(lead.phone_number)}</p>
-            <p className={cn(TX.dense, "truncate text-slate-300")}>{lead.name ?? "Unnamed lead"}</p>
+            <p
+              className={cn(
+                TX.emph,
+                "truncate font-mono font-semibold text-white"
+              )}
+            >
+              {formatPhone(lead.phone_number)}
+            </p>
+            <p className={cn(TX.dense, "truncate text-slate-300")}>
+              {lead.name ?? "Unnamed lead"}
+            </p>
           </div>
-          <button onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-white/70 hover:bg-white/10 hover:text-white"><X size={ICON.md} /></button>
+          <button
+            onClick={onClose}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-white/70 hover:bg-white/10 hover:text-white"
+          >
+            <X size={ICON.md} />
+          </button>
         </div>
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          <p className={cn(TX.micro, "mb-3 flex items-center gap-1.5 font-mono uppercase tracking-wider text-slate-400")}><History size={ICON.sm} /> Timeline · {(lead.call_notes ?? []).length} entries</p>
+          <p
+            className={cn(
+              TX.micro,
+              "mb-3 flex items-center gap-1.5 font-mono uppercase tracking-wider text-slate-400"
+            )}
+          >
+            <History size={ICON.sm} /> Timeline · {(lead.call_notes ?? []).length}{" "}
+            entries
+          </p>
           <div className="space-y-4">
             {groups.map((g) => (
               <div key={g.label}>
-                <p className={cn(TX.micro, "mb-1.5 font-semibold uppercase tracking-wide text-slate-400")}>{g.label}</p>
+                <p
+                  className={cn(
+                    TX.micro,
+                    "mb-1.5 font-semibold uppercase tracking-wide text-slate-400"
+                  )}
+                >
+                  {g.label}
+                </p>
                 <div className="space-y-1.5">
                   {g.notes.map((n) => (
-                    <div key={n.id} className="relative rounded-[var(--radius-control)] bg-slate-50 px-3 py-2 pl-4">
+                    <div
+                      key={n.id}
+                      className="relative rounded-[var(--radius-control)] bg-slate-50 px-3 py-2 pl-4"
+                    >
                       <span className="absolute left-0 top-0 h-full w-[3px] rounded-l-[var(--radius-control)] bg-[var(--c-blue)]/20" />
-                      <p className={cn(TX.body, "leading-snug text-slate-700")}>{n.note}</p>
-                      <p className={cn(TX.micro, "mt-1 font-mono text-slate-400")}>{formatTimestamp(n.created_at)}</p>
+                      <p className={cn(TX.body, "leading-snug text-slate-700")}>
+                        {n.note}
+                      </p>
+                      <p
+                        className={cn(
+                          TX.micro,
+                          "mt-1 font-mono text-slate-400"
+                        )}
+                      >
+                        {formatTimestamp(n.created_at)}
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -470,10 +1168,42 @@ function LeadDrawer({ lead, onClose, onAddNote }: { lead: CrmLead; onClose: () =
           </div>
         </div>
         <div className="border-t border-slate-200 bg-slate-50/70 px-5 py-4">
-          <p className={cn(TX.micro, "mb-2 font-mono uppercase tracking-wider text-slate-400")}>Add entry</p>
-          <textarea value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="What happened on the call…" rows={2} className={cn(INPUT_CLS, TX.body, "w-full h-auto resize-none py-2 text-slate-700")} />
-          <button onClick={async () => { if(!draft.trim()) return; setSaving(true); await onAddNote(lead.id, draft.trim()); setDraft(""); setSaving(false); }} disabled={!draft.trim() || saving} className={cn(BTN_PRIMARY_CLS, TX.body, "mt-2 h-8 w-full")}>
-            {saving ? <Loader2 size={ICON.sm} className="animate-spin" /> : <MessageSquarePlus size={ICON.sm} />} Log note
+          <p
+            className={cn(
+              TX.micro,
+              "mb-2 font-mono uppercase tracking-wider text-slate-400"
+            )}
+          >
+            Add entry
+          </p>
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="What happened on the call…"
+            rows={2}
+            className={cn(
+              INPUT_CLS,
+              TX.body,
+              "w-full h-auto resize-none py-2 text-slate-700"
+            )}
+          />
+          <button
+            onClick={async () => {
+              if (!draft.trim()) return;
+              setSaving(true);
+              await onAddNote(lead.id, draft.trim());
+              setDraft("");
+              setSaving(false);
+            }}
+            disabled={!draft.trim() || saving}
+            className={cn(BTN_PRIMARY_CLS, TX.body, "mt-2 h-8 w-full")}
+          >
+            {saving ? (
+              <Loader2 size={ICON.sm} className="animate-spin" />
+            ) : (
+              <MessageSquarePlus size={ICON.sm} />
+            )}{" "}
+            Log note
           </button>
         </div>
       </motion.aside>
@@ -484,15 +1214,2201 @@ function LeadDrawer({ lead, onClose, onAddNote }: { lead: CrmLead; onClose: () =
 function SkeletonRow() {
   return (
     <tr className="border-b border-slate-100">
-      <td className="px-2 py-3"><div className="h-3 w-5 animate-pulse rounded bg-slate-100" /></td>
-      <td className="px-2 py-3"><div className="flex items-center gap-2.5"><div className="h-8 w-8 shrink-0 animate-pulse rounded-full bg-slate-100" /><div className="space-y-1.5"><div className="h-3 w-28 animate-pulse rounded bg-slate-100" /><div className="h-2.5 w-16 animate-pulse rounded bg-slate-100" /></div></div></td>
-      <td className="px-2 py-3"><div className="h-3 w-full animate-pulse rounded bg-slate-100" /></td>
-      <td className="px-2 py-3"><div className="h-3 w-full animate-pulse rounded bg-slate-100" /></td>
-      <td className="px-2 py-3"><div className="h-3 w-full animate-pulse rounded bg-slate-100" /></td>
-      <td className="px-2 py-3"><div className="h-3 w-full animate-pulse rounded bg-slate-100" /></td>
-      <td className="px-2 py-3"><div className="h-3 w-full animate-pulse rounded bg-slate-100" /></td>
-      <td className="px-2 py-3"><div className="h-3 w-full animate-pulse rounded bg-slate-100" /></td>
+      <td className="px-2 py-3">
+        <div className="h-3 w-5 animate-pulse rounded bg-slate-100" />
+      </td>
+      <td className="px-2 py-3">
+        <div className="space-y-1.5">
+          <div className="h-3 w-28 animate-pulse rounded bg-slate-100" />
+          <div className="h-2.5 w-16 animate-pulse rounded bg-slate-100" />
+        </div>
+      </td>
+      <td className="px-2 py-3">
+        <div className="h-3 w-full animate-pulse rounded bg-slate-100" />
+      </td>
+      <td className="px-2 py-3">
+        <div className="h-3 w-full animate-pulse rounded bg-slate-100" />
+      </td>
+      <td className="px-2 py-3">
+        <div className="h-3 w-full animate-pulse rounded bg-slate-100" />
+      </td>
+      <td className="px-2 py-3">
+        <div className="h-3 w-full animate-pulse rounded bg-slate-100" />
+      </td>
+      <td className="px-2 py-3">
+        <div className="h-3 w-full animate-pulse rounded bg-slate-100" />
+      </td>
+      <td className="px-2 py-3">
+        <div className="h-3 w-full animate-pulse rounded bg-slate-100" />
+      </td>
+      <td className="px-2 py-3">
+        <div className="h-3 w-full animate-pulse rounded bg-slate-100" />
+      </td>
     </tr>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Admissions Due Summary Banner & Breakdown Modal (Registrar Pattern)
+// ---------------------------------------------------------------------------
+
+function AdmissionDueBanner({
+  amount,
+  desk,
+  scopeLabel,
+  onClick,
+}: {
+  amount: number;
+  desk: "online" | "physical";
+  scopeLabel: string;
+  onClick?: () => void;
+}) {
+  return (
+    <div
+      onClick={onClick}
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-rose-200 bg-rose-50/90 px-5 py-3.5 transition-all",
+        onClick && "cursor-pointer hover:border-rose-400 hover:shadow-sm"
+      )}
+    >
+      <div>
+        <div className="flex items-center gap-2">
+          <p
+            className={cn(
+              TX.micro,
+              "font-mono font-bold uppercase tracking-wider text-rose-700"
+            )}
+          >
+            Total Pending (Confirmed, Due)
+          </p>
+          <span
+            className={cn(
+              TX.micro,
+              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold uppercase tracking-wide ring-1 ring-inset",
+              desk === "online"
+                ? "bg-sky-100/80 text-sky-800 ring-sky-300"
+                : "bg-orange-100/80 text-orange-800 ring-orange-300"
+            )}
+          >
+            {desk === "online" ? (
+              <>
+                <Globe2 size={9} /> Online
+              </>
+            ) : (
+              <>
+                <Building2 size={9} /> Physical
+              </>
+            )}
+          </span>
+          {onClick && (
+            <span
+              className={cn(
+                TX.micro,
+                "rounded-full border border-rose-200 bg-white px-2 py-0.5 font-semibold text-rose-700"
+              )}
+            >
+              Click to audit
+            </span>
+          )}
+        </div>
+        <p className={cn(TX.dense, "mt-0.5 text-slate-600")}>{scopeLabel}</p>
+      </div>
+      <p className="font-mono text-xl font-bold text-rose-700">
+        Rs. {amount.toLocaleString()}
+      </p>
+    </div>
+  );
+}
+
+function AdmissionDueAuditModal({
+  title,
+  desk,
+  records,
+  onClose,
+  onJumpToBatch,
+  onAppendNote,
+}: {
+  title: string;
+  desk: "online" | "physical";
+  records: AdmissionDueItem[];
+  onClose: () => void;
+  onJumpToBatch: (courseId: string, batchKey: number | "unassigned") => void;
+  onAppendNote: (target: AdmissionNoteTarget, newNote: string) => Promise<void>;
+}) {
+  const totalDue = records.reduce((s, r) => s + r.remainingDue, 0);
+
+  const groupedByCourse = useMemo(() => {
+    const courseMap = new Map<
+      string,
+      {
+        courseId: string;
+        courseTitle: string;
+        subtotal: number;
+        batches: Map<string, { batchNo: number | null; items: AdmissionDueItem[] }>;
+      }
+    >();
+
+    records.forEach((rec) => {
+      if (!courseMap.has(rec.courseId)) {
+        courseMap.set(rec.courseId, {
+          courseId: rec.courseId,
+          courseTitle: rec.courseTitle,
+          subtotal: 0,
+          batches: new Map(),
+        });
+      }
+      const cGroup = courseMap.get(rec.courseId)!;
+      cGroup.subtotal += rec.remainingDue;
+
+      const bKey = rec.batchNo !== null ? String(rec.batchNo) : "unassigned";
+      if (!cGroup.batches.has(bKey)) {
+        cGroup.batches.set(bKey, { batchNo: rec.batchNo, items: [] });
+      }
+      cGroup.batches.get(bKey)!.items.push(rec);
+    });
+
+    return Array.from(courseMap.values())
+      .sort((a, b) => b.subtotal - a.subtotal)
+      .map((c) => ({
+        ...c,
+        batchList: Array.from(c.batches.values()).sort((a, b) => {
+          if (a.batchNo === null) return 1;
+          if (b.batchNo === null) return -1;
+          return b.batchNo - a.batchNo;
+        }),
+      }));
+  }, [records]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.96 }}
+        transition={MOTION}
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[88vh] w-full max-w-6xl flex-col overflow-hidden rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-slate-200 bg-[var(--c-navy)] px-5 py-4 text-white">
+          <div>
+            <div className="flex items-center gap-2">
+              <p
+                className={cn(
+                  TX.micro,
+                  "font-mono uppercase tracking-wider text-rose-300"
+                )}
+              >
+                Pending Balance Audit
+              </p>
+              <span
+                className={cn(
+                  TX.micro,
+                  "rounded px-2 py-0.5 font-mono font-semibold uppercase",
+                  desk === "online"
+                    ? "bg-sky-500/20 text-sky-300"
+                    : "bg-orange-500/25 text-orange-300"
+                )}
+              >
+                {desk}
+              </span>
+            </div>
+            <h3 className={cn(TX.emph, "mt-0.5 font-semibold")}>{title}</h3>
+            <p className={cn(TX.micro, "text-slate-300")}>
+              Total Confirmed Due:{" "}
+              <span className="font-mono font-bold text-rose-300">
+                Rs. {totalDue.toLocaleString()}
+              </span>
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="rounded p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+          >
+            <X size={ICON.md} />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto bg-slate-50 p-5">
+          {groupedByCourse.length === 0 ? (
+            <div className="rounded-[var(--radius-card)] border border-slate-200 bg-white p-10 text-center text-slate-500">
+              <p className={TX.body}>No pending confirmed balances found.</p>
+            </div>
+          ) : (
+            groupedByCourse.map((courseGroup) => (
+              <div
+                key={courseGroup.courseId}
+                className="overflow-hidden rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+                  <h4 className={cn(TX.body, "font-semibold text-slate-800")}>
+                    {courseGroup.courseTitle}
+                  </h4>
+                  <span
+                    className={cn(
+                      TX.dense,
+                      "rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 font-mono font-bold text-rose-700"
+                    )}
+                  >
+                    Subtotal: Rs. {courseGroup.subtotal.toLocaleString()}
+                  </span>
+                </div>
+
+                <div className="divide-y divide-slate-100">
+                  {courseGroup.batchList.map((batchGroup) => {
+                    const batchKey =
+                      batchGroup.batchNo !== null
+                        ? batchGroup.batchNo
+                        : "unassigned";
+                    const batchDue = batchGroup.items.reduce(
+                      (s, i) => s + i.remainingDue,
+                      0
+                    );
+                    return (
+                      <div key={String(batchKey)} className="space-y-2.5 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={cn(
+                                TX.micro,
+                                "rounded px-2.5 py-1 font-bold uppercase text-white",
+                                desk === "online"
+                                  ? "bg-[var(--c-blue)]"
+                                  : "bg-[var(--c-accent)]"
+                              )}
+                            >
+                              {batchGroup.batchNo !== null
+                                ? `Batch ${batchGroup.batchNo}`
+                                : "Unassigned"}
+                            </span>
+                            <span
+                              className={cn(
+                                TX.dense,
+                                "font-mono font-semibold text-rose-700"
+                              )}
+                            >
+                              Rs. {batchDue.toLocaleString()} due
+                            </span>
+                          </div>
+                          <button
+                            onClick={() => {
+                              onJumpToBatch(courseGroup.courseId, batchKey);
+                              onClose();
+                            }}
+                            className={cn(BTN_GHOST_CLS, TX.dense, "h-7 px-2.5")}
+                          >
+                            Open Batch <ExternalLink size={11} />
+                          </button>
+                        </div>
+
+                        <div className="overflow-x-auto rounded-[var(--radius-control)] border border-slate-200">
+                          <table className="w-full border-collapse text-left">
+                            <thead>
+                              <tr
+                                className={cn(
+                                  TX.micro,
+                                  "border-b border-slate-200 bg-slate-50 font-semibold uppercase text-slate-500"
+                                )}
+                              >
+                                <th className="px-3 py-2">Student</th>
+                                <th className="px-3 py-2">Contact</th>
+                                <th className="px-3 py-2 text-right">Locked</th>
+                                <th className="px-3 py-2 text-right">Paid</th>
+                                <th className="px-3 py-2 text-right">Due</th>
+                                <th className="px-3 py-2">Notes</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {batchGroup.items.map((item) => (
+                                <tr key={item.id} className="hover:bg-slate-50">
+                                  <td
+                                    className={cn(
+                                      TX.dense,
+                                      "px-3 py-2 align-top font-semibold text-slate-800"
+                                    )}
+                                  >
+                                    {item.fullName}
+                                  </td>
+                                  <td className="px-3 py-2 align-top">
+                                    <p
+                                      className={cn(
+                                        TX.dense,
+                                        "font-mono text-slate-700"
+                                      )}
+                                    >
+                                      {formatPhone(item.phone)}
+                                    </p>
+                                    {item.email && item.email !== "N/A" && (
+                                      <p className={cn(TX.micro, "text-slate-400")}>
+                                        {item.email}
+                                      </p>
+                                    )}
+                                  </td>
+                                  <td
+                                    className={cn(
+                                      TX.dense,
+                                      "px-3 py-2 align-top text-right font-mono text-slate-600"
+                                    )}
+                                  >
+                                    Rs. {item.lockedPrice.toLocaleString()}
+                                  </td>
+                                  <td
+                                    className={cn(
+                                      TX.dense,
+                                      "px-3 py-2 align-top text-right font-mono font-semibold text-emerald-700"
+                                    )}
+                                  >
+                                    Rs. {item.paidAmount.toLocaleString()}
+                                  </td>
+                                  <td
+                                    className={cn(
+                                      TX.dense,
+                                      "px-3 py-2 align-top text-right font-mono font-bold text-rose-700"
+                                    )}
+                                  >
+                                    Rs. {item.remainingDue.toLocaleString()}
+                                  </td>
+                                  <td className="px-3 py-2 align-top">
+                                    <InlineNoteEditor
+                                      notes={item.notes}
+                                      onSave={(newNote) =>
+                                        onAppendNote(
+                                          {
+                                            id: item.id,
+                                            desk: item.desk,
+                                            course_title: item.courseTitle,
+                                            full_name: item.fullName,
+                                            phone: item.phone,
+                                            email: item.email,
+                                            locked_price: item.lockedPrice,
+                                            paid_amount: item.paidAmount,
+                                            order_id: item.orderId,
+                                            notes: item.notes,
+                                          },
+                                          newNote
+                                        )
+                                      }
+                                    />
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Admissions View Component (Mirrors Registrar Bookings Logic + Priya Mam Rules)
+// ---------------------------------------------------------------------------
+
+function AdmissionsView({
+  desk,
+  onSwitchDesk,
+  onBackToCrm,
+  onAfterAdmissionMutation,
+}: {
+  desk: "online" | "physical";
+  onSwitchDesk: (nextDesk: "online" | "physical") => void;
+  onBackToCrm: () => void;
+  onAfterAdmissionMutation: () => void;
+}) {
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [showAllTime, setShowAllTime] = useState(false);
+  const [showDueModal, setShowDueModal] = useState(false);
+
+  const [onlineCourses, setOnlineCourses] = useState<AdmissionOnlineCourse[]>([]);
+  const [courseBatches, setCourseBatches] = useState<AdmissionCourseBatch[]>([]);
+  const [physicalCourses, setPhysicalCourses] = useState<AdmissionPhysicalCourse[]>([]);
+  const [onlineEntries, setOnlineEntries] = useState<AdmissionEntry[]>([]);
+  const [physicalEntries, setPhysicalEntries] = useState<AdmissionEntry[]>([]);
+
+  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const [selectedBatch, setSelectedBatch] = useState<number | "unassigned" | null>(
+    null
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Update Details Modal (audit-only note append)
+  const [updatingEntry, setUpdatingEntry] = useState<AdmissionEntry | null>(null);
+  const [updName, setUpdName] = useState("");
+  const [updEmail, setUpdEmail] = useState("");
+  const [updPhone, setUpdPhone] = useState("");
+  const [updLocked, setUpdLocked] = useState<number>(0);
+  const [updPaid, setUpdPaid] = useState<number>(0);
+  const [updReason, setUpdReason] = useState("");
+  const [savingUpdate, setSavingUpdate] = useState(false);
+
+  // Add Entry Modal
+  const [addingEntry, setAddingEntry] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newLocked, setNewLocked] = useState<number>(0);
+  const [newPaid, setNewPaid] = useState<number>(0);
+  const [savingAdd, setSavingAdd] = useState(false);
+
+  const cutoffTs = useMemo(() => Date.now() - SEVENTY_FIVE_DAYS_MS, []);
+
+  const fetchAdmissionData = useCallback(async () => {
+    setLoading(true);
+    setFetchError(null);
+
+    const [ocRes, cbRes, enrRes, ordRes, pcRes, plRes] = await Promise.all([
+      supabase
+        .from("online_courses_v2")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("course_batches_v2")
+        .select("*")
+        .order("batch_no", { ascending: false }),
+      supabase
+        .from("enrollments_v2")
+        .select("*, course_batches_v2(syllabus_id, batch_no)")
+        .eq("deleted", false)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("orders_v2")
+        .select("*")
+        .eq("deleted", false)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("physicalcourses")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("physical_leads")
+        .select("*")
+        .eq("deleted", false)
+        .order("created_at", { ascending: false }),
+    ]);
+
+    const firstErr =
+      ocRes.error ||
+      cbRes.error ||
+      enrRes.error ||
+      ordRes.error ||
+      pcRes.error ||
+      plRes.error;
+    if (firstErr) {
+      setFetchError(firstErr.message);
+    }
+
+    const normOnlineCourses: AdmissionOnlineCourse[] = (ocRes.data || []).map(
+      (c: any) => ({
+        id: c.syllabus_id?.toString() || String(c.id),
+        title: c.name || c.title || "Untitled Course",
+        fee: Number(c.fee ?? 0),
+        discount: Number(c.discount ?? 0),
+        created_at: c.created_at,
+      })
+    );
+
+    const normBatches: AdmissionCourseBatch[] = (cbRes.data || []).map(
+      (b: any) => ({
+        id: String(b.id),
+        course_id: b.syllabus_id?.toString() || String(b.course_id || ""),
+        course_name: b.course_name || "",
+        batch_no: Number(b.batch_no),
+        created_at: b.created_at,
+      })
+    );
+
+    const normPhysCourses: AdmissionPhysicalCourse[] = (pcRes.data || []).map(
+      (c: any) => ({
+        id: String(c.id),
+        title: c.title || "Untitled Physical Course",
+        course_code: c.course_code ?? null,
+        category: c.category || "Professional Training",
+        location: c.location ?? null,
+        price: Number(c.price ?? 0),
+        discount_price:
+          c.discount_price !== null && c.discount_price !== undefined
+            ? Number(c.discount_price)
+            : null,
+        batch_no:
+          c.batch_no !== null && c.batch_no !== undefined
+            ? Number(c.batch_no)
+            : null,
+        created_at: c.created_at,
+        updated_at: c.updated_at || c.created_at,
+      })
+    );
+
+    const orders: AdmissionOrder[] = (ordRes.data || []).map((o: any) => ({
+      id: String(o.id),
+      enrollment_id: o.enrollment_id ? String(o.enrollment_id) : null,
+      leads_id: o.leads_id ? String(o.leads_id) : null,
+      locked_price: Number(o.locked_price ?? 0),
+      paid_amount: Number(o.paid_amount ?? 0),
+      pending_amount: Number(o.pending_amount ?? 0),
+      notes: o.notes ?? "",
+      created_at: o.created_at,
+      updated_at: o.updated_at || o.created_at,
+    }));
+
+    // Mirrors useOrdersAndEnrollments in Registrar page
+    const normOnlineEntries: AdmissionEntry[] = (enrRes.data || []).map(
+      (e: any) => {
+        const linkedOrder = orders.find(
+          (o) => o.enrollment_id === String(e.id)
+        );
+        const locked = linkedOrder ? Number(linkedOrder.locked_price) : 0;
+        const paid = linkedOrder ? Number(linkedOrder.paid_amount) : 0;
+        const courseId =
+          e.course_batches_v2?.syllabus_id?.toString() ||
+          String(e.course_id || "");
+        const courseObj = normOnlineCourses.find((c) => c.id === courseId);
+        const isConf = Boolean(
+          e.is_confirmed !== undefined ? e.is_confirmed : e.confirmed
+        );
+
+        return {
+          id: String(e.id),
+          desk: "online" as const,
+          course_id: courseId,
+          course_title:
+            courseObj?.title || e.course_name || `Course #${courseId}`,
+          batch_no:
+            e.course_batches_v2?.batch_no !== null &&
+            e.course_batches_v2?.batch_no !== undefined
+              ? Number(e.course_batches_v2.batch_no)
+              : e.batch_no !== null && e.batch_no !== undefined
+              ? Number(e.batch_no)
+              : null,
+          full_name: e.full_name || "N/A",
+          phone: e.whatsapp_number || "N/A",
+          email: e.email || "N/A",
+          locked_price: locked,
+          paid_amount: paid,
+          remaining_amount: Math.max(0, locked - paid),
+          is_confirmed: isConf,
+          order_id: linkedOrder ? linkedOrder.id : null,
+          order_updated_at: linkedOrder
+            ? linkedOrder.updated_at || linkedOrder.created_at
+            : null,
+          notes: linkedOrder?.notes ?? "",
+          created_at: e.created_at,
+          updated_at: e.updated_at || e.created_at,
+        };
+      }
+    );
+
+    // Mirrors PhysicalLeadsView leadsWithOrders in Registrar page
+    const physicalOrders = orders.filter((o) => !!o.leads_id);
+    const normPhysicalEntries: AdmissionEntry[] = (plRes.data || []).map(
+      (l: any) => {
+        const matches = physicalOrders.filter(
+          (o) => o.leads_id === String(l.id)
+        );
+        const newest =
+          matches.length > 0
+            ? matches.reduce((a, b) =>
+                new Date(a.created_at) > new Date(b.created_at) ? a : b
+              )
+            : undefined;
+        const locked = newest ? Number(newest.locked_price ?? 0) : 0;
+        const paid = newest ? Number(newest.paid_amount ?? 0) : 0;
+        const matchedCourse = normPhysCourses.find(
+          (c) =>
+            c.id === String(l.course_id) ||
+            (l.course_code && c.course_code === l.course_code)
+        );
+
+        return {
+          id: String(l.id),
+          desk: "physical" as const,
+          course_id: matchedCourse?.id || String(l.course_id || ""),
+          course_code: l.course_code ?? null,
+          course_title:
+            matchedCourse?.title || l.course_title || "Physical Course",
+          batch_no:
+            l.batch_no !== null && l.batch_no !== undefined
+              ? Number(l.batch_no)
+              : null,
+          full_name: l.full_name || "N/A",
+          phone: l.phone || "N/A",
+          email: l.email || "N/A",
+          locked_price: locked,
+          paid_amount: paid,
+          remaining_amount: Math.max(0, locked - paid),
+          is_confirmed: Boolean(l.is_confirmed),
+          is_cancelled: l.status === "cancelled",
+          order_id: newest ? newest.id : null,
+          order_updated_at: newest
+            ? newest.updated_at || newest.created_at
+            : null,
+          notes: newest?.notes ?? "",
+          created_at: l.created_at,
+          updated_at: l.updated_at || l.created_at,
+        };
+      }
+    );
+
+    setOnlineCourses(normOnlineCourses);
+    setCourseBatches(normBatches);
+    setPhysicalCourses(normPhysCourses);
+    setOnlineEntries(normOnlineEntries);
+    setPhysicalEntries(normPhysicalEntries);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    fetchAdmissionData();
+  }, [fetchAdmissionData]);
+
+  // Append-only note writer (old notes || new notes) for all admissions notes
+  const appendAdmissionNote = useCallback(
+    async (target: AdmissionNoteTarget, newNote: string) => {
+      const trimmed = newNote.trim();
+      if (!trimmed) return;
+
+      const nowIso = new Date().toISOString();
+      let finalOrderId = target.order_id;
+      let nextNotes = appendNoteString(target.notes, trimmed);
+
+      try {
+        if (target.order_id) {
+          const { data: latestRow } = await supabase
+            .from("orders_v2")
+            .select("notes")
+            .eq("id", target.order_id)
+            .single();
+
+          const currentDbNotes =
+            latestRow && typeof latestRow.notes === "string"
+              ? latestRow.notes
+              : target.notes;
+          nextNotes = appendNoteString(currentDbNotes, trimmed);
+
+          const { error } = await supabase
+            .from("orders_v2")
+            .update({ notes: nextNotes, updated_at: nowIso })
+            .eq("id", target.order_id);
+          if (error) throw error;
+        } else {
+          const insertPayload: Record<string, any> = {
+            full_name: target.full_name,
+            email: target.email === "N/A" ? "" : target.email,
+            whatsapp_number: target.phone === "N/A" ? "" : target.phone,
+            order_type:
+              target.desk === "online" ? "Online Course" : "Physical Class",
+            order_name: target.course_title,
+            locked_price: target.locked_price,
+            paid_amount: target.paid_amount,
+            pending_amount: 0,
+            status: "pending",
+            notes: nextNotes,
+          };
+          if (target.desk === "online") {
+            insertPayload.enrollment_id = target.id;
+          } else {
+            insertPayload.leads_id = target.id;
+          }
+          const { data: inserted, error } = await supabase
+            .from("orders_v2")
+            .insert([insertPayload])
+            .select("id")
+            .single();
+          if (error) throw error;
+          if (inserted?.id) finalOrderId = String(inserted.id);
+        }
+
+        const updater = (list: AdmissionEntry[]) =>
+          list.map((entry) =>
+            entry.id === target.id
+              ? {
+                  ...entry,
+                  notes: nextNotes,
+                  order_id: finalOrderId,
+                  order_updated_at: nowIso,
+                }
+              : entry
+          );
+
+        if (target.desk === "online") {
+          setOnlineEntries(updater);
+        } else {
+          setPhysicalEntries(updater);
+        }
+      } catch (err: any) {
+        alert("Failed to append note: " + (err?.message || "Unknown error"));
+        throw err;
+      }
+    },
+    []
+  );
+
+  // Reset drilldown when switching Online / Physical
+  const handleSelectDesk = (nextDesk: "online" | "physical") => {
+    onSwitchDesk(nextDesk);
+    setSelectedCourseId(null);
+    setSelectedBatch(null);
+    setSearchQuery("");
+  };
+
+  // Activity-based sorting + 75-day filter (mirrors BookingsManager)
+  const visibleOnlineCourses = useMemo(() => {
+    const withActivity = onlineCourses.map((course) => {
+      const cEnrs = onlineEntries.filter((e) => e.course_id === course.id);
+      const cBatches = courseBatches.filter((b) => b.course_id === course.id);
+      let latestTs = toTimestamp(course.created_at);
+      cBatches.forEach((b) => {
+        latestTs = Math.max(latestTs, toTimestamp(b.created_at));
+      });
+      cEnrs.forEach((e) => {
+        latestTs = Math.max(
+          latestTs,
+          toTimestamp(e.created_at),
+          toTimestamp(e.updated_at),
+          toTimestamp(e.order_updated_at)
+        );
+      });
+      return { course, latestTs };
+    });
+
+    return withActivity
+      .filter((item) => showAllTime || isWithinRecentWindow(item.latestTs, cutoffTs))
+      .sort((a, b) => b.latestTs - a.latestTs)
+      .map((item) => item.course);
+  }, [onlineCourses, onlineEntries, courseBatches, showAllTime, cutoffTs]);
+
+  const visiblePhysicalCourses = useMemo(() => {
+    const withActivity = physicalCourses.map((course) => {
+      const cLeads = physicalEntries.filter(
+        (l) =>
+          l.course_id === course.id ||
+          (course.course_code && l.course_code === course.course_code)
+      );
+      let latestTs = Math.max(
+        toTimestamp(course.updated_at),
+        toTimestamp(course.created_at)
+      );
+      cLeads.forEach((l) => {
+        latestTs = Math.max(
+          latestTs,
+          toTimestamp(l.created_at),
+          toTimestamp(l.updated_at),
+          toTimestamp(l.order_updated_at)
+        );
+      });
+      return { course, latestTs };
+    });
+
+    return withActivity
+      .filter((item) => showAllTime || isWithinRecentWindow(item.latestTs, cutoffTs))
+      .sort((a, b) => b.latestTs - a.latestTs)
+      .map((item) => item.course);
+  }, [physicalCourses, physicalEntries, showAllTime, cutoffTs]);
+
+  const selectedOnlineCourse = useMemo(
+    () =>
+      desk === "online" && selectedCourseId
+        ? onlineCourses.find((c) => c.id === selectedCourseId) || null
+        : null,
+    [desk, selectedCourseId, onlineCourses]
+  );
+
+  const selectedPhysicalCourse = useMemo(
+    () =>
+      desk === "physical" && selectedCourseId
+        ? physicalCourses.find((c) => c.id === selectedCourseId) || null
+        : null,
+    [desk, selectedCourseId, physicalCourses]
+  );
+
+  // Helper to match entries for the currently selected course (matches both course_id and course_code for physical)
+  const entriesForSelectedCourse = useMemo(() => {
+    if (!selectedCourseId) return [];
+    if (desk === "online") {
+      return onlineEntries.filter((e) => e.course_id === selectedCourseId);
+    }
+    const phys = selectedPhysicalCourse;
+    return physicalEntries.filter(
+      (l) =>
+        l.course_id === selectedCourseId ||
+        (phys?.course_code && l.course_code === phys.course_code)
+    );
+  }, [
+    desk,
+    selectedCourseId,
+    selectedPhysicalCourse,
+    onlineEntries,
+    physicalEntries,
+  ]);
+
+  // All Confirmed Due records across the active desk (mirrors Registrar dueRecords)
+  const deskDueRecords: AdmissionDueItem[] = useMemo(() => {
+    if (desk === "online") {
+      return onlineEntries
+        .filter((e) => e.is_confirmed && e.remaining_amount > 0)
+        .map((e) => ({
+          id: e.id,
+          desk: "online" as const,
+          courseId: e.course_id,
+          courseTitle: e.course_title,
+          batchNo: e.batch_no,
+          fullName: e.full_name,
+          phone: e.phone,
+          email: e.email,
+          lockedPrice: e.locked_price,
+          paidAmount: e.paid_amount,
+          remainingDue: e.remaining_amount,
+          orderId: e.order_id,
+          notes: e.notes,
+        }));
+    }
+    return physicalEntries
+      .filter(
+        (l) => l.is_confirmed && !l.is_cancelled && l.remaining_amount > 0
+      )
+      .map((l) => {
+        const matched = physicalCourses.find(
+          (c) =>
+            c.id === l.course_id ||
+            (l.course_code && c.course_code === l.course_code)
+        );
+        return {
+          id: l.id,
+          desk: "physical" as const,
+          courseId: matched?.id || l.course_id,
+          courseCode: l.course_code,
+          courseTitle: matched?.title || l.course_title,
+          batchNo: l.batch_no,
+          fullName: l.full_name,
+          phone: l.phone,
+          email: l.email,
+          lockedPrice: l.locked_price,
+          paidAmount: l.paid_amount,
+          remainingDue: l.remaining_amount,
+          orderId: l.order_id,
+          notes: l.notes,
+        };
+      });
+  }, [desk, onlineEntries, physicalEntries, physicalCourses]);
+
+  // Batches for selected course (filtered to 75-day window unless showAllTime is active)
+  const availableBatches = useMemo(() => {
+    if (!selectedCourseId) return [];
+
+    if (desk === "online") {
+      const allBatchNums = Array.from(
+        new Set([
+          ...courseBatches
+            .filter((b) => b.course_id === selectedCourseId)
+            .map((b) => b.batch_no),
+          ...entriesForSelectedCourse
+            .filter((e) => e.batch_no !== null)
+            .map((e) => e.batch_no as number),
+        ])
+      ).sort((a, b) => b - a);
+
+      return allBatchNums.filter((bNo) => {
+        if (showAllTime) return true;
+        const bObj = courseBatches.find(
+          (b) => b.course_id === selectedCourseId && b.batch_no === bNo
+        );
+        const bEnrs = entriesForSelectedCourse.filter(
+          (e) => e.batch_no === bNo
+        );
+        let latestTs = toTimestamp(bObj?.created_at);
+        bEnrs.forEach((e) => {
+          latestTs = Math.max(
+            latestTs,
+            toTimestamp(e.created_at),
+            toTimestamp(e.updated_at),
+            toTimestamp(e.order_updated_at)
+          );
+        });
+        return isWithinRecentWindow(latestTs, cutoffTs);
+      });
+    }
+
+    const phys = selectedPhysicalCourse;
+    const allBatchNums = Array.from(
+      new Set([
+        ...entriesForSelectedCourse
+          .filter((l) => l.batch_no !== null)
+          .map((l) => l.batch_no as number),
+        phys?.batch_no ?? null,
+      ])
+    )
+      .filter((b): b is number => typeof b === "number")
+      .sort((a, b) => b - a);
+
+    return allBatchNums.filter((bNo) => {
+      if (showAllTime) return true;
+      const bLeads = entriesForSelectedCourse.filter(
+        (l) => l.batch_no === bNo
+      );
+      let latestTs =
+        phys?.batch_no === bNo
+          ? Math.max(
+              toTimestamp(phys.updated_at),
+              toTimestamp(phys.created_at)
+            )
+          : 0;
+      bLeads.forEach((l) => {
+        latestTs = Math.max(
+          latestTs,
+          toTimestamp(l.created_at),
+          toTimestamp(l.updated_at),
+          toTimestamp(l.order_updated_at)
+        );
+      });
+      return isWithinRecentWindow(latestTs, cutoffTs);
+    });
+  }, [
+    desk,
+    selectedCourseId,
+    selectedPhysicalCourse,
+    courseBatches,
+    entriesForSelectedCourse,
+    showAllTime,
+    cutoffTs,
+  ]);
+
+  const showUnassigned = useMemo(() => {
+    const unassigned = entriesForSelectedCourse.filter((e) => !e.batch_no);
+    if (unassigned.length === 0) return false;
+    if (showAllTime) return true;
+    return unassigned.some((e) =>
+      isWithinRecentWindow(
+        Math.max(
+          toTimestamp(e.created_at),
+          toTimestamp(e.updated_at),
+          toTimestamp(e.order_updated_at)
+        ),
+        cutoffTs
+      )
+    );
+  }, [entriesForSelectedCourse, showAllTime, cutoffTs]);
+
+  // Entries inside selected batch
+  const batchEntries = useMemo(() => {
+    if (!selectedCourseId || selectedBatch === null) return [];
+    return entriesForSelectedCourse.filter((e) => {
+      if (selectedBatch === "unassigned") return !e.batch_no;
+      return e.batch_no === selectedBatch;
+    });
+  }, [selectedCourseId, selectedBatch, entriesForSelectedCourse]);
+
+  // Default (empty search): show ONLY confirmed entries with pending due (> 0)
+  // When searching: search across ALL entries in that batch
+  const displayedBatchEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) {
+      return batchEntries.filter(
+        (e) => e.is_confirmed && !e.is_cancelled && e.remaining_amount > 0
+      );
+    }
+    const qDigits = q.replace(/\D/g, "");
+    return batchEntries.filter((e) => {
+      const matchName = e.full_name.toLowerCase().includes(q);
+      const matchEmail = e.email.toLowerCase().includes(q);
+      const matchPhone =
+        e.phone.toLowerCase().includes(q) ||
+        (qDigits.length > 0 && e.phone.replace(/\D/g, "").includes(qDigits));
+      return matchName || matchEmail || matchPhone;
+    });
+  }, [batchEntries, searchQuery]);
+
+  const handleJumpToBatch = (
+    courseId: string,
+    batchKey: number | "unassigned"
+  ) => {
+    setSelectedCourseId(courseId);
+    setSelectedBatch(batchKey);
+    setSearchQuery("");
+  };
+
+  // Open Update Details Modal
+  const openUpdateModal = (entry: AdmissionEntry) => {
+    setUpdatingEntry(entry);
+    setUpdName(entry.full_name === "N/A" ? "" : entry.full_name);
+    setUpdEmail(entry.email === "N/A" ? "" : entry.email);
+    setUpdPhone(entry.phone === "N/A" ? "" : entry.phone);
+    setUpdLocked(entry.locked_price);
+    setUpdPaid(entry.paid_amount);
+    setUpdReason("");
+  };
+
+  // Audit-Only Save: appends requested changes as `old notes || new notes` without altering live amounts
+  const handleSaveAuditUpdate = async () => {
+    if (!updatingEntry) return;
+
+    const changes: string[] = [];
+    const origName =
+      updatingEntry.full_name === "N/A" ? "" : updatingEntry.full_name;
+    const origEmail =
+      updatingEntry.email === "N/A" ? "" : updatingEntry.email;
+    const origPhone =
+      updatingEntry.phone === "N/A" ? "" : updatingEntry.phone;
+
+    if (updName.trim() !== origName) {
+      changes.push(`Name: "${origName || "—"}" → "${updName.trim() || "—"}"`);
+    }
+    if (updEmail.trim() !== origEmail) {
+      changes.push(
+        `Email: "${origEmail || "—"}" → "${updEmail.trim() || "—"}"`
+      );
+    }
+    if (updPhone.trim() !== origPhone) {
+      changes.push(
+        `Contact: "${origPhone || "—"}" → "${updPhone.trim() || "—"}"`
+      );
+    }
+    if (Number(updLocked) !== updatingEntry.locked_price) {
+      changes.push(
+        `Locked Fee: Rs.${updatingEntry.locked_price} → Rs.${Number(updLocked)}`
+      );
+    }
+    if (Number(updPaid) !== updatingEntry.paid_amount) {
+      changes.push(
+        `Paid Fee: Rs.${updatingEntry.paid_amount} → Rs.${Number(updPaid)}`
+      );
+    }
+
+    if (changes.length === 0 && !updReason.trim()) {
+      alert("Please change at least one field or enter a note/reason.");
+      return;
+    }
+
+    setSavingUpdate(true);
+    const stamp = new Date().toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    const parts: string[] = [`[Update Request by Priya Mam · ${stamp}]`];
+    if (changes.length > 0) parts.push(changes.join(" | "));
+    if (updReason.trim()) parts.push(`Note: ${updReason.trim()}`);
+    const auditLine = parts.join(" — ");
+
+    try {
+      await appendAdmissionNote(
+        {
+          id: updatingEntry.id,
+          desk: updatingEntry.desk,
+          course_title: updatingEntry.course_title,
+          full_name: updatingEntry.full_name,
+          phone: updatingEntry.phone,
+          email: updatingEntry.email,
+          locked_price: updatingEntry.locked_price,
+          paid_amount: updatingEntry.paid_amount,
+          order_id: updatingEntry.order_id,
+          notes: updatingEntry.notes,
+        },
+        auditLine
+      );
+      setUpdatingEntry(null);
+    } catch {
+      // Alert already shown by appendAdmissionNote
+    } finally {
+      setSavingUpdate(false);
+    }
+  };
+
+  // Open Add Entry Modal
+  const openAddEntryModal = () => {
+    let defaultFee = 0;
+    if (desk === "online" && selectedOnlineCourse) {
+      const fee = Number(selectedOnlineCourse.fee) || 0;
+      const discount = Number(selectedOnlineCourse.discount) || 0;
+      defaultFee = fee - (fee * discount) / 100;
+    } else if (desk === "physical" && selectedPhysicalCourse) {
+      defaultFee =
+        selectedPhysicalCourse.discount_price ??
+        selectedPhysicalCourse.price ??
+        0;
+    }
+    setNewName("");
+    setNewPhone("");
+    setNewEmail("");
+    setNewLocked(defaultFee);
+    setNewPaid(0);
+    setAddingEntry(true);
+  };
+
+  // Insert New Admission Entry (unconfirmed + "Added by Priya Mam")
+  const handleAddEntry = async () => {
+    if (!selectedCourseId || selectedBatch === null) return;
+    if (!newName.trim() || !newPhone.trim()) {
+      alert("Name and Number are required.");
+      return;
+    }
+
+    setSavingAdd(true);
+    try {
+      const locked = Math.max(0, Number(newLocked) || 0);
+      const paid = Math.max(0, Number(newPaid) || 0);
+      const remaining = Math.max(0, locked - paid);
+
+      if (desk === "online" && selectedOnlineCourse) {
+        const matchedBatch =
+          selectedBatch !== "unassigned"
+            ? courseBatches.find(
+                (b) =>
+                  b.course_id === selectedOnlineCourse.id &&
+                  b.batch_no === selectedBatch
+              )
+            : null;
+        if (!matchedBatch) {
+          alert("A valid batch is required to add an online admission.");
+          setSavingAdd(false);
+          return;
+        }
+
+        const { data: enrData, error: enrErr } = await supabase
+          .from("enrollments_v2")
+          .insert([
+            {
+              batch_id: matchedBatch.id,
+              full_name: newName.trim(),
+              email: newEmail.trim() || null,
+              whatsapp_number: newPhone.trim(),
+              is_confirmed: false,
+            },
+          ])
+          .select()
+          .single();
+        if (enrErr) throw enrErr;
+
+        const { error: ordErr } = await supabase.from("orders_v2").insert([
+          {
+            enrollment_id: enrData.id,
+            full_name: newName.trim(),
+            email: newEmail.trim() || "",
+            whatsapp_number: newPhone.trim(),
+            order_type: "Online Course",
+            order_name: selectedOnlineCourse.title,
+            locked_price: locked,
+            paid_amount: paid,
+            pending_amount: 0,
+            remaining_amount: remaining,
+            status: "pending",
+            notes: "Added by Priya Mam",
+          },
+        ]);
+        if (ordErr) throw ordErr;
+      } else if (desk === "physical" && selectedPhysicalCourse) {
+        const targetBatch =
+          selectedBatch !== "unassigned" ? selectedBatch : null;
+
+        const { data: leadData, error: leadErr } = await supabase
+          .from("physical_leads")
+          .insert([
+            {
+              course_id: selectedPhysicalCourse.id,
+              course_code: selectedPhysicalCourse.course_code || "",
+              course_title: selectedPhysicalCourse.title,
+              category: selectedPhysicalCourse.category,
+              full_name: newName.trim(),
+              phone: newPhone.trim(),
+              email: newEmail.trim() || null,
+              office_location: selectedPhysicalCourse.location || "Kathmandu",
+              course_price: selectedPhysicalCourse.price,
+              discount_price: locked,
+              booking_amount: paid,
+              source: "Walk-in",
+              status: "booked",
+              batch_no: targetBatch,
+              remarks: "Added by Priya Mam",
+              is_confirmed: false,
+            },
+          ])
+          .select()
+          .single();
+        if (leadErr) throw leadErr;
+
+        const { error: ordErr } = await supabase.from("orders_v2").insert([
+          {
+            leads_id: leadData.id,
+            full_name: newName.trim(),
+            email: newEmail.trim() || "",
+            whatsapp_number: newPhone.trim(),
+            order_type: "Physical Class",
+            order_name: selectedPhysicalCourse.title,
+            locked_price: locked,
+            paid_amount: paid,
+            pending_amount: 0,
+            remaining_amount: remaining,
+            status: "pending",
+            notes: "Added by Priya Mam",
+          },
+        ]);
+        if (ordErr) throw ordErr;
+      }
+
+      setAddingEntry(false);
+      await fetchAdmissionData();
+      onAfterAdmissionMutation();
+    } catch (err: any) {
+      alert("Failed to add admission: " + (err?.message || "Unknown error"));
+    } finally {
+      setSavingAdd(false);
+    }
+  };
+
+  const activeCourseTitle =
+    desk === "online"
+      ? selectedOnlineCourse?.title
+      : selectedPhysicalCourse?.title;
+
+  const totalDeskDue = deskDueRecords.reduce((s, r) => s + r.remainingDue, 0);
+  const courseDueRecords = useMemo(
+    () =>
+      selectedCourseId
+        ? deskDueRecords.filter((r) => r.courseId === selectedCourseId)
+        : [],
+    [deskDueRecords, selectedCourseId]
+  );
+  const totalCourseDue = courseDueRecords.reduce(
+    (s, r) => s + r.remainingDue,
+    0
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-[1500px] px-6 py-6 space-y-5">
+      {/* Top Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onBackToCrm}
+            className={cn(BTN_GHOST_CLS, TX.body, "h-8 px-3")}
+          >
+            <ArrowLeft size={ICON.sm} /> Back to CRM Leads
+          </button>
+          <div className="h-5 w-px bg-slate-200" />
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className={cn(TX.emph, "font-semibold text-[var(--c-navy)]")}>
+                Admissions Desk
+              </h2>
+              <span
+                className={cn(
+                  TX.micro,
+                  "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold uppercase tracking-wide ring-1 ring-inset",
+                  desk === "online"
+                    ? "bg-sky-50 text-sky-700 ring-sky-200"
+                    : "bg-orange-50 text-[var(--c-accent)] ring-orange-200"
+                )}
+              >
+                {desk === "online" ? (
+                  <>
+                    <Globe2 size={10} /> Online Mode
+                  </>
+                ) : (
+                  <>
+                    <Building2 size={10} /> Physical Mode
+                  </>
+                )}
+              </span>
+            </div>
+            <p className={cn(TX.micro, "text-slate-400")}>
+              {showAllTime
+                ? "Showing all-time courses & batches"
+                : "Showing active courses & batches from the last 75 days"}{" "}
+              · Confirmed dues shown by default
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setShowAllTime((prev) => !prev)}
+            className={cn(
+              BTN_GHOST_CLS,
+              TX.dense,
+              "h-8 px-3",
+              showAllTime &&
+                "border-[var(--c-navy)] bg-[var(--c-navy)] text-white hover:bg-[var(--c-navy)]/90"
+            )}
+            title="Toggle between last 75 days of active courses/batches and all-time history"
+          >
+            <Clock size={ICON.sm} />
+            {showAllTime ? "Showing All Time" : "Show All Time"}
+          </button>
+
+          <div className="flex rounded-[var(--radius-control)] border border-slate-200 bg-slate-50 p-1">
+            <button
+              onClick={() => handleSelectDesk("online")}
+              className={cn(
+                "flex items-center gap-1.5 rounded px-3 py-1.5 font-medium transition-colors",
+                TX.dense,
+                desk === "online"
+                  ? "bg-[var(--c-blue)] text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              )}
+            >
+              <Globe2 size={ICON.sm} /> Online
+            </button>
+            <button
+              onClick={() => handleSelectDesk("physical")}
+              className={cn(
+                "flex items-center gap-1.5 rounded px-3 py-1.5 font-medium transition-colors",
+                TX.dense,
+                desk === "physical"
+                  ? "bg-[var(--c-accent)] text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              )}
+            >
+              <Building2 size={ICON.sm} /> Physical
+            </button>
+          </div>
+
+          <button
+            onClick={fetchAdmissionData}
+            className={cn(BTN_GHOST_CLS, "h-8 w-8 p-0")}
+            title="Refresh Admissions"
+          >
+            <RefreshCcw
+              size={ICON.sm}
+              className={loading ? "animate-spin" : ""}
+            />
+          </button>
+        </div>
+      </div>
+
+      {fetchError && (
+        <div
+          className={cn(
+            TX.body,
+            "flex items-center gap-2 rounded-[var(--radius-card)] border border-rose-200 bg-rose-50 px-4 py-3 text-rose-700"
+          )}
+        >
+          <AlertTriangle size={ICON.md} /> Error loading admissions:{" "}
+          {fetchError}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex items-center justify-center rounded-[var(--radius-card)] border border-slate-200 bg-white py-20 text-slate-400">
+          <Loader2
+            size={20}
+            className="mr-2 animate-spin text-[var(--c-blue)]"
+          />
+          <span className={TX.body}>Loading admissions…</span>
+        </div>
+      ) : !selectedCourseId ? (
+        /* Level 1: Course Grid (75-day active window + Pending Due Banner) */
+        <div className="space-y-4">
+          <AdmissionDueBanner
+            amount={totalDeskDue}
+            desk={desk}
+            scopeLabel={`Across all ${desk} courses`}
+            onClick={() => setShowDueModal(true)}
+          />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {(desk === "online"
+              ? visibleOnlineCourses
+              : visiblePhysicalCourses
+            ).map((c) => (
+              <button
+                key={c.id}
+                onClick={() => {
+                  setSelectedCourseId(c.id);
+                  setSelectedBatch(null);
+                  setSearchQuery("");
+                }}
+                className="group flex flex-col items-start justify-between rounded-[var(--radius-card)] border border-slate-200 bg-white p-5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--c-blue)] hover:shadow-md"
+              >
+                <div className="flex w-full items-center justify-between">
+                  <span
+                    className={cn(
+                      "flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)]",
+                      desk === "online"
+                        ? "bg-[var(--c-blue-soft)] text-[var(--c-blue)]"
+                        : "bg-orange-50 text-[var(--c-accent)]"
+                    )}
+                  >
+                    {desk === "online" ? (
+                      <Globe2 size={18} />
+                    ) : (
+                      <Building2 size={18} />
+                    )}
+                  </span>
+                  <span
+                    className={cn(
+                      TX.micro,
+                      "rounded-full px-2.5 py-0.5 font-semibold uppercase tracking-wide ring-1 ring-inset",
+                      desk === "online"
+                        ? "bg-sky-50 text-sky-700 ring-sky-200"
+                        : "bg-orange-50 text-[var(--c-accent)] ring-orange-200"
+                    )}
+                  >
+                    {desk === "online" ? "Online" : "Physical"}
+                  </span>
+                </div>
+                <div className="mt-4">
+                  <p
+                    className={cn(
+                      TX.emph,
+                      "font-semibold text-slate-800 group-hover:text-[var(--c-blue)]"
+                    )}
+                  >
+                    {c.title}
+                  </p>
+                  {"course_code" in c && c.course_code && (
+                    <p
+                      className={cn(
+                        TX.micro,
+                        "mt-0.5 font-mono text-slate-400"
+                      )}
+                    >
+                      {c.course_code}
+                    </p>
+                  )}
+                </div>
+              </button>
+            ))}
+
+            {(desk === "online"
+              ? visibleOnlineCourses
+              : visiblePhysicalCourses
+            ).length === 0 && (
+              <div className="col-span-full rounded-[var(--radius-card)] border border-slate-200 bg-white py-16 text-center">
+                <Inbox size={26} className="mx-auto mb-2 text-slate-300" />
+                <p className={cn(TX.body, "font-medium text-slate-500")}>
+                  {showAllTime
+                    ? `No ${desk} courses found.`
+                    : `No ${desk} courses with activity in the last 75 days. Click "Show All Time" to view older courses.`}
+                </p>
+              </div>
+            )}
+          </div>
+
+          <AnimatePresence>
+            {showDueModal && (
+              <AdmissionDueAuditModal
+                title={`${
+                  desk === "online" ? "Online" : "Physical"
+                } Admissions — Pending Dues`}
+                desk={desk}
+                records={deskDueRecords}
+                onClose={() => setShowDueModal(false)}
+                onJumpToBatch={handleJumpToBatch}
+                onAppendNote={appendAdmissionNote}
+              />
+            )}
+          </AnimatePresence>
+        </div>
+      ) : selectedBatch === null ? (
+        /* Level 2: Batch Grid (75-day active window + Course Pending Due Banner) */
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => setSelectedCourseId(null)}
+              className={cn(BTN_GHOST_CLS, TX.dense, "h-8 px-3")}
+            >
+              <ArrowLeft size={ICON.sm} /> Courses
+            </button>
+            <h3 className={cn(TX.emph, "font-semibold text-slate-800")}>
+              {activeCourseTitle}
+            </h3>
+            <span
+              className={cn(
+                TX.micro,
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold uppercase tracking-wide ring-1 ring-inset",
+                desk === "online"
+                  ? "bg-sky-50 text-sky-700 ring-sky-200"
+                  : "bg-orange-50 text-[var(--c-accent)] ring-orange-200"
+              )}
+            >
+              {desk === "online" ? (
+                <>
+                  <Globe2 size={10} /> Online
+                </>
+              ) : (
+                <>
+                  <Building2 size={10} /> Physical
+                </>
+              )}
+            </span>
+          </div>
+
+          <AdmissionDueBanner
+            amount={totalCourseDue}
+            desk={desk}
+            scopeLabel={`Across batches in ${activeCourseTitle}`}
+            onClick={() => setShowDueModal(true)}
+          />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {availableBatches.map((bNo) => (
+              <button
+                key={bNo}
+                onClick={() => {
+                  setSelectedBatch(bNo);
+                  setSearchQuery("");
+                }}
+                className="flex items-center justify-between rounded-[var(--radius-card)] border border-slate-200 bg-white p-5 text-left shadow-sm transition-all hover:border-[var(--c-blue)] hover:shadow-md"
+              >
+                <div className="flex items-center gap-3">
+                  <span
+                    className={cn(
+                      "flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] font-mono text-lg font-bold",
+                      desk === "online"
+                        ? "bg-[var(--c-blue-soft)] text-[var(--c-blue)]"
+                        : "bg-orange-50 text-[var(--c-accent)]"
+                    )}
+                  >
+                    {bNo}
+                  </span>
+                  <div>
+                    <p className={cn(TX.emph, "font-semibold text-slate-800")}>
+                      Batch {bNo}
+                    </p>
+                    <p className={cn(TX.micro, "text-slate-400")}>
+                      {desk === "online" ? "Online Batch" : "Physical Batch"}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={cn(
+                    TX.micro,
+                    "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold uppercase tracking-wide ring-1 ring-inset",
+                    desk === "online"
+                      ? "bg-sky-50 text-sky-700 ring-sky-200"
+                      : "bg-orange-50 text-[var(--c-accent)] ring-orange-200"
+                  )}
+                >
+                  {desk === "online" ? (
+                    <>
+                      <Globe2 size={10} /> Online
+                    </>
+                  ) : (
+                    <>
+                      <Building2 size={10} /> Physical
+                    </>
+                  )}
+                </span>
+              </button>
+            ))}
+
+            {showUnassigned && (
+              <button
+                onClick={() => {
+                  setSelectedBatch("unassigned");
+                  setSearchQuery("");
+                }}
+                className="flex items-center justify-between rounded-[var(--radius-card)] border border-slate-200 bg-white p-5 text-left shadow-sm transition-all hover:border-[var(--c-accent)] hover:shadow-md"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] bg-amber-50 font-mono text-lg font-bold text-amber-600">
+                    ?
+                  </span>
+                  <div>
+                    <p className={cn(TX.emph, "font-semibold text-slate-800")}>
+                      Unassigned
+                    </p>
+                    <p className={cn(TX.micro, "text-slate-400")}>
+                      {desk === "online" ? "Online Batch" : "Physical Batch"}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={cn(
+                    TX.micro,
+                    "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold uppercase tracking-wide ring-1 ring-inset",
+                    desk === "online"
+                      ? "bg-sky-50 text-sky-700 ring-sky-200"
+                      : "bg-orange-50 text-[var(--c-accent)] ring-orange-200"
+                  )}
+                >
+                  {desk === "online" ? (
+                    <>
+                      <Globe2 size={10} /> Online
+                    </>
+                  ) : (
+                    <>
+                      <Building2 size={10} /> Physical
+                    </>
+                  )}
+                </span>
+              </button>
+            )}
+
+            {availableBatches.length === 0 && !showUnassigned && (
+              <div className="col-span-full rounded-[var(--radius-card)] border border-slate-200 bg-white py-14 text-center">
+                <Inbox size={26} className="mx-auto mb-2 text-slate-300" />
+                <p className={cn(TX.body, "font-medium text-slate-500")}>
+                  {showAllTime
+                    ? "No batches found for this course."
+                    : 'No batches with activity in the last 75 days. Click "Show All Time" to view older batches.'}
+                </p>
+              </div>
+            )}
+          </div>
+
+          <AnimatePresence>
+            {showDueModal && (
+              <AdmissionDueAuditModal
+                title={`${activeCourseTitle} — Batch Pending Dues`}
+                desk={desk}
+                records={courseDueRecords}
+                onClose={() => setShowDueModal(false)}
+                onJumpToBatch={handleJumpToBatch}
+                onAppendNote={appendAdmissionNote}
+              />
+            )}
+          </AnimatePresence>
+        </div>
+      ) : (
+        /* Level 3: Default Confirmed-Due Table + Full Batch Search + Editable Notes */
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => {
+                  setSelectedBatch(null);
+                  setSearchQuery("");
+                }}
+                className={cn(BTN_GHOST_CLS, TX.dense, "h-8 px-3")}
+              >
+                <ArrowLeft size={ICON.sm} /> Batches
+              </button>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className={cn(TX.emph, "font-semibold text-slate-800")}>
+                    {activeCourseTitle} ·{" "}
+                    {selectedBatch === "unassigned"
+                      ? "Unassigned"
+                      : `Batch ${selectedBatch}`}
+                  </h3>
+                  <span
+                    className={cn(
+                      TX.micro,
+                      "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold uppercase tracking-wide ring-1 ring-inset",
+                      desk === "online"
+                        ? "bg-sky-50 text-sky-700 ring-sky-200"
+                        : "bg-orange-50 text-[var(--c-accent)] ring-orange-200"
+                    )}
+                  >
+                    {desk === "online" ? (
+                      <>
+                        <Globe2 size={10} /> Online
+                      </>
+                    ) : (
+                      <>
+                        <Building2 size={10} /> Physical
+                      </>
+                    )}
+                  </span>
+                </div>
+                <p className={cn(TX.micro, "text-slate-400")}>
+                  {searchQuery.trim()
+                    ? "Searching all batch entries"
+                    : "Showing confirmed entries with pending due"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative w-72">
+                <Search
+                  size={ICON.sm}
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search all entries by name, phone, email…"
+                  className={cn(INPUT_CLS, TX.body, "h-9 w-full pl-8 pr-3")}
+                />
+              </div>
+              <button
+                onClick={openAddEntryModal}
+                className={cn(
+                  BTN_PRIMARY_CLS,
+                  TX.body,
+                  "h-9 px-3.5 bg-[var(--c-accent)] hover:bg-[var(--c-accent)]/90"
+                )}
+              >
+                <Plus size={ICON.sm} /> Add Entry
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr
+                    className={cn(
+                      TX.micro,
+                      "border-b border-slate-200 bg-slate-50 font-semibold uppercase tracking-wider text-slate-500"
+                    )}
+                  >
+                    <th className="px-4 py-3">Name</th>
+                    <th className="px-4 py-3">Number</th>
+                    <th className="px-4 py-3 text-right">Locked Fee</th>
+                    <th className="px-4 py-3 text-right">Paid Fee</th>
+                    <th className="px-4 py-3 text-right">Remaining Fee</th>
+                    <th className="px-4 py-3">Notes</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {displayedBatchEntries.map((entry) => (
+                    <tr
+                      key={entry.id}
+                      className="transition-colors hover:bg-slate-50/70"
+                    >
+                      <td className="px-4 py-3 align-top">
+                        <div className="flex items-center gap-2">
+                          <p
+                            className={cn(
+                              TX.body,
+                              "font-semibold text-slate-800"
+                            )}
+                          >
+                            {entry.full_name}
+                          </p>
+                          {!entry.is_confirmed && (
+                            <span
+                              className={cn(
+                                TX.micro,
+                                "rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700 ring-1 ring-inset ring-amber-200"
+                              )}
+                            >
+                              Unconfirmed
+                            </span>
+                          )}
+                        </div>
+                        {entry.email && entry.email !== "N/A" && (
+                          <p className={cn(TX.micro, "text-slate-400")}>
+                            {entry.email}
+                          </p>
+                        )}
+                      </td>
+                      <td
+                        className={cn(
+                          TX.body,
+                          "px-4 py-3 align-top font-mono font-medium text-slate-700"
+                        )}
+                      >
+                        {formatPhone(entry.phone)}
+                      </td>
+                      <td
+                        className={cn(
+                          TX.body,
+                          "px-4 py-3 align-top text-right font-mono font-medium text-slate-700"
+                        )}
+                      >
+                        Rs. {entry.locked_price.toLocaleString()}
+                      </td>
+                      <td
+                        className={cn(
+                          TX.body,
+                          "px-4 py-3 align-top text-right font-mono font-semibold text-emerald-700"
+                        )}
+                      >
+                        Rs. {entry.paid_amount.toLocaleString()}
+                      </td>
+                      <td
+                        className={cn(
+                          TX.body,
+                          "px-4 py-3 align-top text-right font-mono font-semibold",
+                          entry.remaining_amount > 0
+                            ? "text-rose-600"
+                            : "text-slate-500"
+                        )}
+                      >
+                        Rs. {entry.remaining_amount.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        <InlineNoteEditor
+                          notes={entry.notes}
+                          onSave={(newNote) =>
+                            appendAdmissionNote(
+                              {
+                                id: entry.id,
+                                desk: entry.desk,
+                                course_title: entry.course_title,
+                                full_name: entry.full_name,
+                                phone: entry.phone,
+                                email: entry.email,
+                                locked_price: entry.locked_price,
+                                paid_amount: entry.paid_amount,
+                                order_id: entry.order_id,
+                                notes: entry.notes,
+                              },
+                              newNote
+                            )
+                          }
+                        />
+                      </td>
+                      <td className="px-4 py-3 align-top text-right">
+                        <button
+                          onClick={() => openUpdateModal(entry)}
+                          className={cn(BTN_GHOST_CLS, TX.dense, "h-8 px-3")}
+                        >
+                          <Edit2 size={ICON.sm} /> Update Details
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {displayedBatchEntries.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="px-4 py-12 text-center text-slate-400"
+                      >
+                        <p className={TX.body}>
+                          {searchQuery.trim()
+                            ? `No matching records found for “${searchQuery}”.`
+                            : "No confirmed entries with pending due in this batch. Type in the search box above to look up any student."}
+                        </p>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Update Details Modal (Audit-Only Trail) */}
+      <AnimatePresence>
+        {updatingEntry && (
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
+            onClick={() => setUpdatingEntry(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={MOTION}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md overflow-hidden rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-slate-200 bg-[var(--c-navy)] px-5 py-4 text-white">
+                <div>
+                  <h3 className={cn(TX.emph, "font-semibold")}>
+                    Update Details (Audit Note)
+                  </h3>
+                  <p className={cn(TX.micro, "text-slate-300")}>
+                    Appends requested changes to the record&apos;s notes without
+                    altering live amounts.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setUpdatingEntry(null)}
+                  className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                >
+                  <X size={ICON.md} />
+                </button>
+              </div>
+
+              <div className="space-y-3 p-5">
+                <div>
+                  <label
+                    className={cn(
+                      TX.micro,
+                      "mb-1 block font-semibold uppercase text-slate-500"
+                    )}
+                  >
+                    Name
+                  </label>
+                  <input
+                    type="text"
+                    value={updName}
+                    onChange={(e) => setUpdName(e.target.value)}
+                    className={cn(INPUT_CLS, TX.body, "h-9 w-full")}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      className={cn(
+                        TX.micro,
+                        "mb-1 block font-semibold uppercase text-slate-500"
+                      )}
+                    >
+                      Contact Number
+                    </label>
+                    <input
+                      type="text"
+                      value={updPhone}
+                      onChange={(e) => setUpdPhone(e.target.value)}
+                      className={cn(INPUT_CLS, TX.body, "h-9 w-full font-mono")}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className={cn(
+                        TX.micro,
+                        "mb-1 block font-semibold uppercase text-slate-500"
+                      )}
+                    >
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      value={updEmail}
+                      onChange={(e) => setUpdEmail(e.target.value)}
+                      className={cn(INPUT_CLS, TX.body, "h-9 w-full")}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      className={cn(
+                        TX.micro,
+                        "mb-1 block font-semibold uppercase text-slate-500"
+                      )}
+                    >
+                      Locked Fee (Rs)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={updLocked}
+                      onChange={(e) => setUpdLocked(Number(e.target.value))}
+                      className={cn(INPUT_CLS, TX.body, "h-9 w-full font-mono")}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className={cn(
+                        TX.micro,
+                        "mb-1 block font-semibold uppercase text-slate-500"
+                      )}
+                    >
+                      Paid Fee (Rs)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={updPaid}
+                      onChange={(e) => setUpdPaid(Number(e.target.value))}
+                      className={cn(INPUT_CLS, TX.body, "h-9 w-full font-mono")}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label
+                    className={cn(
+                      TX.micro,
+                      "mb-1 block font-semibold uppercase text-slate-500"
+                    )}
+                  >
+                    Note / Reason
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={updReason}
+                    onChange={(e) => setUpdReason(e.target.value)}
+                    placeholder="Reason for requested change…"
+                    className={cn(
+                      INPUT_CLS,
+                      TX.body,
+                      "h-auto w-full resize-none py-2"
+                    )}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5">
+                <button
+                  onClick={() => setUpdatingEntry(null)}
+                  disabled={savingUpdate}
+                  className={cn(BTN_GHOST_CLS, TX.body, "h-8 px-3")}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSaveAuditUpdate}
+                  disabled={savingUpdate}
+                  className={cn(BTN_PRIMARY_CLS, TX.body, "h-8 px-4")}
+                >
+                  {savingUpdate ? (
+                    <Loader2 size={ICON.sm} className="animate-spin" />
+                  ) : (
+                    <Check size={ICON.sm} />
+                  )}{" "}
+                  Log Audit Note
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Add Admission Entry Modal */}
+      <AnimatePresence>
+        {addingEntry && (
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
+            onClick={() => setAddingEntry(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={MOTION}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md overflow-hidden rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-slate-200 bg-[var(--c-navy)] px-5 py-4 text-white">
+                <div>
+                  <h3 className={cn(TX.emph, "font-semibold")}>
+                    Add {desk === "online" ? "Online" : "Physical"} Admission
+                  </h3>
+                  <p className={cn(TX.micro, "text-slate-300")}>
+                    Saved as unconfirmed with note &ldquo;Added by Priya Mam&rdquo;
+                  </p>
+                </div>
+                <button
+                  onClick={() => setAddingEntry(false)}
+                  className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white"
+                >
+                  <X size={ICON.md} />
+                </button>
+              </div>
+
+              <div className="space-y-3 p-5">
+                <div>
+                  <label
+                    className={cn(
+                      TX.micro,
+                      "mb-1 block font-semibold uppercase text-slate-500"
+                    )}
+                  >
+                    Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="Student full name"
+                    className={cn(INPUT_CLS, TX.body, "h-9 w-full")}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      className={cn(
+                        TX.micro,
+                        "mb-1 block font-semibold uppercase text-slate-500"
+                      )}
+                    >
+                      Number *
+                    </label>
+                    <input
+                      type="text"
+                      value={newPhone}
+                      onChange={(e) => setNewPhone(e.target.value)}
+                      placeholder="98XXXXXXXX"
+                      className={cn(INPUT_CLS, TX.body, "h-9 w-full font-mono")}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className={cn(
+                        TX.micro,
+                        "mb-1 block font-semibold uppercase text-slate-500"
+                      )}
+                    >
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      value={newEmail}
+                      onChange={(e) => setNewEmail(e.target.value)}
+                      placeholder="student@email.com"
+                      className={cn(INPUT_CLS, TX.body, "h-9 w-full")}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      className={cn(
+                        TX.micro,
+                        "mb-1 block font-semibold uppercase text-slate-500"
+                      )}
+                    >
+                      Locked Fee (Rs)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={newLocked}
+                      onChange={(e) => setNewLocked(Number(e.target.value))}
+                      className={cn(INPUT_CLS, TX.body, "h-9 w-full font-mono")}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className={cn(
+                        TX.micro,
+                        "mb-1 block font-semibold uppercase text-slate-500"
+                      )}
+                    >
+                      Paid Fee (Rs)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={newPaid}
+                      onChange={(e) => setNewPaid(Number(e.target.value))}
+                      className={cn(INPUT_CLS, TX.body, "h-9 w-full font-mono")}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5">
+                <button
+                  onClick={() => setAddingEntry(false)}
+                  disabled={savingAdd}
+                  className={cn(BTN_GHOST_CLS, TX.body, "h-8 px-3")}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAddEntry}
+                  disabled={savingAdd}
+                  className={cn(
+                    BTN_PRIMARY_CLS,
+                    TX.body,
+                    "h-8 px-4 bg-[var(--c-accent)] hover:bg-[var(--c-accent)]/90"
+                  )}
+                >
+                  {savingAdd ? (
+                    <Loader2 size={ICON.sm} className="animate-spin" />
+                  ) : (
+                    <Plus size={ICON.sm} />
+                  )}{" "}
+                  Save Entry
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -503,13 +3419,25 @@ function SkeletonRow() {
 export default function CrmLeadsDashboard() {
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
+  const [activeView, setActiveView] = useState<"crm" | "admissions">("crm");
+  const [admissionDesk, setAdmissionDesk] = useState<"online" | "physical">(
+    "online"
+  );
 
   const [leads, setLeads] = useState<CrmLead[]>([]);
   const [courses, setCourses] = useState<SyllabusRef[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [stats, setStats] = useState<DashboardStats>({ totalLeads: 0, newLeads: 0, contactedToday: 0, followupsToday: 0, overdue: 0, enrolledToday: 0, highPriority: 0 });
+  const [stats, setStats] = useState<DashboardStats>({
+    totalLeads: 0,
+    newLeads: 0,
+    contactedToday: 0,
+    followupsToday: 0,
+    overdue: 0,
+    enrolledToday: 0,
+    highPriority: 0,
+  });
 
   const [search, setSearch] = useState("");
   const [courseFilter, setCourseFilter] = useState<number[]>([]);
@@ -518,8 +3446,6 @@ export default function CrmLeadsDashboard() {
   const [statusFilter, setStatusFilter] = useState<LeadStatus | "all">("all");
   const [hideContacted, setHideContacted] = useState(false);
   const [showPaid, setShowPaid] = useState(false);
-  // Default OFF: leads whose last_contacted_at is older than INACTIVE_DAYS_THRESHOLD
-  // days are hidden unless the user opts in to see them.
   const [showOldInactive, setShowOldInactive] = useState(false);
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>(null);
@@ -532,142 +3458,531 @@ export default function CrmLeadsDashboard() {
   const [pendingIds, setPendingIds] = useState<Set<number>>(new Set());
   const [flashIds, setFlashIds] = useState<Set<number>>(new Set());
   const [callDrafts, setCallDrafts] = useState<Record<number, string>>({});
-  const [isDownloadingNumbers, setIsDownloadingNumbers] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const markPending = (id: number, on: boolean) => setPendingIds((prev) => { const next = new Set(prev); on ? next.add(id) : next.delete(id); return next; });
-  const flash = (id: number) => { setFlashIds((prev) => new Set(prev).add(id)); setTimeout(() => { setFlashIds((prev) => { const next = new Set(prev); next.delete(id); return next; }); }, 900); };
+  const markPending = (id: number, on: boolean) =>
+    setPendingIds((prev) => {
+      const next = new Set(prev);
+      on ? next.add(id) : next.delete(id);
+      return next;
+    });
+
+  const flash = (id: number) => {
+    setFlashIds((prev) => new Set(prev).add(id));
+    setTimeout(() => {
+      setFlashIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }, 900);
+  };
 
   const fetchCourses = useCallback(async () => {
-    const { data, error } = await supabase.from("syllabi_v2").select("id, name, description, online_tutors(name)").order("name", { ascending: true });
+    const { data, error } = await supabase
+      .from("syllabi_v2")
+      .select("id, name, description, online_tutors(name)")
+      .order("name", { ascending: true });
     if (!error && data) setCourses(data as unknown as SyllabusRef[]);
   }, []);
 
-  // ---------------------------------------------------------------------
-  // Centralized filter application — the table (fetchLeads), the KPI/count
-  // (buildFilteredCountQuery), and the CSV export (handleDownloadNumbers)
-  // all funnel through this so the three never disagree on what "matches
-  // the current filters" means.
-  // ---------------------------------------------------------------------
+  // Auto-remove duplicate CRM leads already present in enrollments_v2 or physical_leads for the same syllabus/course
+  const deduplicateCrmLeads = useCallback(async (): Promise<number> => {
+    try {
+      const [crmRes, enrRes, physRes] = await Promise.all([
+        supabase
+          .from("crm_leads")
+          .select("id, phone_number, course_id, interested_course_ids"),
+        supabase
+          .from("enrollments_v2")
+          .select("whatsapp_number, course_batches_v2(syllabus_id)")
+          .eq("deleted", false),
+        supabase
+          .from("physical_leads")
+          .select("phone, course_id, course_code")
+          .eq("deleted", false),
+      ]);
+
+      if (crmRes.error || !crmRes.data) return 0;
+
+      const existingKeys = new Set<string>();
+
+      (enrRes.data || []).forEach((e: any) => {
+        const phone = normalizePhoneDigits(e.whatsapp_number);
+        const batchRel = Array.isArray(e.course_batches_v2)
+          ? e.course_batches_v2[0]
+          : e.course_batches_v2;
+        const syllabusId = batchRel?.syllabus_id;
+        if (phone && syllabusId !== null && syllabusId !== undefined) {
+          existingKeys.add(`${phone}::${String(syllabusId)}`);
+        }
+      });
+
+      (physRes.data || []).forEach((l: any) => {
+        const phone = normalizePhoneDigits(l.phone);
+        if (!phone) return;
+        if (l.course_id !== null && l.course_id !== undefined) {
+          existingKeys.add(`${phone}::${String(l.course_id)}`);
+        }
+        if (l.course_code) {
+          existingKeys.add(`${phone}::${String(l.course_code)}`);
+        }
+      });
+
+      if (existingKeys.size === 0) return 0;
+
+      const duplicateIds: number[] = [];
+      (crmRes.data || []).forEach((lead: any) => {
+        const phone = normalizePhoneDigits(lead.phone_number);
+        if (!phone) return;
+        const courseIds = new Set<string>();
+        if (lead.course_id !== null && lead.course_id !== undefined) {
+          courseIds.add(String(lead.course_id));
+        }
+        if (Array.isArray(lead.interested_course_ids)) {
+          lead.interested_course_ids.forEach((cid: any) => {
+            if (cid !== null && cid !== undefined) courseIds.add(String(cid));
+          });
+        }
+
+        for (const cid of courseIds) {
+          if (existingKeys.has(`${phone}::${cid}`)) {
+            duplicateIds.push(lead.id);
+            break;
+          }
+        }
+      });
+
+      if (duplicateIds.length > 0) {
+        const { error: delErr } = await supabase
+          .from("crm_leads")
+          .delete()
+          .in("id", duplicateIds);
+        if (delErr) {
+          console.error("Failed to auto-delete duplicate CRM leads:", delErr);
+          return 0;
+        }
+        return duplicateIds.length;
+      }
+      return 0;
+    } catch (err) {
+      console.error("Deduplication error:", err);
+      return 0;
+    }
+  }, []);
+
   const applySharedFilters = useCallback(
-    <T extends { or: (s: string) => T; eq: (c: string, v: unknown) => T; is: (c: string, v: null) => T }>(
+    <
+      T extends {
+        or: (s: string) => T;
+        eq: (c: string, v: unknown) => T;
+        is: (c: string, v: null) => T;
+      }
+    >(
       query: T,
       opts: { applyHideContacted: boolean }
     ): T => {
       let q = query;
-      if (courseFilter.length > 0) { const idList = courseFilter.join(","); q = q.or(`course_id.in.(${idList}),interested_course_ids.ov.{${idList}}`); }
+      if (courseFilter.length > 0) {
+        const idList = courseFilter.join(",");
+        q = q.or(
+          `course_id.in.(${idList}),interested_course_ids.ov.{${idList}}`
+        );
+      }
       if (priorityFilter !== "all") q = q.eq("priority", priorityFilter);
       if (modeFilter !== "all") q = q.eq("learning_mode", modeFilter);
       if (statusFilter !== "all") q = q.eq("lead_status", statusFilter);
-      if (opts.applyHideContacted && hideContacted) q = q.is("last_contacted_at", null);
+      if (opts.applyHideContacted && hideContacted) {
+        q = q.is("last_contacted_at", null);
+      }
       if (!showPaid) q = q.or("payment_status.neq.paid,payment_status.is.null");
-      // 15-day (or configured) inactivity rule: never-contacted leads always pass.
       if (!showOldInactive) {
         const cutoffIso = getActivityCutoffIso();
         q = q.or(`last_contacted_at.is.null,last_contacted_at.gte.${cutoffIso}`);
       }
       return q;
     },
-    [courseFilter, priorityFilter, modeFilter, statusFilter, hideContacted, showPaid, showOldInactive]
+    [
+      courseFilter,
+      priorityFilter,
+      modeFilter,
+      statusFilter,
+      hideContacted,
+      showPaid,
+      showOldInactive,
+    ]
   );
 
   const applyQuickFilter = useCallback(
-    <T extends { eq: (c: string, v: unknown) => T; gte: (c: string, v: unknown) => T; lt: (c: string, v: unknown) => T }>(
+    <
+      T extends {
+        eq: (c: string, v: unknown) => T;
+        gte: (c: string, v: unknown) => T;
+        lt: (c: string, v: unknown) => T;
+      }
+    >(
       query: T
     ): T => {
       let q = query;
-      const startToday = startOfTodayIso(); const todayStr = todayInputValue();
+      const startToday = startOfTodayIso();
+      const todayStr = todayInputValue();
       if (quickFilter === "new") q = q.eq("lead_status", "new");
-      if (quickFilter === "contactedToday") q = q.gte("last_contacted_at", startToday);
-      if (quickFilter === "followupsToday") q = q.eq("follow_up_date", todayStr);
+      if (quickFilter === "contactedToday") {
+        q = q.gte("last_contacted_at", startToday);
+      }
+      if (quickFilter === "followupsToday") {
+        q = q.eq("follow_up_date", todayStr);
+      }
       if (quickFilter === "overdue") q = q.lt("follow_up_date", todayStr);
-      if (quickFilter === "enrolledToday") q = q.eq("lead_status", "enrolled").gte("updated_at", startToday);
+      if (quickFilter === "enrolledToday") {
+        q = q.eq("lead_status", "enrolled").gte("updated_at", startToday);
+      }
       return q;
     },
     [quickFilter]
   );
 
   const fetchLeads = useCallback(async () => {
-    setLoading(true); setError(null);
-    const from = (page - 1) * PAGE_SIZE; const to = from + PAGE_SIZE - 1;
+    setLoading(true);
+    setError(null);
+    const from = (page - 1) * PAGE_SIZE;
+    const to = from + PAGE_SIZE - 1;
 
-    let query = supabase.from("crm_leads").select("*, syllabi_v2(id, name, description, online_tutors(name))", { count: "exact" }).order("last_contacted_at", { ascending: sortDir === "asc", nullsFirst: sortDir === "asc" }).range(from, to);
+    let query = supabase
+      .from("crm_leads")
+      .select("*, syllabi_v2(id, name, description, online_tutors(name))", {
+        count: "exact",
+      })
+      .order("last_contacted_at", {
+        ascending: sortDir === "asc",
+        nullsFirst: sortDir === "asc",
+      })
+      .range(from, to);
 
     query = applySharedFilters(query as any, { applyHideContacted: true }) as any;
     query = applyQuickFilter(query as any) as any;
 
     const { data, error, count } = await query;
-    if (error) { setError(error.message); setLeads([]); setTotalCount(0); } else { setLeads((data ?? []) as unknown as CrmLead[]); setTotalCount(count ?? 0); }
+    if (error) {
+      setError(error.message);
+      setLeads([]);
+      setTotalCount(0);
+    } else {
+      setLeads((data ?? []) as unknown as CrmLead[]);
+      setTotalCount(count ?? 0);
+    }
     setLoading(false);
   }, [sortDir, page, applySharedFilters, applyQuickFilter]);
 
-  const buildFilteredCountQuery = useCallback((ignoreHideContacted = false) => {
-    let query = supabase.from("crm_leads").select("id", { count: "exact", head: true });
-    query = applySharedFilters(query as any, { applyHideContacted: !ignoreHideContacted }) as any;
-    return query;
-  }, [applySharedFilters]);
+  const buildFilteredCountQuery = useCallback(
+    (ignoreHideContacted = false) => {
+      let query = supabase
+        .from("crm_leads")
+        .select("id", { count: "exact", head: true });
+      query = applySharedFilters(query as any, {
+        applyHideContacted: !ignoreHideContacted,
+      }) as any;
+      return query;
+    },
+    [applySharedFilters]
+  );
 
   const fetchStats = useCallback(async () => {
-    const startToday = startOfTodayIso(); const todayStr = todayInputValue();
-    const [totalRes, newLeadsRes, contactedRes, followupsRes, overdueRes, enrolledRes, highPriorityRes] = await Promise.all([
-      buildFilteredCountQuery(false), buildFilteredCountQuery(true).eq("lead_status", "new"),
-      buildFilteredCountQuery(true).gte("last_contacted_at", startToday), buildFilteredCountQuery(true).eq("follow_up_date", todayStr),
-      buildFilteredCountQuery(true).lt("follow_up_date", todayStr), buildFilteredCountQuery(true).eq("lead_status", "enrolled").gte("updated_at", startToday),
+    const startToday = startOfTodayIso();
+    const todayStr = todayInputValue();
+    const [
+      totalRes,
+      newLeadsRes,
+      contactedRes,
+      followupsRes,
+      overdueRes,
+      enrolledRes,
+      highPriorityRes,
+    ] = await Promise.all([
+      buildFilteredCountQuery(false),
+      buildFilteredCountQuery(true).eq("lead_status", "new"),
+      buildFilteredCountQuery(true).gte("last_contacted_at", startToday),
+      buildFilteredCountQuery(true).eq("follow_up_date", todayStr),
+      buildFilteredCountQuery(true).lt("follow_up_date", todayStr),
+      buildFilteredCountQuery(true)
+        .eq("lead_status", "enrolled")
+        .gte("updated_at", startToday),
       buildFilteredCountQuery(true).eq("priority", "high"),
     ]);
-    setStats({ totalLeads: totalRes.count ?? 0, newLeads: newLeadsRes.count ?? 0, contactedToday: contactedRes.count ?? 0, followupsToday: followupsRes.count ?? 0, overdue: overdueRes.count ?? 0, enrolledToday: enrolledRes.count ?? 0, highPriority: highPriorityRes.count ?? 0 });
+    setStats({
+      totalLeads: totalRes.count ?? 0,
+      newLeads: newLeadsRes.count ?? 0,
+      contactedToday: contactedRes.count ?? 0,
+      followupsToday: followupsRes.count ?? 0,
+      overdue: overdueRes.count ?? 0,
+      enrolledToday: enrolledRes.count ?? 0,
+      highPriority: highPriorityRes.count ?? 0,
+    });
   }, [buildFilteredCountQuery]);
 
-  const refreshAll = useCallback(() => { fetchLeads(); fetchStats(); }, [fetchLeads, fetchStats]);
+  const refreshAll = useCallback(async () => {
+    await deduplicateCrmLeads();
+    await Promise.all([fetchLeads(), fetchStats()]);
+  }, [deduplicateCrmLeads, fetchLeads, fetchStats]);
 
-  useEffect(() => { fetchCourses(); }, [fetchCourses]);
-  useEffect(() => { fetchLeads(); }, [fetchLeads]);
-  useEffect(() => { fetchStats(); }, [fetchStats]);
+  // Run deduplication on initial unlock / load
+  useEffect(() => {
+    if (!isUnlocked) return;
+    let active = true;
+    (async () => {
+      await fetchCourses();
+      const removed = await deduplicateCrmLeads();
+      if (active && removed > 0) {
+        await Promise.all([fetchLeads(), fetchStats()]);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isUnlocked, fetchCourses, deduplicateCrmLeads, fetchLeads, fetchStats]);
 
   useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); searchInputRef.current?.focus(); } }
-    window.addEventListener("keydown", onKeyDown); return () => window.removeEventListener("keydown", onKeyDown);
+    fetchLeads();
+  }, [fetchLeads]);
+
+  useEffect(() => {
+    fetchStats();
+  }, [fetchStats]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const filterSignature = JSON.stringify([sortDir, courseFilter, showPaid, priorityFilter, modeFilter, statusFilter, hideContacted, showOldInactive, quickFilter]);
+  const filterSignature = JSON.stringify([
+    sortDir,
+    courseFilter,
+    showPaid,
+    priorityFilter,
+    modeFilter,
+    statusFilter,
+    hideContacted,
+    showOldInactive,
+    quickFilter,
+  ]);
   const prevFilterSignature = useRef(filterSignature);
-  useEffect(() => { if (prevFilterSignature.current !== filterSignature) { prevFilterSignature.current = filterSignature; setPage(1); } }, [filterSignature]);
+  useEffect(() => {
+    if (prevFilterSignature.current !== filterSignature) {
+      prevFilterSignature.current = filterSignature;
+      setPage(1);
+    }
+  }, [filterSignature]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
-  useEffect(() => { if (page > totalPages) setPage(totalPages); }, [totalPages, page]);
-  const goToPage = (p: number) => { if (p < 1 || p > totalPages || p === page) return; setPage(p); };
-  const courseMap = useMemo(() => { const m = new Map<number, SyllabusRef>(); courses.forEach((c) => m.set(c.id, c)); return m; }, [courses]);
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [totalPages, page]);
+  const goToPage = (p: number) => {
+    if (p < 1 || p > totalPages || p === page) return;
+    setPage(p);
+  };
+  const courseMap = useMemo(() => {
+    const m = new Map<number, SyllabusRef>();
+    courses.forEach((c) => m.set(c.id, c));
+    return m;
+  }, [courses]);
 
   // Mutations
-  const updateLeadStatus = async (id: number, lead_status: LeadStatus) => { const prev = leads; setLeads((cur) => cur.map((l) => (l.id === id ? { ...l, lead_status } : l))); markPending(id, true); const { error } = await supabase.from("crm_leads").update({ lead_status }).eq("id", id); markPending(id, false); if (error) { setLeads(prev); return; } flash(id); fetchStats(); };
-  const updateLeadPriority = async (id: number, priority: Priority) => { const prev = leads; setLeads((cur) => cur.map((l) => (l.id === id ? { ...l, priority } : l))); markPending(id, true); const { error } = await supabase.from("crm_leads").update({ priority }).eq("id", id); markPending(id, false); if (error) { setLeads(prev); return; } flash(id); };
-  const updateLearningMode = async (id: number, learning_mode: LearningMode) => { const prev = leads; setLeads((cur) => cur.map((l) => (l.id === id ? { ...l, learning_mode } : l))); markPending(id, true); const { error } = await supabase.from("crm_leads").update({ learning_mode }).eq("id", id); markPending(id, false); if (error) { setLeads(prev); return; } flash(id); };
-  const updateFollowUpDate = async (id: number, dateValue: string) => { const follow_up_date = dateValue === "" ? null : dateValue; const prev = leads; setLeads((cur) => cur.map((l) => (l.id === id ? { ...l, follow_up_date } : l))); markPending(id, true); const { error } = await supabase.from("crm_leads").update({ follow_up_date }).eq("id", id); markPending(id, false); if (error) { setLeads(prev); return; } flash(id); fetchStats(); };
-  const updateInterestedCourses = async (id: number, ids: number[]) => { const prev = leads; setLeads((cur) => cur.map((l) => (l.id === id ? { ...l, interested_course_ids: ids } : l))); markPending(id, true); const { error } = await supabase.from("crm_leads").update({ interested_course_ids: ids }).eq("id", id); markPending(id, false); if (error) { setLeads(prev); return; } flash(id); };
+  const updateLeadStatus = async (id: number, lead_status: LeadStatus) => {
+    const prev = leads;
+    setLeads((cur) =>
+      cur.map((l) => (l.id === id ? { ...l, lead_status } : l))
+    );
+    markPending(id, true);
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({ lead_status })
+      .eq("id", id);
+    markPending(id, false);
+    if (error) {
+      setLeads(prev);
+      return;
+    }
+    flash(id);
+    fetchStats();
+  };
 
-  const addCallNote = async (id: number, note: string) => { const lead = leads.find((l) => l.id === id); if (!lead) return; const newNote: CallNote = { id: crypto.randomUUID(), note, created_at: new Date().toISOString() }; const nextNotes = [...(lead.call_notes ?? []), newNote]; const prev = leads; setLeads((cur) => cur.map((l) => (l.id === id ? { ...l, call_notes: nextNotes } : l))); const { error } = await supabase.from("crm_leads").update({ call_notes: nextNotes }).eq("id", id); if (error) setLeads(prev); };
-  const updateCallDraft = (id: number, value: string) => setCallDrafts((prev) => ({ ...prev, [id]: value }));
+  const updateLeadPriority = async (id: number, priority: Priority) => {
+    const prev = leads;
+    setLeads((cur) => cur.map((l) => (l.id === id ? { ...l, priority } : l)));
+    markPending(id, true);
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({ priority })
+      .eq("id", id);
+    markPending(id, false);
+    if (error) {
+      setLeads(prev);
+      return;
+    }
+    flash(id);
+  };
+
+  const updateLearningMode = async (
+    id: number,
+    learning_mode: LearningMode
+  ) => {
+    const prev = leads;
+    setLeads((cur) =>
+      cur.map((l) => (l.id === id ? { ...l, learning_mode } : l))
+    );
+    markPending(id, true);
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({ learning_mode })
+      .eq("id", id);
+    markPending(id, false);
+    if (error) {
+      setLeads(prev);
+      return;
+    }
+    flash(id);
+  };
+
+  const updateFollowUpDate = async (id: number, dateValue: string) => {
+    const follow_up_date = dateValue === "" ? null : dateValue;
+    const prev = leads;
+    setLeads((cur) =>
+      cur.map((l) => (l.id === id ? { ...l, follow_up_date } : l))
+    );
+    markPending(id, true);
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({ follow_up_date })
+      .eq("id", id);
+    markPending(id, false);
+    if (error) {
+      setLeads(prev);
+      return;
+    }
+    flash(id);
+    fetchStats();
+  };
+
+  const updateInterestedCourses = async (id: number, ids: number[]) => {
+    const prev = leads;
+    setLeads((cur) =>
+      cur.map((l) =>
+        l.id === id ? { ...l, interested_course_ids: ids } : l
+      )
+    );
+    markPending(id, true);
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({ interested_course_ids: ids })
+      .eq("id", id);
+    markPending(id, false);
+    if (error) {
+      setLeads(prev);
+      return;
+    }
+    flash(id);
+  };
+
+  const addCallNote = async (id: number, note: string) => {
+    const lead = leads.find((l) => l.id === id);
+    if (!lead) return;
+    const newNote: CallNote = {
+      id: crypto.randomUUID(),
+      note,
+      created_at: new Date().toISOString(),
+    };
+    const nextNotes = [...(lead.call_notes ?? []), newNote];
+    const prev = leads;
+    setLeads((cur) =>
+      cur.map((l) => (l.id === id ? { ...l, call_notes: nextNotes } : l))
+    );
+    const { error } = await supabase
+      .from("crm_leads")
+      .update({ call_notes: nextNotes })
+      .eq("id", id);
+    if (error) setLeads(prev);
+  };
+
+  const updateCallDraft = (id: number, value: string) =>
+    setCallDrafts((prev) => ({ ...prev, [id]: value }));
 
   const submitCallLog = async (id: number) => {
-    const note = (callDrafts[id] ?? "").trim(); if (!note) return;
-    const lead = leads.find((l) => l.id === id); if (!lead) return;
-    const newNote: CallNote = { id: crypto.randomUUID(), note, created_at: new Date().toISOString() };
-    const nextNotes = [...(lead.call_notes ?? []), newNote]; const now = new Date().toISOString();
-    const shouldMarkContacted = (lead.lead_status ?? "new") === "new"; const nextStatus: LeadStatus = shouldMarkContacted ? "contacted" : lead.lead_status ?? "new";
-    const prev = leads; setLeads((cur) => cur.map((l) => (l.id === id ? { ...l, call_notes: nextNotes, last_contacted_at: now, lead_status: nextStatus } : l))); setCallDrafts((d) => ({ ...d, [id]: "" })); markPending(id, true);
-    const updatePayload: Partial<Pick<CrmLead, "call_notes" | "last_contacted_at" | "lead_status">> = { call_notes: nextNotes, last_contacted_at: now }; if (shouldMarkContacted) updatePayload.lead_status = "contacted";
-    const { error } = await supabase.from("crm_leads").update(updatePayload).eq("id", id); markPending(id, false); if (error) { setLeads(prev); return; } flash(id); fetchStats();
+    const note = (callDrafts[id] ?? "").trim();
+    if (!note) return;
+    const lead = leads.find((l) => l.id === id);
+    if (!lead) return;
+    const newNote: CallNote = {
+      id: crypto.randomUUID(),
+      note,
+      created_at: new Date().toISOString(),
+    };
+    const nextNotes = [...(lead.call_notes ?? []), newNote];
+    const now = new Date().toISOString();
+    const shouldMarkContacted = (lead.lead_status ?? "new") === "new";
+    const nextStatus: LeadStatus = shouldMarkContacted
+      ? "contacted"
+      : lead.lead_status ?? "new";
+    const prev = leads;
+    setLeads((cur) =>
+      cur.map((l) =>
+        l.id === id
+          ? {
+              ...l,
+              call_notes: nextNotes,
+              last_contacted_at: now,
+              lead_status: nextStatus,
+            }
+          : l
+      )
+    );
+    setCallDrafts((d) => ({ ...d, [id]: "" }));
+    markPending(id, true);
+    const updatePayload: Partial<
+      Pick<CrmLead, "call_notes" | "last_contacted_at" | "lead_status">
+    > = { call_notes: nextNotes, last_contacted_at: now };
+    if (shouldMarkContacted) updatePayload.lead_status = "contacted";
+    const { error } = await supabase
+      .from("crm_leads")
+      .update(updatePayload)
+      .eq("id", id);
+    markPending(id, false);
+    if (error) {
+      setLeads(prev);
+      return;
+    }
+    flash(id);
+    fetchStats();
   };
 
   const handleCopyPhone = (e: React.MouseEvent, raw: string | null) => {
-    e.stopPropagation(); if (!raw) return; let digits = raw.replace(/\D/g, "");
-    if (digits.length === 10) { digits = "+977" + digits; } else if (digits.startsWith("977") && digits.length > 3) { digits = "+" + digits; } else { digits = "+977" + digits; }
+    e.stopPropagation();
+    if (!raw) return;
+    let digits = raw.replace(/\D/g, "");
+    if (digits.length === 10) {
+      digits = "+977" + digits;
+    } else if (digits.startsWith("977") && digits.length > 3) {
+      digits = "+" + digits;
+    } else {
+      digits = "+977" + digits;
+    }
     navigator.clipboard.writeText(digits);
   };
 
   const deleteLead = async (id: number) => {
-    if (!window.confirm("Are you sure you want to delete this lead? This action cannot be undone.")) return;
+    if (
+      !window.confirm(
+        "Are you sure you want to delete this lead? This action cannot be undone."
+      )
+    )
+      return;
     markPending(id, true);
     const { error } = await supabase.from("crm_leads").delete().eq("id", id);
     if (!error) {
@@ -680,109 +3995,151 @@ export default function CrmLeadsDashboard() {
     markPending(id, false);
   };
 
-  // Downloads exactly the leads that match the current filters + the
-  // active/inactive visibility rule — i.e. the same set the KPI/table show.
-  // Output is a single-column "Phone" CSV of plain digit strings.
-  const handleDownloadNumbers = async () => {
-    setIsDownloadingNumbers(true);
-    try {
-      let query = supabase.from("crm_leads").select("name, phone_number, syllabi_v2(name)");
-
-      query = applySharedFilters(query as any, { applyHideContacted: true }) as any;
-      query = applyQuickFilter(query as any) as any;
-
-      const { data, error } = await query;
-      if (error) throw error;
-
-      // FIX: typed as any[] to safely map the untyped relation without throwing an error
-      let results: any[] = data || [];
-
-      if (search.trim()) {
-        const q = search.trim().toLowerCase();
-        results = results.filter((l: any) => {
-          const safeName = (l.name ?? "").toLowerCase();
-          const safePhone = (l.phone_number ?? "").replace(/\D/g, "");
-          // Prevent runtime failure in case Supabase inferred a 1-to-many array join
-          const courseData = Array.isArray(l.syllabi_v2) ? l.syllabi_v2[0] : l.syllabi_v2;
-          const safeCourse = (courseData?.name ?? "").toLowerCase();
-          return safeName.includes(q) || safePhone.includes(q.replace(/\D/g, "")) || safeCourse.includes(q);
-        });
-      }
-
-      const phoneNumbers = results
-        .map((l: any) => {
-          let digits = (l.phone_number || "").replace(/\D/g, "");
-          if (digits.startsWith("977") && digits.length > 10) {
-            digits = digits.substring(3);
-          }
-          return digits;
-        })
-        .filter((digits: string) => digits.length > 0);
-
-      // Single-column CSV: header "Phone" followed by one plain digit string
-      // per line. No name/course columns, no index column, no quoting that
-      // would alter the raw digit output.
-      const csvContent = "Phone\n" + phoneNumbers.join("\n");
-
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.setAttribute("href", url);
-      link.setAttribute("download", `filtered_leads_${new Date().toISOString().split('T')[0]}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } catch (err) {
-      console.error(err);
-      alert("Failed to download numbers.");
-    } finally {
-      setIsDownloadingNumbers(false);
-    }
-  };
-
   const visibleLeads = useMemo(() => {
-    const indexed = leads.map((lead, index) => ({ lead, index })); if (!search.trim()) return indexed;
+    const indexed = leads.map((lead, index) => ({ lead, index }));
+    if (!search.trim()) return indexed;
     const q = search.trim().toLowerCase();
     return indexed.filter(({ lead: l }) => {
-      const safeName = (l.name ?? "").toLowerCase(); const safePhone = (l.phone_number ?? "").replace(/\D/g, ""); const safeCourse = (l.syllabi_v2?.name ?? "").toLowerCase();
-      return safeName.includes(q) || safePhone.includes(q.replace(/\D/g, "")) || safeCourse.includes(q);
+      const safeName = (l.name ?? "").toLowerCase();
+      const safePhone = (l.phone_number ?? "").replace(/\D/g, "");
+      const safeCourse = (l.syllabi_v2?.name ?? "").toLowerCase();
+      return (
+        safeName.includes(q) ||
+        safePhone.includes(q.replace(/\D/g, "")) ||
+        safeCourse.includes(q)
+      );
     });
   }, [leads, search]);
 
-  const activeFilterCount = (courseFilter.length > 0 ? 1 : 0) + (priorityFilter !== "all" ? 1 : 0) + (showPaid ? 1 : 0) + (modeFilter !== "all" ? 1 : 0) + (statusFilter !== "all" ? 1 : 0) + (hideContacted ? 1 : 0) + (showOldInactive ? 1 : 0);
-  const clearFilters = () => { setCourseFilter([]); setPriorityFilter("all"); setShowPaid(false); setModeFilter("all"); setStatusFilter("all"); setHideContacted(false); setShowOldInactive(false); setQuickFilter(null); };
+  const activeFilterCount =
+    (courseFilter.length > 0 ? 1 : 0) +
+    (priorityFilter !== "all" ? 1 : 0) +
+    (showPaid ? 1 : 0) +
+    (modeFilter !== "all" ? 1 : 0) +
+    (statusFilter !== "all" ? 1 : 0) +
+    (hideContacted ? 1 : 0) +
+    (showOldInactive ? 1 : 0);
 
-  const QUICK_FILTER_LABELS: Record<Exclude<QuickFilter, null>, string> = { new: "New leads", contactedToday: "Contacted today", followupsToday: "Follow-ups today", overdue: "Overdue", enrolledToday: "Enrolled today" };
-  const toggleQuickFilter = (qf: Exclude<QuickFilter, null>) => setQuickFilter((cur) => (cur === qf ? null : qf));
+  const clearFilters = () => {
+    setCourseFilter([]);
+    setPriorityFilter("all");
+    setShowPaid(false);
+    setModeFilter("all");
+    setStatusFilter("all");
+    setHideContacted(false);
+    setShowOldInactive(false);
+    setQuickFilter(null);
+  };
+
+  const QUICK_FILTER_LABELS: Record<Exclude<QuickFilter, null>, string> = {
+    new: "New leads",
+    contactedToday: "Contacted today",
+    followupsToday: "Follow-ups today",
+    overdue: "Overdue",
+    enrolledToday: "Enrolled today",
+  };
+  const toggleQuickFilter = (qf: Exclude<QuickFilter, null>) =>
+    setQuickFilter((cur) => (cur === qf ? null : qf));
+
   const getFilterSummary = () => {
-    const hasFilters = activeFilterCount > 0 || quickFilter || search.trim(); if (!hasFilters) return `You are viewing all leads contacted within the last ${INACTIVE_DAYS_THRESHOLD} days (plus never-contacted leads).`;
+    const hasFilters = activeFilterCount > 0 || quickFilter || search.trim();
+    if (!hasFilters) {
+      return `You are viewing all leads contacted within the last ${INACTIVE_DAYS_THRESHOLD} days (plus never-contacted leads).`;
+    }
     let text = "You are viewing ";
-    if (quickFilter) { text += QUICK_FILTER_LABELS[quickFilter].toLowerCase() + " "; } else { if (statusFilter !== "all") text += STATUS_META.find((o) => o.value === statusFilter)?.label.toLowerCase() + " status "; if (hideContacted) text += "uncontacted "; text += "leads "; }
+    if (quickFilter) {
+      text += QUICK_FILTER_LABELS[quickFilter].toLowerCase() + " ";
+    } else {
+      if (statusFilter !== "all") {
+        text +=
+          STATUS_META.find((o) => o.value === statusFilter)?.label.toLowerCase() +
+          " status ";
+      }
+      if (hideContacted) text += "uncontacted ";
+      text += "leads ";
+    }
     const conditions: string[] = [];
-    if (courseFilter.length > 0) { const names = courseFilter.map((id) => courseMap.get(id)?.name).filter(Boolean); if (names.length > 0) conditions.push(`for ${names.join(", ")}`); }
-    if (priorityFilter !== "all") conditions.push(`${PRIORITY_META.find((o) => o.value === priorityFilter)?.label.toLowerCase()} priority`);
-    if (modeFilter !== "all") conditions.push(`in ${MODE_META.find((o) => o.value === modeFilter)?.label.toLowerCase()} mode`);
+    if (courseFilter.length > 0) {
+      const names = courseFilter
+        .map((id) => courseMap.get(id)?.name)
+        .filter(Boolean);
+      if (names.length > 0) conditions.push(`for ${names.join(", ")}`);
+    }
+    if (priorityFilter !== "all") {
+      conditions.push(
+        `${PRIORITY_META.find((o) => o.value === priorityFilter)?.label.toLowerCase()} priority`
+      );
+    }
+    if (modeFilter !== "all") {
+      conditions.push(
+        `in ${MODE_META.find((o) => o.value === modeFilter)?.label.toLowerCase()} mode`
+      );
+    }
     if (showPaid) conditions.push(`including paid numbers`);
-    if (showOldInactive) conditions.push(`including old & inactive (>${INACTIVE_DAYS_THRESHOLD}d)`);
-    if (conditions.length > 0) text += conditions.join(", "); if (search.trim()) text += ` matching "${search.trim()}"`;
+    if (showOldInactive) {
+      conditions.push(`including old & inactive (>${INACTIVE_DAYS_THRESHOLD}d)`);
+    }
+    if (conditions.length > 0) text += conditions.join(", ");
+    if (search.trim()) text += ` matching "${search.trim()}"`;
     return text + ".";
   };
 
-  const rangeStart = totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1; const rangeEnd = Math.min(page * PAGE_SIZE, totalCount); const pageNumbers = getPageNumbers(page, totalPages);
-  const drawerLead = drawerLeadId != null ? leads.find((l) => l.id === drawerLeadId) ?? null : null;
+  const rangeStart = totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const rangeEnd = Math.min(page * PAGE_SIZE, totalCount);
+  const pageNumbers = getPageNumbers(page, totalPages);
+  const drawerLead =
+    drawerLeadId != null ? leads.find((l) => l.id === drawerLeadId) ?? null : null;
 
   if (!isUnlocked) {
     return (
       <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[var(--c-navy)] font-[Inter,ui-sans-serif,system-ui] text-white">
-        <style jsx global>{` ${TOKENS_STYLE} body { overflow: hidden; } `}</style>
-        <div className="pointer-events-none absolute -left-10 top-0 h-56 w-56 rounded-full opacity-20 blur-3xl" style={{ background: "radial-gradient(circle, var(--c-accent), transparent 70%)" }} />
-        <div className="pointer-events-none absolute -right-16 bottom-0 h-64 w-64 rounded-full opacity-20 blur-3xl" style={{ background: "radial-gradient(circle, #38BDF8, transparent 70%)" }} />
-        
+        <style jsx global>{`
+          ${TOKENS_STYLE}
+          body {
+            overflow: hidden;
+          }
+        `}</style>
+        <div
+          className="pointer-events-none absolute -left-10 top-0 h-56 w-56 rounded-full opacity-20 blur-3xl"
+          style={{
+            background: "radial-gradient(circle, var(--c-accent), transparent 70%)",
+          }}
+        />
+        <div
+          className="pointer-events-none absolute -right-16 bottom-0 h-64 w-64 rounded-full opacity-20 blur-3xl"
+          style={{
+            background: "radial-gradient(circle, #38BDF8, transparent 70%)",
+          }}
+        />
+
         <div className="relative flex w-full max-w-[360px] flex-col items-center rounded-2xl border border-white/10 bg-white/[0.04] p-8 shadow-2xl backdrop-blur-xl">
-          <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-[var(--radius-control)] bg-[var(--c-accent)]/10 text-[var(--c-accent)] ring-1 ring-inset ring-[var(--c-accent)]/20"><Lock size={32} /></div>
-          <h1 className={cn(TX.title, "mb-1.5 font-[Space_Grotesk,ui-sans-serif] font-semibold text-white")}>Restricted Access</h1>
-          <p className={cn(TX.body, "mb-8 text-center text-slate-400")}>Enter your PIN to access the CRM dashboard.</p>
-          <input type="password" autoFocus maxLength={6} value={pinInput} onChange={(e) => { const val = e.target.value.replace(/\D/g, ""); setPinInput(val); if (val === "112233") setIsUnlocked(true); }} className="h-12 w-full rounded-[var(--radius-control)] border border-white/20 bg-black/20 px-4 text-center text-2xl tracking-[0.5em] text-white outline-none transition-all placeholder:text-white/20 focus:border-[var(--c-accent)] focus:ring-2 focus:ring-[var(--c-accent)]/50" placeholder="••••••" />
+          <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-[var(--radius-control)] bg-[var(--c-accent)]/10 text-[var(--c-accent)] ring-1 ring-inset ring-[var(--c-accent)]/20">
+            <Lock size={32} />
+          </div>
+          <h1
+            className={cn(
+              TX.title,
+              "mb-1.5 font-[Space_Grotesk,ui-sans-serif] font-semibold text-white"
+            )}
+          >
+            Restricted Access
+          </h1>
+          <p className={cn(TX.body, "mb-8 text-center text-slate-400")}>
+            Enter your PIN to access the CRM dashboard.
+          </p>
+          <input
+            type="password"
+            autoFocus
+            maxLength={6}
+            value={pinInput}
+            onChange={(e) => {
+              const val = e.target.value.replace(/\D/g, "");
+              setPinInput(val);
+              if (val === "112233") setIsUnlocked(true);
+            }}
+            className="h-12 w-full rounded-[var(--radius-control)] border border-white/20 bg-black/20 px-4 text-center text-2xl tracking-[0.5em] text-white outline-none transition-all placeholder:text-white/20 focus:border-[var(--c-accent)] focus:ring-2 focus:ring-[var(--c-accent)]/50"
+            placeholder="••••••"
+          />
         </div>
       </div>
     );
@@ -792,223 +4149,963 @@ export default function CrmLeadsDashboard() {
     <div className="crm-scroll-shell fixed inset-0 z-[999] flex h-screen w-screen flex-col overflow-hidden bg-[#F7F8FA] font-[Inter,ui-sans-serif,system-ui]">
       <style jsx global>{`
         ${TOKENS_STYLE}
-        body { overflow: hidden; }
-        body > header:not(.crm-shell-header), body > nav, body > footer:not(.crm-shell-header), [data-site-chrome], #site-navbar, #site-footer, .site-header, .site-footer { display: none !important; }
-        .crm-scroll-shell { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-        .crm-scroll-shell ::-webkit-scrollbar { width: 9px; height: 9px; }
-        .crm-scroll-shell ::-webkit-scrollbar-track { background: transparent; }
-        .crm-scroll-shell ::-webkit-scrollbar-thumb { background-color: rgba(30, 58, 138, 0.22); border-radius: 9999px; border: 2px solid transparent; background-clip: content-box; }
-        .crm-scroll-shell ::-webkit-scrollbar-thumb:hover { background-color: rgba(30, 58, 138, 0.4); background-clip: content-box; }
+        body {
+          overflow: hidden;
+        }
+        body > header:not(.crm-shell-header),
+        body > nav,
+        body > footer:not(.crm-shell-header),
+        [data-site-chrome],
+        #site-navbar,
+        #site-footer,
+        .site-header,
+        .site-footer {
+          display: none !important;
+        }
+        .crm-scroll-shell {
+          -webkit-font-smoothing: antialiased;
+          text-rendering: optimizeLegibility;
+        }
+        .crm-scroll-shell ::-webkit-scrollbar {
+          width: 9px;
+          height: 9px;
+        }
+        .crm-scroll-shell ::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        .crm-scroll-shell ::-webkit-scrollbar-thumb {
+          background-color: rgba(30, 58, 138, 0.22);
+          border-radius: 9999px;
+          border: 2px solid transparent;
+          background-clip: content-box;
+        }
+        .crm-scroll-shell ::-webkit-scrollbar-thumb:hover {
+          background-color: rgba(30, 58, 138, 0.4);
+          background-clip: content-box;
+        }
       `}</style>
 
       {/* Header */}
       <header className="crm-shell-header relative shrink-0 overflow-hidden border-b border-slate-200 bg-[var(--c-navy)]">
-        <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.06]" aria-hidden><defs><pattern id="bp-grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="white" strokeWidth="0.75" /></pattern></defs><rect width="100%" height="100%" fill="url(#bp-grid)" /></svg>
-        <div className="pointer-events-none absolute -left-10 -top-24 h-56 w-56 rounded-full opacity-20 blur-3xl" style={{ background: "radial-gradient(circle, var(--c-accent), transparent 70%)" }} />
-        <div className="pointer-events-none absolute -right-16 -bottom-24 h-64 w-64 rounded-full opacity-20 blur-3xl" style={{ background: "radial-gradient(circle, #38BDF8, transparent 70%)" }} />
+        <svg
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.06]"
+          aria-hidden
+        >
+          <defs>
+            <pattern
+              id="bp-grid"
+              width="28"
+              height="28"
+              patternUnits="userSpaceOnUse"
+            >
+              <path
+                d="M28 0H0V28"
+                fill="none"
+                stroke="white"
+                strokeWidth="0.75"
+              />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#bp-grid)" />
+        </svg>
+        <div
+          className="pointer-events-none absolute -left-10 -top-24 h-56 w-56 rounded-full opacity-20 blur-3xl"
+          style={{
+            background: "radial-gradient(circle, var(--c-accent), transparent 70%)",
+          }}
+        />
+        <div
+          className="pointer-events-none absolute -right-16 -bottom-24 h-64 w-64 rounded-full opacity-20 blur-3xl"
+          style={{
+            background: "radial-gradient(circle, #38BDF8, transparent 70%)",
+          }}
+        />
         <div className="relative mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4 px-6 py-5">
           <div>
-            <p className={cn(TX.micro, "flex items-center gap-1.5 font-mono uppercase tracking-[0.14em] text-[var(--c-accent)]")}><Sparkles size={ICON.sm} /> GyanHub · Lead Handler</p>
-            <h1 className={cn(TX.title, "mt-1 bg-gradient-to-r from-white to-slate-300 bg-clip-text font-[Space_Grotesk,ui-sans-serif] font-semibold text-transparent")}>Priya Mam Dashboard</h1>
+            <p
+              className={cn(
+                TX.micro,
+                "flex items-center gap-1.5 font-mono uppercase tracking-[0.14em] text-[var(--c-accent)]"
+              )}
+            >
+              <Sparkles size={ICON.sm} /> GyanHub · Lead Handler
+            </p>
+            <h1
+              className={cn(
+                TX.title,
+                "mt-1 bg-gradient-to-r from-white to-slate-300 bg-clip-text font-[Space_Grotesk,ui-sans-serif] font-semibold text-transparent"
+              )}
+            >
+              Priya Mam Dashboard
+            </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <KpiCard label={activeFilterCount > 0 ? "Matching filters" : "Total leads"} value={stats.totalLeads} icon={<Users size={ICON.md} />} accent="#93C5FD" onClick={quickFilter ? () => setQuickFilter(null) : undefined} active={!quickFilter} />
-            <KpiCard label="New Leads" value={stats.newLeads} icon={<UserPlus size={ICON.md} />} accent="#34D399" onClick={() => toggleQuickFilter("new")} active={quickFilter === "new"} />
-            <KpiCard label="Courses" value={courses.length} icon={<BookOpen size={ICON.md} />} accent="#A78BFA" onClick={() => setShowCoursesModal(true)} />
-            <KpiCard label="Contacted today" value={stats.contactedToday} icon={<PhoneCall size={ICON.md} />} accent="#38BDF8" onClick={() => toggleQuickFilter("contactedToday")} active={quickFilter === "contactedToday"} />
-            <KpiCard label="Follow-ups today" value={stats.followupsToday} icon={<CalendarClock size={ICON.md} />} accent="#FBBF24" onClick={() => toggleQuickFilter("followupsToday")} active={quickFilter === "followupsToday"} />
-            <KpiCard label="Overdue" value={stats.overdue} icon={<AlertTriangle size={ICON.md} />} accent="#FB7185" onClick={() => toggleQuickFilter("overdue")} active={quickFilter === "overdue"} />
+            <KpiCard
+              label={activeFilterCount > 0 ? "Matching filters" : "Total leads"}
+              value={stats.totalLeads}
+              icon={<Users size={ICON.md} />}
+              accent="#93C5FD"
+              onClick={
+                activeView === "admissions"
+                  ? () => setActiveView("crm")
+                  : quickFilter
+                  ? () => setQuickFilter(null)
+                  : undefined
+              }
+              active={activeView === "crm" && !quickFilter}
+            />
+            <KpiCard
+              label="New Leads"
+              value={stats.newLeads}
+              icon={<UserPlus size={ICON.md} />}
+              accent="#34D399"
+              onClick={() => {
+                setActiveView("crm");
+                toggleQuickFilter("new");
+              }}
+              active={activeView === "crm" && quickFilter === "new"}
+            />
+            <KpiCard
+              label="Courses"
+              value={courses.length}
+              icon={<BookOpen size={ICON.md} />}
+              accent="#A78BFA"
+              onClick={() => setShowCoursesModal(true)}
+            />
+            <KpiCard
+              label="Contacted today"
+              value={stats.contactedToday}
+              icon={<PhoneCall size={ICON.md} />}
+              accent="#38BDF8"
+              onClick={() => {
+                setActiveView("crm");
+                toggleQuickFilter("contactedToday");
+              }}
+              active={activeView === "crm" && quickFilter === "contactedToday"}
+            />
+            <KpiCard
+              label="Follow-ups today"
+              value={stats.followupsToday}
+              icon={<CalendarClock size={ICON.md} />}
+              accent="#FBBF24"
+              onClick={() => {
+                setActiveView("crm");
+                toggleQuickFilter("followupsToday");
+              }}
+              active={activeView === "crm" && quickFilter === "followupsToday"}
+            />
+            <KpiCard
+              label="Overdue"
+              value={stats.overdue}
+              icon={<AlertTriangle size={ICON.md} />}
+              accent="#FB7185"
+              onClick={() => {
+                setActiveView("crm");
+                toggleQuickFilter("overdue");
+              }}
+              active={activeView === "crm" && quickFilter === "overdue"}
+            />
             {stats.enrolledToday > 0 && (
-              <KpiCard label="Enrolled today" value={stats.enrolledToday} icon={<CheckCircle2 size={ICON.md} />} accent="#34D399" onClick={() => toggleQuickFilter("enrolledToday")} active={quickFilter === "enrolledToday"} />
+              <KpiCard
+                label="Enrolled today"
+                value={stats.enrolledToday}
+                icon={<CheckCircle2 size={ICON.md} />}
+                accent="#34D399"
+                onClick={() => {
+                  setActiveView("crm");
+                  toggleQuickFilter("enrolledToday");
+                }}
+                active={activeView === "crm" && quickFilter === "enrolledToday"}
+              />
             )}
-            <button onClick={refreshAll} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-white/15 text-white/80 transition-colors duration-150 hover:border-white/30 hover:bg-white/10 hover:text-white" title="Refresh"><RefreshCcw size={ICON.md} className={loading ? "animate-spin" : ""} /></button>
+
+            {/* Admission KPI / Mode Card in Header */}
+            <button
+              onClick={() =>
+                setActiveView((v) => (v === "crm" ? "admissions" : "crm"))
+              }
+              title={
+                activeView === "admissions"
+                  ? "Return to CRM Leads"
+                  : `Open Admissions (${
+                      admissionDesk === "online" ? "Online" : "Physical"
+                    })`
+              }
+              className={cn(
+                "group flex items-center gap-3 rounded-[var(--radius-card)] border px-3.5 py-2.5 text-left transition-all duration-150 cursor-pointer hover:-translate-y-0.5",
+                activeView === "admissions"
+                  ? "border-[var(--c-accent)] bg-[var(--c-accent)]/20 shadow-[0_8px_20px_-8px_rgba(0,0,0,0.5)]"
+                  : "border-white/15 bg-white/[0.06] hover:border-[var(--c-accent)]/60 hover:bg-white/[0.10]"
+              )}
+            >
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] transition-transform duration-150 group-hover:scale-110"
+                style={{
+                  background: "linear-gradient(135deg, #F9731633, #F9731614)",
+                  color: "#F97316",
+                }}
+              >
+                <GraduationCap size={ICON.md} />
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <p
+                    className={cn(
+                      TX.emph,
+                      "font-semibold leading-none text-white"
+                    )}
+                  >
+                    Admission
+                  </p>
+                  <span
+                    className={cn(
+                      TX.micro,
+                      "inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono font-semibold uppercase leading-none",
+                      admissionDesk === "online"
+                        ? "bg-sky-500/20 text-sky-300 ring-1 ring-inset ring-sky-400/30"
+                        : "bg-orange-500/25 text-orange-300 ring-1 ring-inset ring-orange-400/30"
+                    )}
+                  >
+                    {admissionDesk === "online" ? (
+                      <>
+                        <Globe2 size={9} /> Online
+                      </>
+                    ) : (
+                      <>
+                        <Building2 size={9} /> Physical
+                      </>
+                    )}
+                  </span>
+                </div>
+                <p
+                  className={cn(
+                    TX.micro,
+                    "mt-1 truncate uppercase tracking-wide text-slate-300"
+                  )}
+                >
+                  {activeView === "admissions"
+                    ? "Active · Click for CRM"
+                    : `${admissionDesk} batches`}
+                </p>
+              </div>
+            </button>
+
+            <button
+              onClick={refreshAll}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-white/15 text-white/80 transition-colors duration-150 hover:border-white/30 hover:bg-white/10 hover:text-white"
+              title="Refresh"
+            >
+              <RefreshCcw
+                size={ICON.md}
+                className={loading ? "animate-spin" : ""}
+              />
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Main content */}
+      {/* Main Content */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-          <div className="mx-auto flex max-w-[1500px] flex-col gap-2 px-6 py-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="flex items-center gap-1.5 pr-1 text-slate-400"><SlidersHorizontal size={ICON.md} /></div>
-              <div className="w-52"><CourseMultiSelect courses={courses} selected={courseFilter} onChange={setCourseFilter} placeholder="All courses" /></div>
-              <PillSelect label="Status" value={statusFilter} options={STATUS_META} onChange={setStatusFilter} />
-              <PillSelect label="Priority" value={priorityFilter} options={PRIORITY_META} onChange={setPriorityFilter} />
-              <PillSelect label="Mode" value={modeFilter} options={MODE_META} onChange={setModeFilter} />
+        {activeView === "admissions" ? (
+          <AdmissionsView
+            desk={admissionDesk}
+            onSwitchDesk={setAdmissionDesk}
+            onBackToCrm={() => setActiveView("crm")}
+            onAfterAdmissionMutation={refreshAll}
+          />
+        ) : (
+          <>
+            <div className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+              <div className="mx-auto flex max-w-[1500px] flex-col gap-2 px-6 py-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex items-center gap-1.5 pr-1 text-slate-400">
+                    <SlidersHorizontal size={ICON.md} />
+                  </div>
+                  <div className="w-52">
+                    <CourseMultiSelect
+                      courses={courses}
+                      selected={courseFilter}
+                      onChange={setCourseFilter}
+                      placeholder="All courses"
+                    />
+                  </div>
+                  <PillSelect
+                    label="Status"
+                    value={statusFilter}
+                    options={STATUS_META}
+                    onChange={setStatusFilter}
+                  />
+                  <PillSelect
+                    label="Priority"
+                    value={priorityFilter}
+                    options={PRIORITY_META}
+                    onChange={setPriorityFilter}
+                  />
+                  <PillSelect
+                    label="Mode"
+                    value={modeFilter}
+                    options={MODE_META}
+                    onChange={setModeFilter}
+                  />
 
-              <button onClick={() => setHideContacted((h) => !h)} className={cn(BTN_GHOST_CLS, TX.body, "h-9 px-3", hideContacted && "border-[var(--c-blue)] bg-[var(--c-blue-soft)] text-[var(--c-blue)] hover:border-[var(--c-blue)]")}>
-                <span className={cn("flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors duration-150", hideContacted ? "border-[var(--c-blue)] bg-[var(--c-blue)]" : "border-slate-300")}>{hideContacted && <Check size={10} className="text-white" strokeWidth={3} />}</span> Hide contacted
-              </button>
+                  <button
+                    onClick={() => setHideContacted((h) => !h)}
+                    className={cn(
+                      BTN_GHOST_CLS,
+                      TX.body,
+                      "h-9 px-3",
+                      hideContacted &&
+                        "border-[var(--c-blue)] bg-[var(--c-blue-soft)] text-[var(--c-blue)] hover:border-[var(--c-blue)]"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors duration-150",
+                        hideContacted
+                          ? "border-[var(--c-blue)] bg-[var(--c-blue)]"
+                          : "border-slate-300"
+                      )}
+                    >
+                      {hideContacted && (
+                        <Check size={10} className="text-white" strokeWidth={3} />
+                      )}
+                    </span>{" "}
+                    Hide contacted
+                  </button>
 
-              <button onClick={() => setShowPaid((p) => !p)} className={cn(BTN_GHOST_CLS, TX.body, "h-9 px-3", showPaid && "border-[var(--c-blue)] bg-[var(--c-blue-soft)] text-[var(--c-blue)] hover:border-[var(--c-blue)]")}>
-                <span className={cn("flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors duration-150", showPaid ? "border-[var(--c-blue)] bg-[var(--c-blue)]" : "border-slate-300")}>{showPaid && <Check size={10} className="text-white" strokeWidth={3} />}</span> Show paid numbers
-              </button>
+                  <button
+                    onClick={() => setShowPaid((p) => !p)}
+                    className={cn(
+                      BTN_GHOST_CLS,
+                      TX.body,
+                      "h-9 px-3",
+                      showPaid &&
+                        "border-[var(--c-blue)] bg-[var(--c-blue-soft)] text-[var(--c-blue)] hover:border-[var(--c-blue)]"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors duration-150",
+                        showPaid
+                          ? "border-[var(--c-blue)] bg-[var(--c-blue)]"
+                          : "border-slate-300"
+                      )}
+                    >
+                      {showPaid && (
+                        <Check size={10} className="text-white" strokeWidth={3} />
+                      )}
+                    </span>{" "}
+                    Show paid numbers
+                  </button>
 
-              <button onClick={() => setShowOldInactive((v) => !v)} title={`Leads not contacted in over ${INACTIVE_DAYS_THRESHOLD} days are hidden by default`} className={cn(BTN_GHOST_CLS, TX.body, "h-9 px-3", showOldInactive && "border-[var(--c-blue)] bg-[var(--c-blue-soft)] text-[var(--c-blue)] hover:border-[var(--c-blue)]")}>
-                <span className={cn("flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors duration-150", showOldInactive ? "border-[var(--c-blue)] bg-[var(--c-blue)]" : "border-slate-300")}>{showOldInactive && <Check size={10} className="text-white" strokeWidth={3} />}</span> Show old &amp; inactive
-              </button>
+                  <button
+                    onClick={() => setShowOldInactive((v) => !v)}
+                    title={`Leads not contacted in over ${INACTIVE_DAYS_THRESHOLD} days are hidden by default`}
+                    className={cn(
+                      BTN_GHOST_CLS,
+                      TX.body,
+                      "h-9 px-3",
+                      showOldInactive &&
+                        "border-[var(--c-blue)] bg-[var(--c-blue-soft)] text-[var(--c-blue)] hover:border-[var(--c-blue)]"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors duration-150",
+                        showOldInactive
+                          ? "border-[var(--c-blue)] bg-[var(--c-blue)]"
+                          : "border-slate-300"
+                      )}
+                    >
+                      {showOldInactive && (
+                        <Check size={10} className="text-white" strokeWidth={3} />
+                      )}
+                    </span>{" "}
+                    Show old &amp; inactive
+                  </button>
 
-              <button onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))} className={cn(BTN_GHOST_CLS, TX.body, "h-9 px-3")}>{sortDir === "desc" ? <ArrowDown size={ICON.sm} /> : <ArrowUp size={ICON.sm} />} Last contacted</button>
+                  <button
+                    onClick={() =>
+                      setSortDir((d) => (d === "asc" ? "desc" : "asc"))
+                    }
+                    className={cn(BTN_GHOST_CLS, TX.body, "h-9 px-3")}
+                  >
+                    {sortDir === "desc" ? (
+                      <ArrowDown size={ICON.sm} />
+                    ) : (
+                      <ArrowUp size={ICON.sm} />
+                    )}{" "}
+                    Last contacted
+                  </button>
 
-              {quickFilter && (
-                <span className={cn(TX.body, "flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--c-blue-soft)] px-3 font-medium text-[var(--c-blue)] ring-1 ring-inset ring-[var(--c-blue-ring)]")}>
-                  <Sparkles size={ICON.sm} />{QUICK_FILTER_LABELS[quickFilter]}
-                  <button onClick={() => setQuickFilter(null)} className="ml-0.5 rounded-full p-0.5 transition-colors duration-150 hover:bg-[var(--c-blue)]/10" title="Clear quick filter"><X size={ICON.sm} /></button>
-                </span>
-              )}
+                  {quickFilter && (
+                    <span
+                      className={cn(
+                        TX.body,
+                        "flex h-9 items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--c-blue-soft)] px-3 font-medium text-[var(--c-blue)] ring-1 ring-inset ring-[var(--c-blue-ring)]"
+                      )}
+                    >
+                      <Sparkles size={ICON.sm} />
+                      {QUICK_FILTER_LABELS[quickFilter]}
+                      <button
+                        onClick={() => setQuickFilter(null)}
+                        className="ml-0.5 rounded-full p-0.5 transition-colors duration-150 hover:bg-[var(--c-blue)]/10"
+                        title="Clear quick filter"
+                      >
+                        <X size={ICON.sm} />
+                      </button>
+                    </span>
+                  )}
 
-              {activeFilterCount > 0 && <button onClick={clearFilters} className={cn(TX.body, "flex h-9 items-center gap-1 rounded-[var(--radius-control)] px-2.5 font-medium text-slate-400 transition-colors duration-150 hover:text-slate-600")}><X size={ICON.sm} /> Clear ({activeFilterCount})</button>}
+                  {activeFilterCount > 0 && (
+                    <button
+                      onClick={clearFilters}
+                      className={cn(
+                        TX.body,
+                        "flex h-9 items-center gap-1 rounded-[var(--radius-control)] px-2.5 font-medium text-slate-400 transition-colors duration-150 hover:text-slate-600"
+                      )}
+                    >
+                      <X size={ICON.sm} /> Clear ({activeFilterCount})
+                    </button>
+                  )}
 
-              <div className="relative ml-auto flex items-center gap-2 w-full sm:w-auto">
-                <button onClick={handleDownloadNumbers} disabled={isDownloadingNumbers} className={cn(BTN_PRIMARY_CLS, TX.body, "h-9 px-3 shrink-0")}>
-                  {isDownloadingNumbers ? <Loader2 size={ICON.sm} className="animate-spin" /> : <Download size={ICON.sm} />}
-                  Download Numbers
-                </button>
-                <div className="relative w-full sm:w-72">
-                  <Search size={ICON.sm} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input ref={searchInputRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, course…" className={cn(INPUT_CLS, TX.body, "w-full pl-8 pr-16")} />
-                  <span className={cn(TX.micro, "pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-medium text-slate-400")}><Command size={10} />K</span>
+                  <div className="relative ml-auto w-full sm:w-72">
+                    <Search
+                      size={ICON.sm}
+                      className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+                    <input
+                      ref={searchInputRef}
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search name, phone, course…"
+                      className={cn(INPUT_CLS, TX.body, "w-full pl-8 pr-16")}
+                    />
+                    <span
+                      className={cn(
+                        TX.micro,
+                        "pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-medium text-slate-400"
+                      )}
+                    >
+                      <Command size={10} />K
+                    </span>
+                  </div>
                 </div>
+
+                {(activeFilterCount > 0 || quickFilter || search.trim()) && (
+                  <div
+                    className={cn(
+                      TX.dense,
+                      "flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--c-blue-soft)] px-3 py-2 text-[var(--c-blue)]"
+                    )}
+                  >
+                    <Sparkles
+                      size={ICON.sm}
+                      className="text-[var(--c-accent)]"
+                    />
+                    <span>{getFilterSummary()}</span>
+                  </div>
+                )}
               </div>
             </div>
-            {(activeFilterCount > 0 || quickFilter || search.trim()) && <div className={cn(TX.dense, "flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--c-blue-soft)] px-3 py-2 text-[var(--c-blue)]")}><Sparkles size={ICON.sm} className="text-[var(--c-accent)]" /><span>{getFilterSummary()}</span></div>}
-          </div>
-        </div>
 
-        <main className="mx-auto w-full max-w-[1500px] px-6 py-6">
-          <div className="overflow-visible rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_28px_-16px_rgba(15,23,42,0.15)]">
-            {error && <div className={cn(TX.body, "flex items-center gap-2 border-b border-rose-200 bg-rose-50 px-4 py-3 text-rose-700")}><AlertTriangle size={ICON.md} /> Failed to load leads: {error}</div>}
+            <main className="mx-auto w-full max-w-[1500px] px-6 py-6">
+              <div className="overflow-visible rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_28px_-16px_rgba(15,23,42,0.15)]">
+                {error && (
+                  <div
+                    className={cn(
+                      TX.body,
+                      "flex items-center gap-2 border-b border-rose-200 bg-rose-50 px-4 py-3 text-rose-700"
+                    )}
+                  >
+                    <AlertTriangle size={ICON.md} /> Failed to load leads:{" "}
+                    {error}
+                  </div>
+                )}
 
-            <div className="w-full">
-              <table className="w-full table-fixed border-collapse text-left">
-                <thead>
-                  <tr className={cn(TX.micro, "border-b border-slate-200 bg-slate-50 font-semibold uppercase tracking-wider text-slate-500")}>
-                    <th className="w-[32px] px-2 py-2.5">#</th>
-                    <th className="w-[18%] px-2 py-2.5">Lead</th>
-                    <th className="w-[180px] px-2 py-2.5">Courses</th>
-                    <th className="px-2 py-2.5">Notes</th>
-                    <th className="w-[120px] px-2 py-2.5">Status</th>
-                    <th className="w-[110px] px-2 py-2.5">Priority</th>
-                    <th className="w-[100px] px-2 py-2.5">Mode</th>
-                    <th className="w-[125px] px-2 py-2.5">Follow-up</th>
-                    <th className="w-[100px] px-2 py-2.5">Activity</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loading && Array.from({ length: 6 }).map((_, i) => <SkeletonRow key={i} />)}
-                  {!loading && visibleLeads.length === 0 && (
-                    <tr>
-                      <td colSpan={9} className="px-2 py-16 text-center">
-                        <Inbox size={26} className="mx-auto mb-2 text-slate-300" />
-                        <p className={cn(TX.body, "font-medium text-slate-500")}>No leads match these filters</p>
-                        <p className={cn(TX.dense, "mt-0.5 text-slate-400")}>Try clearing a filter or adjusting your search.</p>
-                      </td>
-                    </tr>
-                  )}
-                  {!loading && visibleLeads.map(({ lead, index }) => {
-                    const isPending = pendingIds.has(lead.id); const isFlashed = flashIds.has(lead.id);
-                    const safePriority = lead.priority ?? "normal"; const safeStatus = lead.lead_status ?? "new"; const draft = callDrafts[lead.id] ?? "";
-                    const followUp = formatFollowUp(lead.follow_up_date); const serialNumber = (page - 1) * PAGE_SIZE + index + 1; const tone = avatarTone(String(lead.id));
-                    const sortedNotes = [...(lead.call_notes ?? [])].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-                    const latestNote = sortedNotes[0]; const noteCount = sortedNotes.length;
-                    const interestedIds = lead.interested_course_ids ?? [];
-                    const railColor = followUp.overdue ? "var(--c-danger)" : safePriority === "high" ? "var(--c-danger)" : safePriority === "low" ? "#CBD5E1" : "var(--c-blue)";
-
-                    return (
-                      <React.Fragment key={lead.id}>
-                        <tr className={cn("border-b border-slate-100 transition-colors duration-150", isFlashed ? "bg-emerald-50/60" : followUp.overdue ? "bg-rose-50/30 hover:bg-rose-50/60" : "hover:bg-slate-50/70")} style={{ boxShadow: `inset 3px 0 0 ${railColor}` }}>
-                          <td className="px-2 py-2.5 align-middle"><p className={cn(TX.dense, "text-slate-400")}>{serialNumber}</p></td>
-                          <td className="px-2 py-2.5 align-middle">
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <button onClick={() => setDrawerLeadId(lead.id)} title="Open lead timeline" className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-mono font-semibold transition-opacity duration-150 hover:opacity-80", TX.dense, tone.bg, tone.text)}>{initials(lead.name)}</button>
-                              <div className="min-w-0 flex-1 text-left">
-                                <div className="flex min-w-0 items-center gap-1.5">
-                                  <button onClick={() => setDrawerLeadId(lead.id)} title="Open lead timeline" className={cn(TX.emph, "flex min-w-0 items-center gap-1 truncate font-mono font-semibold text-slate-800 transition-colors duration-150 hover:text-slate-600")}>
-                                    <Phone size={ICON.sm} className="shrink-0 text-slate-400" />
-                                    <span className="truncate">{formatPhone(lead.phone_number)}</span>
-                                  </button>
-                                  <button title="Copy phone number" onClick={(e) => handleCopyPhone(e, lead.phone_number)} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors duration-150 hover:bg-slate-200 hover:text-slate-700"><Copy size={10} /></button>
-                                  <button title="Delete lead" onClick={(e) => { e.stopPropagation(); deleteLead(lead.id); }} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-500 transition-colors duration-150 hover:bg-rose-100 hover:text-rose-700"><Trash size={10} /></button>
-                                </div>
-                                <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
-                                  {lead.name && <button onClick={() => setDrawerLeadId(lead.id)} title="Open lead timeline" className={cn(TX.micro, "truncate italic text-slate-400 transition-colors duration-150 hover:text-slate-600")}>{lead.name}</button>}
-                                  {lead.payment_status && <span className={cn(TX.micro, "rounded px-1.5 py-0.5 font-medium", PAYMENT_BADGE[lead.payment_status])}>{lead.payment_status}</span>}
-                                </div>
-                              </div>
-                            </div>
+                <div className="w-full">
+                  <table className="w-full table-fixed border-collapse text-left">
+                    <thead>
+                      <tr
+                        className={cn(
+                          TX.micro,
+                          "border-b border-slate-200 bg-slate-50 font-semibold uppercase tracking-wider text-slate-500"
+                        )}
+                      >
+                        <th className="w-[32px] px-2 py-2.5">#</th>
+                        <th className="w-[18%] px-2 py-2.5">Lead</th>
+                        <th className="w-[180px] px-2 py-2.5">Courses</th>
+                        <th className="px-2 py-2.5">Notes</th>
+                        <th className="w-[120px] px-2 py-2.5">Status</th>
+                        <th className="w-[110px] px-2 py-2.5">Priority</th>
+                        <th className="w-[100px] px-2 py-2.5">Mode</th>
+                        <th className="w-[125px] px-2 py-2.5">Follow-up</th>
+                        <th className="w-[100px] px-2 py-2.5">Activity</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {loading &&
+                        Array.from({ length: 6 }).map((_, i) => (
+                          <SkeletonRow key={i} />
+                        ))}
+                      {!loading && visibleLeads.length === 0 && (
+                        <tr>
+                          <td colSpan={9} className="px-2 py-16 text-center">
+                            <Inbox
+                              size={26}
+                              className="mx-auto mb-2 text-slate-300"
+                            />
+                            <p
+                              className={cn(
+                                TX.body,
+                                "font-medium text-slate-500"
+                              )}
+                            >
+                              No leads match these filters
+                            </p>
+                            <p
+                              className={cn(
+                                TX.dense,
+                                "mt-0.5 text-slate-400"
+                              )}
+                            >
+                              Try clearing a filter or adjusting your search.
+                            </p>
                           </td>
-                          <td className="px-2 py-2.5 align-middle">
-                            <CourseMultiSelect courses={courses} selected={interestedIds} onChange={(ids) => updateInterestedCourses(lead.id, ids)} placeholder="Select courses…" addNewToFront />
-                          </td>
-                          <td className="px-2 py-2.5 align-middle">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <input value={draft} onChange={(e) => updateCallDraft(lead.id, e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submitCallLog(lead.id); } }} placeholder="फोनमा के कुरा भयो?" disabled={isPending} className={cn(INPUT_CLS, TX.dense, "min-w-0 flex-1 w-full")} />
-                              <button onClick={() => submitCallLog(lead.id)} disabled={isPending || !draft.trim()} title="Save call log" className={cn(BTN_PRIMARY_CLS, "h-8 w-8 shrink-0 bg-[var(--c-accent)] hover:bg-[var(--c-accent)]/90")}>{isPending ? <Loader2 size={ICON.sm} className="animate-spin" /> : <MessageSquarePlus size={ICON.sm} />}</button>
-                            </div>
-                            <button onClick={() => setDrawerLeadId(lead.id)} className="mt-1 flex w-full min-w-0 items-start gap-1 text-left transition-colors duration-150 hover:opacity-80" title="View all notes">
-                              {latestNote ? <p className={cn(TX.micro, "truncate text-slate-500")}><span className="font-medium text-slate-600">{noteCount === 1 ? "1 note" : `${noteCount} notes`}:</span> {latestNote.note}</p> : <p className={cn(TX.micro, "text-slate-400")}>No notes yet — click to add</p>}
-                            </button>
-                          </td>
-                          <td className="px-2 py-2.5 align-middle"><ChipSelect value={safeStatus} options={STATUS_META} onChange={(v) => updateLeadStatus(lead.id, v)} disabled={isPending} /></td>
-                          <td className="px-2 py-2.5 align-middle"><ChipSelect value={safePriority} options={PRIORITY_META} onChange={(v) => updateLeadPriority(lead.id, v)} disabled={isPending} /></td>
-                          <td className="px-2 py-2.5 align-middle"><ChipSelect value={lead.learning_mode ?? "online"} options={MODE_META} onChange={(v) => updateLearningMode(lead.id, v)} disabled={isPending} /></td>
-                          <td className="px-2 py-2.5 align-middle">
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <input type="date" value={toDateInputValue(lead.follow_up_date)} onChange={(e) => updateFollowUpDate(lead.id, e.target.value)} disabled={isPending} className={cn(INPUT_CLS, TX.dense, "min-w-0 flex-1 w-full", followUp.overdue && "border-rose-300 text-rose-700")} />
-                              {lead.follow_up_date && <button onClick={() => updateFollowUpDate(lead.id, "")} disabled={isPending} title="Clear follow-up date" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-slate-300 transition-colors duration-150 hover:bg-rose-50 hover:text-rose-500 disabled:opacity-50"><X size={ICON.sm} /></button>}
-                            </div>
-                            {lead.follow_up_date && <p className={cn(TX.micro, "mt-1 truncate", followUp.overdue ? "font-medium text-rose-500" : "text-slate-400")}>{followUp.overdue ? "Overdue · " : ""}{followUp.label}</p>}
-                          </td>
-                          <td className="px-2 py-2.5 align-middle"><p className={cn(TX.body, "flex min-w-0 items-center gap-1 truncate text-slate-600")}><Clock size={ICON.sm} className="shrink-0 text-slate-400" /><span className="truncate">{formatRelative(lead.last_contacted_at)}</span></p></td>
                         </tr>
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                      )}
+                      {!loading &&
+                        visibleLeads.map(({ lead, index }) => {
+                          const isPending = pendingIds.has(lead.id);
+                          const isFlashed = flashIds.has(lead.id);
+                          const safePriority = lead.priority ?? "normal";
+                          const safeStatus = lead.lead_status ?? "new";
+                          const draft = callDrafts[lead.id] ?? "";
+                          const followUp = formatFollowUp(lead.follow_up_date);
+                          const serialNumber =
+                            (page - 1) * PAGE_SIZE + index + 1;
+                          const sortedNotes = [...(lead.call_notes ?? [])].sort(
+                            (a, b) =>
+                              new Date(b.created_at).getTime() -
+                              new Date(a.created_at).getTime()
+                          );
+                          const latestNote = sortedNotes[0];
+                          const noteCount = sortedNotes.length;
+                          const interestedIds = lead.interested_course_ids ?? [];
+                          const railColor = followUp.overdue
+                            ? "var(--c-danger)"
+                            : safePriority === "high"
+                            ? "var(--c-danger)"
+                            : safePriority === "low"
+                            ? "#CBD5E1"
+                            : "var(--c-blue)";
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p className={cn(TX.dense, "font-mono text-slate-500")}>Showing {rangeStart.toLocaleString()}–{rangeEnd.toLocaleString()} of {totalCount.toLocaleString()} leads</p>
-            <div className="flex items-center gap-1.5">
-              <button onClick={() => goToPage(page - 1)} disabled={page <= 1 || loading} className={cn(BTN_GHOST_CLS, TX.dense, "h-8 px-2.5")}><ChevronLeft size={ICON.sm} /> Previous</button>
-              {pageNumbers.map((p, i) => p === "ellipsis" ? <span key={`e-${i}`} className={cn(TX.dense, "px-1 text-slate-400")}>…</span> : <button key={p} onClick={() => goToPage(p)} disabled={loading} className={cn("flex h-8 min-w-[32px] items-center justify-center rounded-[var(--radius-control)] border font-medium transition-colors duration-150 disabled:cursor-not-allowed", TX.dense, p === page ? "border-[var(--c-blue)] bg-[var(--c-blue)] text-white" : "border-slate-300 text-slate-600 hover:border-[var(--c-blue)]/40 hover:text-[var(--c-blue)]")}>{p}</button>)}
-              <button onClick={() => goToPage(page + 1)} disabled={page >= totalPages || loading} className={cn(BTN_GHOST_CLS, TX.dense, "h-8 px-2.5")}>Next <ChevronRight size={ICON.sm} /></button>
-            </div>
-          </div>
-          <p className={cn(TX.micro, "mt-3 text-center font-mono text-slate-400")}>Every edit re-syncs <span className="text-slate-500">updated_at</span> automatically.</p>
-        </main>
+                          return (
+                            <React.Fragment key={lead.id}>
+                              <tr
+                                className={cn(
+                                  "border-b border-slate-100 transition-colors duration-150",
+                                  isFlashed
+                                    ? "bg-emerald-50/60"
+                                    : followUp.overdue
+                                    ? "bg-rose-50/30 hover:bg-rose-50/60"
+                                    : "hover:bg-slate-50/70"
+                                )}
+                                style={{
+                                  boxShadow: `inset 3px 0 0 ${railColor}`,
+                                }}
+                              >
+                                <td className="px-2 py-2.5 align-middle">
+                                  <p className={cn(TX.dense, "text-slate-400")}>
+                                    {serialNumber}
+                                  </p>
+                                </td>
+                                <td className="px-2 py-2.5 align-middle">
+                                  <div className="min-w-0 text-left">
+                                    <div className="flex min-w-0 items-center gap-1.5">
+                                      <button
+                                        onClick={() => setDrawerLeadId(lead.id)}
+                                        title="Open lead timeline"
+                                        className={cn(
+                                          TX.emph,
+                                          "flex min-w-0 items-center gap-1 truncate font-mono font-semibold text-slate-800 transition-colors duration-150 hover:text-slate-600"
+                                        )}
+                                      >
+                                        <Phone
+                                          size={ICON.sm}
+                                          className="shrink-0 text-slate-400"
+                                        />
+                                        <span className="truncate">
+                                          {formatPhone(lead.phone_number)}
+                                        </span>
+                                      </button>
+                                      <button
+                                        title="Copy phone number"
+                                        onClick={(e) =>
+                                          handleCopyPhone(e, lead.phone_number)
+                                        }
+                                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors duration-150 hover:bg-slate-200 hover:text-slate-700"
+                                      >
+                                        <Copy size={10} />
+                                      </button>
+                                      <button
+                                        title="Delete lead"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          deleteLead(lead.id);
+                                        }}
+                                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-500 transition-colors duration-150 hover:bg-rose-100 hover:text-rose-700"
+                                      >
+                                        <Trash size={10} />
+                                      </button>
+                                    </div>
+                                    <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
+                                      {lead.name && (
+                                        <button
+                                          onClick={() =>
+                                            setDrawerLeadId(lead.id)
+                                          }
+                                          title="Open lead timeline"
+                                          className={cn(
+                                            TX.micro,
+                                            "truncate italic text-slate-400 transition-colors duration-150 hover:text-slate-600"
+                                          )}
+                                        >
+                                          {lead.name}
+                                        </button>
+                                      )}
+                                      {lead.payment_status && (
+                                        <span
+                                          className={cn(
+                                            TX.micro,
+                                            "rounded px-1.5 py-0.5 font-medium",
+                                            PAYMENT_BADGE[lead.payment_status]
+                                          )}
+                                        >
+                                          {lead.payment_status}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="px-2 py-2.5 align-middle">
+                                  <CourseMultiSelect
+                                    courses={courses}
+                                    selected={interestedIds}
+                                    onChange={(ids) =>
+                                      updateInterestedCourses(lead.id, ids)
+                                    }
+                                    placeholder="Select courses…"
+                                    addNewToFront
+                                  />
+                                </td>
+                                <td className="px-2 py-2.5 align-middle">
+                                  <div className="flex min-w-0 items-center gap-1.5">
+                                    <input
+                                      value={draft}
+                                      onChange={(e) =>
+                                        updateCallDraft(lead.id, e.target.value)
+                                      }
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                          e.preventDefault();
+                                          submitCallLog(lead.id);
+                                        }
+                                      }}
+                                      placeholder="फोनमा के कुरा भयो?"
+                                      disabled={isPending}
+                                      className={cn(
+                                        INPUT_CLS,
+                                        TX.dense,
+                                        "min-w-0 flex-1 w-full"
+                                      )}
+                                    />
+                                    <button
+                                      onClick={() => submitCallLog(lead.id)}
+                                      disabled={isPending || !draft.trim()}
+                                      title="Save call log"
+                                      className={cn(
+                                        BTN_PRIMARY_CLS,
+                                        "h-8 w-8 shrink-0 bg-[var(--c-accent)] hover:bg-[var(--c-accent)]/90"
+                                      )}
+                                    >
+                                      {isPending ? (
+                                        <Loader2
+                                          size={ICON.sm}
+                                          className="animate-spin"
+                                        />
+                                      ) : (
+                                        <MessageSquarePlus size={ICON.sm} />
+                                      )}
+                                    </button>
+                                  </div>
+                                  <button
+                                    onClick={() => setDrawerLeadId(lead.id)}
+                                    className="mt-1 flex w-full min-w-0 items-start gap-1 text-left transition-colors duration-150 hover:opacity-80"
+                                    title="View all notes"
+                                  >
+                                    {latestNote ? (
+                                      <p
+                                        className={cn(
+                                          TX.micro,
+                                          "truncate text-slate-500"
+                                        )}
+                                      >
+                                        <span className="font-medium text-slate-600">
+                                          {noteCount === 1
+                                            ? "1 note"
+                                            : `${noteCount} notes`}
+                                          :
+                                        </span>{" "}
+                                        {latestNote.note}
+                                      </p>
+                                    ) : (
+                                      <p className={cn(TX.micro, "text-slate-400")}>
+                                        No notes yet — click to add
+                                      </p>
+                                    )}
+                                  </button>
+                                </td>
+                                <td className="px-2 py-2.5 align-middle">
+                                  <ChipSelect
+                                    value={safeStatus}
+                                    options={STATUS_META}
+                                    onChange={(v) => updateLeadStatus(lead.id, v)}
+                                    disabled={isPending}
+                                  />
+                                </td>
+                                <td className="px-2 py-2.5 align-middle">
+                                  <ChipSelect
+                                    value={safePriority}
+                                    options={PRIORITY_META}
+                                    onChange={(v) =>
+                                      updateLeadPriority(lead.id, v)
+                                    }
+                                    disabled={isPending}
+                                  />
+                                </td>
+                                <td className="px-2 py-2.5 align-middle">
+                                  <ChipSelect
+                                    value={lead.learning_mode ?? "online"}
+                                    options={MODE_META}
+                                    onChange={(v) =>
+                                      updateLearningMode(lead.id, v)
+                                    }
+                                    disabled={isPending}
+                                  />
+                                </td>
+                                <td className="px-2 py-2.5 align-middle">
+                                  <div className="flex min-w-0 items-center gap-1.5">
+                                    <input
+                                      type="date"
+                                      value={toDateInputValue(
+                                        lead.follow_up_date
+                                      )}
+                                      onChange={(e) =>
+                                        updateFollowUpDate(
+                                          lead.id,
+                                          e.target.value
+                                        )
+                                      }
+                                      disabled={isPending}
+                                      className={cn(
+                                        INPUT_CLS,
+                                        TX.dense,
+                                        "min-w-0 flex-1 w-full",
+                                        followUp.overdue &&
+                                          "border-rose-300 text-rose-700"
+                                      )}
+                                    />
+                                    {lead.follow_up_date && (
+                                      <button
+                                        onClick={() =>
+                                          updateFollowUpDate(lead.id, "")
+                                        }
+                                        disabled={isPending}
+                                        title="Clear follow-up date"
+                                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-slate-300 transition-colors duration-150 hover:bg-rose-50 hover:text-rose-500 disabled:opacity-50"
+                                      >
+                                        <X size={ICON.sm} />
+                                      </button>
+                                    )}
+                                  </div>
+                                  {lead.follow_up_date && (
+                                    <p
+                                      className={cn(
+                                        TX.micro,
+                                        "mt-1 truncate",
+                                        followUp.overdue
+                                          ? "font-medium text-rose-500"
+                                          : "text-slate-400"
+                                      )}
+                                    >
+                                      {followUp.overdue ? "Overdue · " : ""}
+                                      {followUp.label}
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="px-2 py-2.5 align-middle">
+                                  <p
+                                    className={cn(
+                                      TX.body,
+                                      "flex min-w-0 items-center gap-1 truncate text-slate-600"
+                                    )}
+                                  >
+                                    <Clock
+                                      size={ICON.sm}
+                                      className="shrink-0 text-slate-400"
+                                    />
+                                    <span className="truncate">
+                                      {formatRelative(lead.last_contacted_at)}
+                                    </span>
+                                  </p>
+                                </td>
+                              </tr>
+                            </React.Fragment>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className={cn(TX.dense, "font-mono text-slate-500")}>
+                  Showing {rangeStart.toLocaleString()}–
+                  {rangeEnd.toLocaleString()} of {totalCount.toLocaleString()}{" "}
+                  leads
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => goToPage(page - 1)}
+                    disabled={page <= 1 || loading}
+                    className={cn(BTN_GHOST_CLS, TX.dense, "h-8 px-2.5")}
+                  >
+                    <ChevronLeft size={ICON.sm} /> Previous
+                  </button>
+                  {pageNumbers.map((p, i) =>
+                    p === "ellipsis" ? (
+                      <span
+                        key={`e-${i}`}
+                        className={cn(TX.dense, "px-1 text-slate-400")}
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={p}
+                        onClick={() => goToPage(p)}
+                        disabled={loading}
+                        className={cn(
+                          "flex h-8 min-w-[32px] items-center justify-center rounded-[var(--radius-control)] border font-medium transition-colors duration-150 disabled:cursor-not-allowed",
+                          TX.dense,
+                          p === page
+                            ? "border-[var(--c-blue)] bg-[var(--c-blue)] text-white"
+                            : "border-slate-300 text-slate-600 hover:border-[var(--c-blue)]/40 hover:text-[var(--c-blue)]"
+                        )}
+                      >
+                        {p}
+                      </button>
+                    )
+                  )}
+                  <button
+                    onClick={() => goToPage(page + 1)}
+                    disabled={page >= totalPages || loading}
+                    className={cn(BTN_GHOST_CLS, TX.dense, "h-8 px-2.5")}
+                  >
+                    Next <ChevronRight size={ICON.sm} />
+                  </button>
+                </div>
+              </div>
+              <p
+                className={cn(
+                  TX.micro,
+                  "mt-3 text-center font-mono text-slate-400"
+                )}
+              >
+                Every edit re-syncs{" "}
+                <span className="text-slate-500">updated_at</span> automatically.
+              </p>
+            </main>
+          </>
+        )}
       </div>
 
       <footer className="crm-shell-header shrink-0 border-t border-slate-200 bg-[var(--c-navy)]">
-        <div className={cn(TX.dense, "mx-auto flex max-w-[1500px] flex-wrap items-center justify-center gap-x-8 gap-y-2 px-6 py-2.5 text-slate-200")}>
-          <span className="flex items-center gap-1.5"><BookOpen size={ICON.sm} className="text-violet-300" /> {courses.length} courses</span>
+        <div
+          className={cn(
+            TX.dense,
+            "mx-auto flex max-w-[1500px] flex-wrap items-center justify-center gap-x-8 gap-y-2 px-6 py-2.5 text-slate-200"
+          )}
+        >
+          <span className="flex items-center gap-1.5">
+            <BookOpen size={ICON.sm} className="text-violet-300" />{" "}
+            {courses.length} courses
+          </span>
           <span className="hidden h-3.5 w-px bg-white/15 sm:block" />
-          <span className="flex items-center gap-1.5"><UserPlus size={ICON.sm} className="text-emerald-300" /> {stats.newLeads} new leads</span>
+          <span className="flex items-center gap-1.5">
+            <UserPlus size={ICON.sm} className="text-emerald-300" />{" "}
+            {stats.newLeads} new leads
+          </span>
           <span className="hidden h-3.5 w-px bg-white/15 sm:block" />
-          <span className="flex items-center gap-1.5"><PhoneCall size={ICON.sm} className="text-sky-300" /> {stats.contactedToday} contacted today</span>
+          <span className="flex items-center gap-1.5">
+            <PhoneCall size={ICON.sm} className="text-sky-300" />{" "}
+            {stats.contactedToday} contacted today
+          </span>
           <span className="hidden h-3.5 w-px bg-white/15 sm:block" />
-          <span className="flex items-center gap-1.5"><CalendarClock size={ICON.sm} className="text-amber-300" /> {stats.followupsToday} follow-ups today</span>
+          <span className="flex items-center gap-1.5">
+            <CalendarClock size={ICON.sm} className="text-amber-300" />{" "}
+            {stats.followupsToday} follow-ups today
+          </span>
           <span className="hidden h-3.5 w-px bg-white/15 sm:block" />
-          <span className="flex items-center gap-1.5"><AlertTriangle size={ICON.sm} className="text-rose-300" /> {stats.overdue} overdue</span>
+          <span className="flex items-center gap-1.5">
+            <AlertTriangle size={ICON.sm} className="text-rose-300" />{" "}
+            {stats.overdue} overdue
+          </span>
           <span className="hidden h-3.5 w-px bg-white/15 sm:block" />
-          <span className="flex items-center gap-1.5"><Flame size={ICON.sm} className="text-rose-300" /> {stats.highPriority} high priority</span>
-          
+          <span className="flex items-center gap-1.5">
+            <Flame size={ICON.sm} className="text-rose-300" />{" "}
+            {stats.highPriority} high priority
+          </span>
+
           {stats.enrolledToday > 0 && (
             <>
               <span className="hidden h-3.5 w-px bg-white/15 sm:block" />
-              <span className="flex items-center gap-1.5"><CheckCircle2 size={ICON.sm} className="text-emerald-300" /> {stats.enrolledToday} enrolled today</span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 size={ICON.sm} className="text-emerald-300" />{" "}
+                {stats.enrolledToday} enrolled today
+              </span>
             </>
           )}
 
-          {activeFilterCount > 0 && <><span className="hidden h-3.5 w-px bg-white/15 sm:block" /><span className="text-slate-400">· matching current filters, across all pages</span></>}
+          {activeFilterCount > 0 && (
+            <>
+              <span className="hidden h-3.5 w-px bg-white/15 sm:block" />
+              <span className="text-slate-400">
+                · matching current filters, across all pages
+              </span>
+            </>
+          )}
         </div>
       </footer>
 
-      <AnimatePresence>{drawerLead && <LeadDrawer lead={drawerLead} onClose={() => setDrawerLeadId(null)} onAddNote={addCallNote} />}</AnimatePresence>
-      <AnimatePresence>{showCoursesModal && <CoursesModal courses={courses} onClose={() => setShowCoursesModal(false)} />}</AnimatePresence>
+      <AnimatePresence>
+        {drawerLead && (
+          <LeadDrawer
+            lead={drawerLead}
+            onClose={() => setDrawerLeadId(null)}
+            onAddNote={addCallNote}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {showCoursesModal && (
+          <CoursesModal
+            courses={courses}
+            onClose={() => setShowCoursesModal(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -4,6 +4,16 @@ import { usePathname } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
+const HIDDEN_ROUTES = [
+  "/gh-command",
+  "/company",
+  "/admin",
+  "/certificate",
+  "/e-GP-Sample",
+  "/review",
+  "/dashboard",
+];
+
 export default function LayoutWrapper({
   children,
 }: {
@@ -11,19 +21,17 @@ export default function LayoutWrapper({
 }) {
   const pathname = usePathname();
 
-  const hideLayout =
-    pathname.startsWith("/company") || pathname.startsWith("/admin") || pathname.startsWith("/certificate") || pathname.startsWith("/e-GP-Sample") || pathname.startsWith("/review") || pathname.startsWith("/dashboard");
+  // Matches the route itself (/gh-command) and any nested page (/gh-command/anypage)
+  const hideLayout = HIDDEN_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  );
 
   return (
     <>
-      {/* Hide Navbar on /company/* and /admin/* */}
       {!hideLayout && <Navbar />}
 
-      <main className="flex-grow w-full">
-        {children}
-      </main>
+      <main className="flex-grow w-full">{children}</main>
 
-      {/* Hide Footer on /company/* and /admin/* */}
       {!hideLayout && <Footer />}
     </>
   );

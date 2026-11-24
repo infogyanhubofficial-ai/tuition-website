@@ -1,18 +1,13 @@
-import { createBrowserClient } from '@supabase/ssr';
-import { createClient as createStandardClient } from '@supabase/supabase-js';
 
-const supabaseUrl = "https://zuktarghyexwodqnnxlu.supabase.co";
-const supabaseKey = "sb_publishable_B8A5tOaBnI65j7yGTzhPPg_jqdGGUqm";
+import { createBrowserClient } from "@supabase/ssr";
 
-// 1. Your existing client for Client Components (e.g., EOI Page)
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
 export function createClient() {
   return createBrowserClient(supabaseUrl, supabaseKey);
 }
 
-// 2. A standard client for fetching public data in Server Components (e.g., Landing Page)
-export const supabase = createStandardClient(supabaseUrl, supabaseKey);
-
-// 3. The TypeScript types required by your pages
 export type Course = {
   id: string;
   course_name: string;

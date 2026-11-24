@@ -1,0 +1,2098 @@
+"use client";
+
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowDown,
+  ArrowUp,
+  Award,
+  CalendarClock,
+  CalendarDays,
+  Check,
+  Copy,
+  Download,
+  FileText,
+  Flame,
+  GraduationCap,
+  Layers,
+  Loader2,
+  Lock,
+  LogOut,
+  Menu,
+  MessageSquareText,
+  PhoneCall,
+  RefreshCw,
+  ShoppingCart,
+  Star,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  UserCheck,
+  UserPlus,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { createClient } from "@/lib/supabase/client";
+
+/* ============================================================================
+   NEPALI (BIKRAM SAMBAT) CALENDAR ENGINE (BS 2080 - 2084)
+============================================================================ */
+
+const BS_MONTHS = [
+  "Baisakh",
+  "Jestha",
+  "Ashadh",
+  "Shrawan",
+  "Bhadra",
+  "Ashoj",
+  "Kartik",
+  "Mangsir",
+  "Poush",
+  "Magh",
+  "Falgun",
+  "Chaitra",
+] as const;
+
+const BS_MONTH_DAYS: Record<number, number[]> = {
+  2080: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 30],
+  2081: [31, 32, 31, 32, 31, 30, 30, 30, 29, 30, 29, 31],
+  2082: [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30],
+  2083: [31, 31, 32, 31, 31, 30, 30, 29, 30, 29, 30, 30],
+  2084: [31, 32, 31, 32, 31, 30, 30, 30, 29, 29, 30, 31],
+};
+
+const REF_AD = new Date(2023, 3, 14); // 2023-04-14 = 2080-01-01 BS
+const KTM_TZ = "Asia/Kathmandu";
+
+function ktmDateStr(d: Date | string): string {
+  const date = typeof d === "string" ? new Date(d) : d;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: KTM_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function parseLocalDate(iso: string): Date {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+function toISODateLocal(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
+}
+
+function adToBs(adInput: Date | string): { year: number; month: number; day: number } {
+  const iso = typeof adInput === "string" ? adInput.slice(0, 10) : ktmDateStr(adInput);
+  const ad = parseLocalDate(iso);
+  let diff = Math.round((ad.getTime() - REF_AD.getTime()) / 86400000);
+  if (diff < 0) return { year: 2080, month: 0, day: 1 };
+
+  for (const year of [2080, 2081, 2082, 2083, 2084]) {
+    const months = BS_MONTH_DAYS[year];
+    for (let m = 0; m < 12; m++) {
+      if (diff < months[m]) return { year, month: m, day: diff + 1 };
+      diff -= months[m];
+    }
+  }
+  return { year: 2084, month: 11, day: 31 };
+}
+
+function bsToAd(bsYear: number, bsMonth: number, bsDay: number): Date {
+  let days = 0;
+  for (let y = 2080; y < bsYear; y++) {
+    const mArr = BS_MONTH_DAYS[y];
+    if (mArr) days += mArr.reduce((a, b) => a + b, 0);
+  }
+  const curMonths = BS_MONTH_DAYS[bsYear] || BS_MONTH_DAYS[2083];
+  for (let m = 0; m < bsMonth; m++) days += curMonths[m];
+  days += bsDay - 1;
+  const d = new Date(REF_AD.getFullYear(), REF_AD.getMonth(), REF_AD.getDate());
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
+function bsMonthRangeAD(bsYear: number, bsMonth: number): { start: string; end: string } {
+  const daysInMonth = (BS_MONTH_DAYS[bsYear] || BS_MONTH_DAYS[2083])[bsMonth] || 30;
+  return {
+    start: toISODateLocal(bsToAd(bsYear, bsMonth, 1)),
+    end: toISODateLocal(bsToAd(bsYear, bsMonth, daysInMonth)),
+  };
+}
+
+function formatBsDate(iso?: string | null): string {
+  if (!iso) return "—";
+  const bs = adToBs(iso);
+  return `${BS_MONTHS[bs.month]} ${bs.day}, ${bs.year}`;
+}
+
+function formatBsDateTime(iso?: string | null): string {
+  if (!iso) return "—";
+  const time = new Date(iso).toLocaleTimeString("en-US", {
+    timeZone: KTM_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return `${formatBsDate(iso)} · ${time}`;
+}
+
+function ktmHour(iso: string): number {
+  const h = new Intl.DateTimeFormat("en-US", {
+    timeZone: KTM_TZ,
+    hour: "2-digit",
+    hour12: false,
+  }).format(new Date(iso));
+  return Number(h) % 24;
+}
+
+/* ============================================================================
+   GYANHUB LOGO MARK INSIDE FRAME
+============================================================================ */
+
+function GyanHubFrameBrand() {
+  return (
+    <div className="inline-flex items-center gap-1.5 sm:gap-2 bg-white px-2 sm:px-2.5 py-1 rounded-lg border border-[#DCE5F7] shadow-2xs">
+      <div className="h-5 w-5 sm:h-6 sm:w-6 rounded-md bg-gradient-to-br from-[#1B3B8B] via-[#2552B8] to-[#F37021] flex items-center justify-center text-white shrink-0">
+        <GraduationCap size={13} />
+      </div>
+      <div className="leading-none flex items-baseline gap-0.5">
+        <span className="font-sans font-extrabold text-xs sm:text-sm tracking-tight text-[#1B3B8B]">
+          Gyan
+        </span>
+        <span className="font-sans font-extrabold text-xs sm:text-sm tracking-tight text-[#F37021]">
+          Hub
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+   TYPES & CONSTANTS
+============================================================================ */
+
+type LeadStatus =
+  | "new"
+  | "old"
+  | "contacted"
+  | "follow_up"
+  | "interested"
+  | "not_interested"
+  | "enrolled";
+type Priority = "high" | "normal" | "low";
+type RangePreset =
+  | "today"
+  | "yesterday"
+  | "15d"
+  | "this_month"
+  | "last_month"
+  | "90d"
+  | "all";
+type AdminTab = "overview" | "moderation" | "duplicates";
+
+interface CallNote {
+  id: string;
+  note: string;
+  created_at: string;
+  created_by?: string;
+}
+
+interface CrmLead {
+  id: number;
+  name: string | null;
+  phone_number: string | null;
+  course_id: number | null;
+  lead_status: LeadStatus | null;
+  payment_status: string | null;
+  learning_mode: string | null;
+  priority: Priority | null;
+  call_notes: CallNote[] | null;
+  last_contacted_at: string | null;
+  follow_up_date: string | null;
+  updated_at: string | null;
+  created_at: string | null;
+  interested_course_ids: number[] | null;
+}
+
+interface OrderRow {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  whatsapp_number: string | null;
+  order_name: string | null;
+  locked_price: number;
+  paid_amount: number;
+  notes: string | null;
+  created_at: string;
+  updated_at: string | null;
+}
+
+interface ParsedChangeRequest {
+  order: OrderRow;
+  rawLine: string;
+  changes: { field: string; oldVal: string; newVal: string }[];
+  patch: Record<string, any>;
+}
+
+interface DuplicateCandidate {
+  lead: CrmLead;
+  matchedIn: "enrollments_v2" | "physical_leads";
+  matchedCourse: string;
+}
+
+interface SyllabusRef {
+  id: number;
+  name: string;
+}
+
+interface Toast {
+  id: number;
+  tone: "success" | "error" | "info";
+  title: string;
+  detail?: string;
+}
+
+/* ============================================================================
+   HELPERS
+============================================================================ */
+
+function useSupabase() {
+  return useMemo(() => createClient(), []);
+}
+
+function normalizePhoneDigits(raw: string | null | undefined): string {
+  if (!raw) return "";
+  let digits = raw.replace(/\D/g, "");
+  if (digits.startsWith("977") && digits.length > 10) digits = digits.slice(3);
+  if (digits.length > 10) digits = digits.slice(-10);
+  return digits;
+}
+
+function latestNoteOf(lead: CrmLead): CallNote | null {
+  if (!lead.call_notes || lead.call_notes.length === 0) return null;
+  return [...lead.call_notes].sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  )[0];
+}
+
+function lastLogTimestamp(lead: CrmLead): number {
+  const latest = latestNoteOf(lead);
+  const iso =
+    latest?.created_at || lead.last_contacted_at || lead.updated_at || lead.created_at;
+  return iso ? new Date(iso).getTime() : 0;
+}
+
+function getRangeBounds(preset: RangePreset) {
+  const now = new Date();
+  const today = ktmDateStr(now);
+  const todayBs = adToBs(now);
+
+  const shiftDays = (days: number) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + days);
+    return ktmDateStr(d);
+  };
+
+  if (preset === "all") {
+    return {
+      isAll: true,
+      start: "2023-04-14",
+      end: today,
+      startMs: 0,
+      endMs: Number.MAX_SAFE_INTEGER,
+      prevStartMs: 0,
+      prevEndMs: 0,
+    };
+  }
+
+  let start = today;
+  let end = today;
+  if (preset === "yesterday") {
+    start = shiftDays(-1);
+    end = shiftDays(-1);
+  } else if (preset === "15d") {
+    start = shiftDays(-14);
+  } else if (preset === "90d") {
+    start = shiftDays(-89);
+  } else if (preset === "this_month") {
+    const r = bsMonthRangeAD(todayBs.year, todayBs.month);
+    start = r.start;
+    end = r.end;
+  } else if (preset === "last_month") {
+    const prevM = todayBs.month === 0 ? 11 : todayBs.month - 1;
+    const prevY = todayBs.month === 0 ? todayBs.year - 1 : todayBs.year;
+    const r = bsMonthRangeAD(prevY, prevM);
+    start = r.start;
+    end = r.end;
+  }
+
+  const startMs = new Date(`${start}T00:00:00+05:45`).getTime();
+  const endMs = new Date(`${end}T23:59:59+05:45`).getTime();
+  const span = Math.max(86400000, endMs - startMs + 1000);
+  const prevEndMs = startMs - 1000;
+  const prevStartMs = prevEndMs - span + 1000;
+
+  return { isAll: false, start, end, startMs, endMs, prevStartMs, prevEndMs };
+}
+
+function safeCsvCell(val: unknown): string {
+  let s = String(val ?? "").replace(/\r?\n/g, " ");
+  if (/^[=+\-@]/.test(s)) s = `'${s}`;
+  if (s.includes(",") || s.includes('"') || s.includes("\n")) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function median(nums: number[]): number | null {
+  if (nums.length === 0) return null;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 !== 0
+    ? sorted[mid]
+    : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function formatDurationMinutes(mins: number | null): string {
+  if (mins === null) return "—";
+  if (mins < 60) return `${Math.round(mins)}m`;
+  const hrs = mins / 60;
+  if (hrs < 24) return `${hrs.toFixed(1)}h`;
+  return `${(hrs / 24).toFixed(1)}d`;
+}
+
+function parsePendingChangeRequest(order: OrderRow): ParsedChangeRequest | null {
+  const notes = order.notes || "";
+  const lines = notes
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  let lastReqIdx = -1;
+  let lastResolutionIdx = -1;
+
+  lines.forEach((line, idx) => {
+    if (line.startsWith("[Update Request")) lastReqIdx = idx;
+    if (
+      line.startsWith("[Approved by Admin") ||
+      line.startsWith("[Declined by Admin")
+    ) {
+      lastResolutionIdx = idx;
+    }
+  });
+
+  if (lastReqIdx === -1 || lastResolutionIdx > lastReqIdx) return null;
+
+  const rawLine = lines[lastReqIdx];
+  const changes: { field: string; oldVal: string; newVal: string }[] = [];
+  const patch: Record<string, any> = {};
+
+  const lockedMatch = rawLine.match(
+    /Locked Fee:\s*Rs\.?([\d.]+)\s*→\s*Rs\.?([\d.]+)/i
+  );
+  if (lockedMatch) {
+    changes.push({
+      field: "Locked Fee",
+      oldVal: `Rs.${lockedMatch[1]}`,
+      newVal: `Rs.${lockedMatch[2]}`,
+    });
+    patch.locked_price = Number(lockedMatch[2]);
+  }
+  const paidMatch = rawLine.match(
+    /Paid Fee:\s*Rs\.?([\d.]+)\s*→\s*Rs\.?([\d.]+)/i
+  );
+  if (paidMatch) {
+    changes.push({
+      field: "Paid Fee",
+      oldVal: `Rs.${paidMatch[1]}`,
+      newVal: `Rs.${paidMatch[2]}`,
+    });
+    patch.paid_amount = Number(paidMatch[2]);
+  }
+  const nameMatch = rawLine.match(/Name:\s*"([^"]*)"\s*→\s*"([^"]*)"/i);
+  if (nameMatch) {
+    changes.push({ field: "Name", oldVal: nameMatch[1], newVal: nameMatch[2] });
+    patch.full_name = nameMatch[2];
+  }
+  const emailMatch = rawLine.match(/Email:\s*"([^"]*)"\s*→\s*"([^"]*)"/i);
+  if (emailMatch) {
+    changes.push({
+      field: "Email",
+      oldVal: emailMatch[1],
+      newVal: emailMatch[2],
+    });
+    patch.email = emailMatch[2];
+  }
+  const phoneMatch = rawLine.match(/Contact:\s*"([^"]*)"\s*→\s*"([^"]*)"/i);
+  if (phoneMatch) {
+    changes.push({
+      field: "Contact",
+      oldVal: phoneMatch[1],
+      newVal: phoneMatch[2],
+    });
+    patch.whatsapp_number = phoneMatch[2];
+  }
+
+  return { order, rawLine, changes, patch };
+}
+
+/* ============================================================================
+   REGISTRAR SHARED PRIMITIVES & SVG PIE CHART (GYANHUB BLUE & ORANGE)
+============================================================================ */
+
+function SidebarBtn({
+  icon,
+  label,
+  active,
+  onClick,
+  color,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  active?: boolean;
+  onClick: () => void;
+  color?: string;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`w-full flex items-center gap-4 px-5 py-3.5 rounded-lg text-sm font-bold transition-all relative ${
+        active
+          ? "bg-white/[0.06] text-white"
+          : `hover:bg-white/[0.04] ${color || "text-[#9C9788]"}`
+      }`}
+    >
+      {active && (
+        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[#B8862E] rounded-r" />
+      )}
+      {icon} <span>{label}</span>
+    </button>
+  );
+}
+
+function SectionHeader({
+  eyebrow,
+  title,
+  subtitle,
+  action,
+}: {
+  eyebrow: string;
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex justify-between items-start sm:items-end flex-wrap gap-2.5 pb-3.5 sm:pb-5 border-b border-[#DCE5F7]">
+      <div className="space-y-1 min-w-0">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <GyanHubFrameBrand />
+          <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-[#F37021] bg-[#FFF4EB] border border-[#FFD8BA] px-2 py-0.5 rounded-full">
+            {eyebrow}
+          </span>
+        </div>
+        <h2 className="text-lg sm:text-2xl md:text-3xl font-sans font-extrabold text-[#1B3B8B] tracking-tight pt-0.5">
+          {title}
+        </h2>
+        {subtitle && (
+          <p className="text-[#5A6A85] font-medium text-xs sm:text-sm">{subtitle}</p>
+        )}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function KpiCard({
+  icon: Icon,
+  label,
+  value,
+  subline,
+  delta,
+  accent,
+  iconBg,
+  onClick,
+}: {
+  icon: React.ComponentType<{ size?: number }>;
+  label: string;
+  value: string | number;
+  subline: string;
+  delta?: number | null;
+  accent: string;
+  iconBg: string;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="text-left w-full rounded-xl sm:rounded-2xl border border-[#DCE5F7] bg-white p-3 sm:p-4 transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer min-w-0"
+      style={{ borderTop: `4px solid ${accent}` }}
+    >
+      <div className="flex items-center justify-between gap-1.5 mb-1.5 sm:mb-2">
+        <span
+          className={`grid place-items-center w-6 h-6 sm:w-7 sm:h-7 rounded-lg shrink-0 ${iconBg}`}
+        >
+          <Icon size={14} />
+        </span>
+        {delta !== undefined && delta !== null && (
+          <span
+            className={`inline-flex items-center gap-0.5 text-[10px] font-black tabular-nums shrink-0 ${
+              delta >= 0 ? "text-[#1E8F6F]" : "text-[#F37021]"
+            }`}
+          >
+            {delta >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
+            {delta >= 0 ? "+" : ""}
+            {delta.toFixed(0)}%
+          </span>
+        )}
+      </div>
+      <p className="text-lg sm:text-2xl font-black text-[#1B3B8B] tabular-nums truncate">
+        {value}
+      </p>
+      <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-[#5A6A85] mt-0.5 sm:mt-1 truncate">
+        {label}
+      </p>
+      <p className="text-[10px] font-medium text-[#64748B] mt-0.5 truncate">
+        {subline}
+      </p>
+    </button>
+  );
+}
+
+function ContactedStatusPieChart({
+  slices,
+  total,
+}: {
+  slices: { label: string; count: number; color: string }[];
+  total: number;
+}) {
+  if (total === 0) {
+    return (
+      <div className="py-10 text-center text-xs font-bold text-[#5A6A85]">
+        No leads contacted in this Nepali date range.
+      </div>
+    );
+  }
+
+  let cumulative = 0;
+  const radius = 58;
+  const cx = 72;
+  const cy = 72;
+  const circumference = 2 * Math.PI * radius;
+
+  return (
+    <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
+      <div className="relative shrink-0">
+        <svg width="144" height="144" viewBox="0 0 144 144" className="-rotate-90">
+          {slices
+            .filter((s) => s.count > 0)
+            .map((s) => {
+              const frac = s.count / total;
+              const dash = frac * circumference;
+              const offset = -cumulative * circumference;
+              cumulative += frac;
+              return (
+                <circle
+                  key={s.label}
+                  cx={cx}
+                  cy={cy}
+                  r={radius}
+                  fill="transparent"
+                  stroke={s.color}
+                  strokeWidth="20"
+                  strokeDasharray={`${dash} ${circumference - dash}`}
+                  strokeDashoffset={offset}
+                />
+              );
+            })}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+          <span className="text-xl sm:text-2xl font-black text-[#1B3B8B] tabular-nums">
+            {total}
+          </span>
+          <span className="text-[9px] font-bold uppercase tracking-wider text-[#F37021]">
+            Contacted
+          </span>
+        </div>
+      </div>
+
+      <div className="flex-1 w-full space-y-1.5 sm:space-y-2">
+        {slices.map((s) => {
+          const pct = Math.round((s.count / total) * 100);
+          return (
+            <div key={s.label} className="flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="h-2.5 w-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: s.color }}
+                />
+                <span className="font-bold text-[#1E293B] truncate">{s.label}</span>
+              </div>
+              <span className="tabular-nums font-bold text-[#1B3B8B] shrink-0 ml-2">
+                {s.count} <span className="text-[#64748B] font-medium">({pct}%)</span>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+   KPI DRILL-DOWN DRAWER (COURSE FILTER + SORT ARROW + COPY CSV)
+============================================================================ */
+
+function LeadListDrawer({
+  title,
+  leads,
+  courses,
+  courseMap,
+  onClose,
+}: {
+  title: string;
+  leads: CrmLead[];
+  courses: SyllabusRef[];
+  courseMap: Map<number, string>;
+  onClose: () => void;
+}) {
+  const [drawerCourse, setDrawerCourse] = useState<string>("all");
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
+  const [copiedCsv, setCopiedCsv] = useState(false);
+
+  const filteredSorted = useMemo(() => {
+    let list = leads;
+    if (drawerCourse !== "all") {
+      const cid = Number(drawerCourse);
+      list = list.filter(
+        (l) =>
+          l.course_id === cid || (l.interested_course_ids || []).includes(cid)
+      );
+    }
+    return [...list].sort((a, b) => {
+      const diff = lastLogTimestamp(b) - lastLogTimestamp(a);
+      return sortDir === "desc" ? diff : -diff;
+    });
+  }, [leads, drawerCourse, sortDir]);
+
+  const handleCopyCsv = async () => {
+    const lines = [
+      "Number,Note",
+      ...filteredSorted.map((l) => {
+        const latest = latestNoteOf(l);
+        return `${safeCsvCell(l.phone_number || "")},${safeCsvCell(
+          latest?.note || ""
+        )}`;
+      }),
+    ];
+    await navigator.clipboard.writeText(lines.join("\n"));
+    setCopiedCsv(true);
+    setTimeout(() => setCopiedCsv(false), 2000);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[110] flex justify-end bg-[#1B3B8B]/40 backdrop-blur-xs"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-xl bg-white h-full shadow-2xl border-l border-[#DCE5F7] flex flex-col">
+        <div className="px-4 sm:px-6 py-4 bg-gradient-to-r from-[#1B3B8B] to-[#2552B8] text-white border-b-4 border-b-[#F37021] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[9px] sm:text-[10px] uppercase tracking-widest text-[#FFB380] font-bold">
+              KPI Drill-Down
+            </p>
+            <h3 className="font-sans text-base sm:text-lg font-extrabold truncate">
+              {title} ({filteredSorted.length})
+            </h3>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={handleCopyCsv}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#F37021] hover:bg-[#D95E14] px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white"
+            >
+              {copiedCsv ? <Check size={13} /> : <Copy size={13} />}
+              {copiedCsv ? "Copied!" : "Copy CSV"}
+            </button>
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-lg hover:bg-white/15"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        <div className="px-4 py-2.5 bg-[#F8FAFF] border-b border-[#DCE5F7] flex flex-wrap items-center gap-2">
+          <select
+            value={drawerCourse}
+            onChange={(e) => setDrawerCourse(e.target.value)}
+            className="flex-1 min-w-[160px] rounded-xl border border-[#DCE5F7] bg-white px-3 py-2 text-xs font-bold text-[#1B3B8B] outline-none focus:border-[#F37021]"
+          >
+            <option value="all">All Courses</option>
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => setSortDir((d) => (d === "desc" ? "asc" : "desc"))}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE5F7] bg-white px-3 py-2 text-xs font-bold text-[#1B3B8B] hover:bg-[#EEF3FC]"
+          >
+            {sortDir === "desc" ? <ArrowDown size={13} /> : <ArrowUp size={13} />}
+            Last Log ({sortDir === "desc" ? "Newest" : "Oldest"})
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto divide-y divide-[#EBF0FA] p-3 sm:p-4">
+          {filteredSorted.length === 0 ? (
+            <p className="text-center text-xs sm:text-sm text-[#5A6A85] py-12">
+              No leads match this filter.
+            </p>
+          ) : (
+            filteredSorted.map((l) => {
+              const latest = latestNoteOf(l);
+              return (
+                <div key={l.id} className="py-3 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs sm:text-sm font-bold text-[#1E293B] truncate">
+                      {l.name || "Unnamed"}{" "}
+                      <span className="font-mono text-xs text-[#1B3B8B]">
+                        · {l.phone_number || "—"}
+                      </span>
+                    </p>
+                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-[#EEF3FC] text-[#1B3B8B] border border-[#C8D7F5] shrink-0">
+                      {l.lead_status || "new"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#5A6A85]">
+                    Course:{" "}
+                    {l.course_id
+                      ? courseMap.get(l.course_id) || `#${l.course_id}`
+                      : "—"}{" "}
+                    · Priority:{" "}
+                    <strong className="text-[#F37021]">
+                      {l.priority || "normal"}
+                    </strong>{" "}
+                    · Follow-up:{" "}
+                    {l.follow_up_date
+                      ? formatBsDate(l.follow_up_date)
+                      : "Not set"}
+                  </p>
+                  {latest ? (
+                    <p className="text-xs text-[#334155] bg-[#F8FAFF] border border-[#EBF0FA] rounded-lg px-2.5 py-1.5">
+                      “{latest.note}”{" "}
+                      <span className="text-[10px] text-[#64748B]">
+                        ({formatBsDateTime(latest.created_at)})
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="text-[11px] italic text-[#64748B]">
+                      No call notes logged
+                    </p>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================================================================
+   CRM ADMIN MANAGER (GYANHUB BLUE #1B3B8B & ORANGE #F37021 PALETTE)
+============================================================================ */
+
+function CrmAdminManager({ supabase }: { supabase: any }) {
+  const todayBs = useMemo(() => adToBs(new Date()), []);
+  const thisMonthName = BS_MONTHS[todayBs.month];
+  const lastMonthName =
+    BS_MONTHS[todayBs.month === 0 ? 11 : todayBs.month - 1];
+
+  const [leads, setLeads] = useState<CrmLead[]>([]);
+  const [courses, setCourses] = useState<SyllabusRef[]>([]);
+  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [duplicates, setDuplicates] = useState<DuplicateCandidate[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [deletingDups, setDeletingDups] = useState(false);
+
+  const [rangePreset, setRangePreset] = useState<RangePreset>("today");
+  const [courseFilter, setCourseFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
+  const [drawerState, setDrawerState] = useState<{
+    title: string;
+    leads: CrmLead[];
+  } | null>(null);
+
+  const [modStatus, setModStatus] = useState<string>("interested");
+  const [modPriority, setModPriority] = useState<string>("all");
+  const [modCourse, setModCourse] = useState<string>("all");
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastId = useRef(0);
+  const pushToast = useCallback(
+    (tone: Toast["tone"], title: string, detail?: string) => {
+      const id = ++toastId.current;
+      setToasts((t) => [...t, { id, tone, title, detail }]);
+      setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500);
+    },
+    []
+  );
+
+  const fetchAllLeads = useCallback(async (): Promise<CrmLead[]> => {
+    const all: CrmLead[] = [];
+    const PAGE = 1000;
+    let from = 0;
+    while (true) {
+      const { data, error } = await supabase
+        .from("crm_leads")
+        .select("*")
+        .order("id", { ascending: false })
+        .range(from, from + PAGE - 1);
+      if (error) throw error;
+      const batch = (data || []) as CrmLead[];
+      all.push(...batch);
+      if (batch.length < PAGE || from >= 10000) break;
+      from += PAGE;
+    }
+    return all;
+  }, [supabase]);
+
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [allLeads, coursesRes, enrRes, physRes, ordRes] = await Promise.all([
+        fetchAllLeads(),
+        supabase
+          .from("syllabi_v2")
+          .select("id, name")
+          .order("name", { ascending: true }),
+        supabase
+          .from("enrollments_v2")
+          .select("whatsapp_number, course_batches_v2(syllabus_id)")
+          .eq("deleted", false),
+        supabase
+          .from("physical_leads")
+          .select("phone, course_id, course_code")
+          .eq("deleted", false),
+        supabase
+          .from("orders_v2")
+          .select(
+            "id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, notes, created_at, updated_at"
+          )
+          .eq("deleted", false)
+          .order("created_at", { ascending: false })
+          .limit(1000),
+      ]);
+
+      const courseList = (coursesRes.data || []) as SyllabusRef[];
+      const cMap = new Map<number, string>();
+      courseList.forEach((c) => cMap.set(c.id, c.name));
+
+      setLeads(allLeads);
+      setCourses(courseList);
+      setOrders((ordRes.data || []) as OrderRow[]);
+
+      const enrKeys = new Set<string>();
+      (enrRes.data || []).forEach((e: any) => {
+        const ph = normalizePhoneDigits(e.whatsapp_number);
+        const rel = Array.isArray(e.course_batches_v2)
+          ? e.course_batches_v2[0]
+          : e.course_batches_v2;
+        if (ph && rel?.syllabus_id != null)
+          enrKeys.add(`${ph}::${rel.syllabus_id}`);
+      });
+      const physKeys = new Set<string>();
+      (physRes.data || []).forEach((p: any) => {
+        const ph = normalizePhoneDigits(p.phone);
+        if (!ph) return;
+        if (p.course_id != null) physKeys.add(`${ph}::${p.course_id}`);
+        if (p.course_code) physKeys.add(`${ph}::${p.course_code}`);
+      });
+
+      const foundDups: DuplicateCandidate[] = [];
+      allLeads.forEach((lead) => {
+        const ph = normalizePhoneDigits(lead.phone_number);
+        if (!ph) return;
+        const cids = Array.from(
+          new Set([
+            ...(lead.course_id != null ? [lead.course_id] : []),
+            ...(lead.interested_course_ids || []),
+          ])
+        );
+        for (const cid of cids) {
+          if (enrKeys.has(`${ph}::${cid}`)) {
+            foundDups.push({
+              lead,
+              matchedIn: "enrollments_v2",
+              matchedCourse: cMap.get(cid) || `#${cid}`,
+            });
+            break;
+          }
+          if (physKeys.has(`${ph}::${cid}`)) {
+            foundDups.push({
+              lead,
+              matchedIn: "physical_leads",
+              matchedCourse: cMap.get(cid) || `#${cid}`,
+            });
+            break;
+          }
+        }
+      });
+      setDuplicates(foundDups);
+    } catch (err: any) {
+      pushToast("error", "Load failed", err?.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase, fetchAllLeads, pushToast]);
+
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
+
+  const courseMap = useMemo(() => {
+    const m = new Map<number, string>();
+    courses.forEach((c) => m.set(c.id, c.name));
+    return m;
+  }, [courses]);
+
+  const bounds = useMemo(() => getRangeBounds(rangePreset), [rangePreset]);
+
+  const inRange = useCallback(
+    (
+      iso: string | null | undefined,
+      s = bounds.startMs,
+      e = bounds.endMs
+    ) => {
+      if (bounds.isAll && s === bounds.startMs && e === bounds.endMs)
+        return true;
+      if (!iso) return false;
+      const ts = new Date(iso).getTime();
+      return ts >= s && ts <= e;
+    },
+    [bounds]
+  );
+
+  const courseStatusLeads = useMemo(() => {
+    return leads.filter((l) => {
+      if (courseFilter !== "all") {
+        const cid = Number(courseFilter);
+        if (
+          l.course_id !== cid &&
+          !(l.interested_course_ids || []).includes(cid)
+        )
+          return false;
+      }
+      if (statusFilter !== "all" && (l.lead_status || "new") !== statusFilter)
+        return false;
+      return true;
+    });
+  }, [leads, courseFilter, statusFilter]);
+
+  const rangedLeads = useMemo(() => {
+    if (bounds.isAll) return courseStatusLeads;
+    return courseStatusLeads.filter((l) => {
+      const hasNoteInRange = (l.call_notes || []).some((n) =>
+        inRange(n.created_at)
+      );
+      return (
+        hasNoteInRange || inRange(l.updated_at) || inRange(l.created_at)
+      );
+    });
+  }, [courseStatusLeads, bounds.isAll, inRange]);
+
+  const kpi = useMemo(() => {
+    const todayStr = ktmDateStr(new Date());
+    const pct = (cur: number, prev: number) =>
+      bounds.isAll || prev === 0 ? null : ((cur - prev) / prev) * 100;
+
+    const countNotesWindow = (s: number, e: number) => {
+      let calls = 0;
+      const contacted: CrmLead[] = [];
+      courseStatusLeads.forEach((l) => {
+        const notes = (l.call_notes || []).filter((n) => {
+          const ts = new Date(n.created_at).getTime();
+          return ts >= s && ts <= e;
+        });
+        if (notes.length > 0) {
+          calls += notes.length;
+          contacted.push(l);
+        }
+      });
+      return { calls, contacted };
+    };
+
+    const curNotes = countNotesWindow(bounds.startMs, bounds.endMs);
+    const prevNotes = bounds.isAll
+      ? { calls: 0, contacted: [] }
+      : countNotesWindow(bounds.prevStartMs, bounds.prevEndMs);
+
+    const highCur = rangedLeads.filter((l) => l.priority === "high");
+    const highPrev = bounds.isAll
+      ? []
+      : courseStatusLeads.filter(
+          (l) =>
+            l.priority === "high" &&
+            inRange(l.updated_at, bounds.prevStartMs, bounds.prevEndMs)
+        );
+
+    const intCur = rangedLeads.filter((l) => l.lead_status === "interested");
+    const intPrev = bounds.isAll
+      ? []
+      : courseStatusLeads.filter(
+          (l) =>
+            l.lead_status === "interested" &&
+            inRange(l.updated_at, bounds.prevStartMs, bounds.prevEndMs)
+        );
+
+    const enrCur = rangedLeads.filter((l) => l.lead_status === "enrolled");
+    const enrPrev = bounds.isAll
+      ? []
+      : courseStatusLeads.filter(
+          (l) =>
+            l.lead_status === "enrolled" &&
+            inRange(l.updated_at, bounds.prevStartMs, bounds.prevEndMs)
+        );
+
+    const followUpsInRange = courseStatusLeads.filter((l) => {
+      if (!l.follow_up_date || l.lead_status === "enrolled") return false;
+      if (bounds.isAll) return l.follow_up_date <= todayStr;
+      return l.follow_up_date >= bounds.start && l.follow_up_date <= bounds.end;
+    });
+
+    const untouchedNew = rangedLeads.filter(
+      (l) =>
+        (l.lead_status === "new" || !l.lead_status) && !l.last_contacted_at
+    );
+
+    return {
+      contactedLeads: curNotes.contacted,
+      contactedDelta: pct(curNotes.contacted.length, prevNotes.contacted.length),
+      callsCount: curNotes.calls,
+      callsDelta: pct(curNotes.calls, prevNotes.calls),
+      highLeads: highCur,
+      highDelta: pct(highCur.length, highPrev.length),
+      interestedLeads: intCur,
+      interestedDelta: pct(intCur.length, intPrev.length),
+      enrolledLeads: enrCur,
+      enrolledDelta: pct(enrCur.length, enrPrev.length),
+      followUpsInRange,
+      untouchedNew,
+    };
+  }, [courseStatusLeads, rangedLeads, bounds, inRange]);
+
+  const insights = useMemo(() => {
+    const contacted = kpi.contactedLeads;
+    const counts = {
+      interested: 0,
+      follow_up: 0,
+      contacted: 0,
+      enrolled: 0,
+      not_interested: 0,
+      other: 0,
+    };
+    contacted.forEach((l) => {
+      const s = l.lead_status || "contacted";
+      if (s === "interested") counts.interested += 1;
+      else if (s === "follow_up") counts.follow_up += 1;
+      else if (s === "contacted") counts.contacted += 1;
+      else if (s === "enrolled") counts.enrolled += 1;
+      else if (s === "not_interested") counts.not_interested += 1;
+      else counts.other += 1;
+    });
+
+    const pieSlices = [
+      { label: "Interested", count: counts.interested, color: "#F37021" },
+      { label: "Follow-up", count: counts.follow_up, color: "#2563EB" },
+      { label: "Contacted", count: counts.contacted, color: "#1B3B8B" },
+      { label: "Enrolled", count: counts.enrolled, color: "#1E8F6F" },
+      { label: "Not Interested", count: counts.not_interested, color: "#B23B3B" },
+      { label: "Other", count: counts.other, color: "#94A3B8" },
+    ];
+
+    const hours = Array(24).fill(0);
+    let totalRangeNotes = 0;
+    let shortRangeNotes = 0;
+    courseStatusLeads.forEach((l) => {
+      (l.call_notes || []).forEach((n) => {
+        if (inRange(n.created_at)) {
+          hours[ktmHour(n.created_at)] += 1;
+          totalRangeNotes += 1;
+          if (n.note.trim().length < 10) shortRangeNotes += 1;
+        }
+      });
+    });
+
+    const firstMins: number[] = [];
+    rangedLeads.forEach((l) => {
+      if (!l.created_at || !l.call_notes?.length) return;
+      const earliest = Math.min(
+        ...l.call_notes.map((n) => new Date(n.created_at).getTime())
+      );
+      const diff = (earliest - new Date(l.created_at).getTime()) / 60000;
+      if (diff >= 0 && diff < 60 * 24 * 30) firstMins.push(diff);
+    });
+
+    const fiveDaysAgo = Date.now() - 5 * 86400000;
+    const staleInterested = rangedLeads.filter(
+      (l) =>
+        l.lead_status === "interested" &&
+        (!l.last_contacted_at ||
+          new Date(l.last_contacted_at).getTime() < fiveDaysAgo)
+    );
+
+    return {
+      pieSlices,
+      totalContacted: contacted.length,
+      hours,
+      maxHour: Math.max(1, ...hours),
+      medianFirstContact: median(firstMins),
+      staleInterested,
+      shortNotePct:
+        totalRangeNotes > 0
+          ? Math.round((shortRangeNotes / totalRangeNotes) * 100)
+          : 0,
+      totalRangeNotes,
+    };
+  }, [kpi.contactedLeads, courseStatusLeads, rangedLeads, inRange]);
+
+  const changeRequests = useMemo(
+    () =>
+      orders
+        .filter((o) => inRange(o.updated_at || o.created_at))
+        .map(parsePendingChangeRequest)
+        .filter((x): x is ParsedChangeRequest => x !== null),
+    [orders, inRange]
+  );
+
+  const moderationLeads = useMemo(() => {
+    return rangedLeads
+      .filter((l) => {
+        if (modStatus !== "all" && (l.lead_status || "new") !== modStatus)
+          return false;
+        if (modPriority !== "all" && (l.priority || "normal") !== modPriority)
+          return false;
+        if (modCourse !== "all") {
+          const cid = Number(modCourse);
+          if (
+            l.course_id !== cid &&
+            !(l.interested_course_ids || []).includes(cid)
+          )
+            return false;
+        }
+        return true;
+      })
+      .sort((a, b) => lastLogTimestamp(b) - lastLogTimestamp(a));
+  }, [rangedLeads, modStatus, modPriority, modCourse]);
+
+  const handleResolveChangeRequest = async (
+    req: ParsedChangeRequest,
+    approve: boolean
+  ) => {
+    const stamp = formatBsDateTime(new Date().toISOString());
+    const resolutionLine = approve
+      ? `[Approved by Admin · ${stamp}]`
+      : `[Declined by Admin · ${stamp}]`;
+    const nextNotes = `${req.order.notes || ""}\n${resolutionLine}`.trim();
+    const payload: Record<string, any> = {
+      ...(approve ? req.patch : {}),
+      notes: nextNotes,
+      updated_at: new Date().toISOString(),
+    };
+    const { error } = await supabase
+      .from("orders_v2")
+      .update(payload)
+      .eq("id", req.order.id);
+    if (error) return pushToast("error", "Update failed", error.message);
+    pushToast(
+      "success",
+      approve ? "Change approved & applied" : "Change request declined",
+      req.order.full_name || "Order"
+    );
+    fetchAll();
+  };
+
+  const handleDeleteAllDuplicates = async () => {
+    if (duplicates.length === 0) return;
+    if (
+      !window.confirm(
+        `Delete ${duplicates.length} duplicate lead(s) from crm_leads? Enrollment records in enrollments_v2 and physical_leads will NOT be touched.`
+      )
+    ) {
+      return;
+    }
+    setDeletingDups(true);
+    try {
+      const ids = duplicates.map((d) => d.lead.id);
+      const { error } = await supabase.from("crm_leads").delete().in("id", ids);
+      if (error) throw error;
+      pushToast(
+        "success",
+        "Duplicates removed from CRM",
+        `${ids.length} rows deleted from crm_leads`
+      );
+      await fetchAll();
+    } catch (err: any) {
+      pushToast("error", "Delete failed", err?.message);
+    } finally {
+      setDeletingDups(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const headers = [
+      "Phone",
+      "Name",
+      "Course(s)",
+      "Status",
+      "Priority",
+      "Follow-up (BS)",
+      "Last Contacted (BS)",
+      "Notes in Selected Range",
+    ];
+    const rows = rangedLeads.map((l) => {
+      const cNames = Array.from(
+        new Set([
+          ...(l.course_id ? [l.course_id] : []),
+          ...(l.interested_course_ids || []),
+        ])
+      )
+        .map((id) => courseMap.get(id) || `#${id}`)
+        .join(" | ");
+      const rangeNotes = (l.call_notes || [])
+        .filter((n) => inRange(n.created_at))
+        .map((n) => `[${formatBsDateTime(n.created_at)}] ${n.note}`)
+        .join(" | ");
+      return [
+        l.phone_number || "",
+        l.name || "",
+        cNames,
+        l.lead_status || "new",
+        l.priority || "normal",
+        l.follow_up_date ? formatBsDate(l.follow_up_date) : "",
+        formatBsDateTime(l.last_contacted_at),
+        rangeNotes,
+      ].map(safeCsvCell);
+    });
+
+    const csv =
+      "\uFEFF" +
+      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `gyanhub-crm-${rangePreset}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast(
+      "success",
+      "Filtered CSV Exported",
+      `${rangedLeads.length} rows downloaded`
+    );
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="space-y-4 sm:space-y-6 w-full min-w-0 pb-20 sm:pb-16"
+    >
+      <SectionHeader
+        eyebrow={`CRM Moderation · ${formatBsDate(new Date().toISOString())}`}
+        title="CRM Admin Dashboard"
+        subtitle="Nepali calendar analytics, contacted status, requests & duplicates."
+        action={
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B3B8B] hover:bg-[#142B6F] px-3 py-2 sm:px-4 sm:py-2.5 text-xs font-bold text-white shadow-2xs"
+            >
+              <Download size={13} className="text-[#F37021]" />
+              <span>Export ({rangedLeads.length})</span>
+            </button>
+            <button
+              onClick={fetchAll}
+              className="inline-flex items-center justify-center rounded-xl border border-[#DCE5F7] bg-white p-2 sm:p-2.5 text-xs font-bold text-[#1B3B8B] shadow-2xs hover:bg-[#EEF3FC]"
+              title="Refresh"
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            </button>
+          </div>
+        }
+      />
+
+      {/* TOP FILTER BAR (NEPALI CALENDAR RANGES) */}
+      <div className="sticky top-0 z-20 rounded-xl sm:rounded-2xl border border-[#DCE5F7] bg-white/95 backdrop-blur p-2.5 sm:p-4 shadow-2xs flex flex-wrap items-center gap-2 sm:gap-3">
+        <select
+          value={rangePreset}
+          onChange={(e) => setRangePreset(e.target.value as RangePreset)}
+          className="rounded-xl border border-[#FFD8BA] bg-[#FFF4EB] px-2.5 py-2 text-xs font-black text-[#1B3B8B] outline-none focus:border-[#F37021]"
+        >
+          <option value="today">
+            Today ({formatBsDate(new Date().toISOString())})
+          </option>
+          <option value="yesterday">Yesterday</option>
+          <option value="15d">Last 15 Days</option>
+          <option value="this_month">This Month ({thisMonthName})</option>
+          <option value="last_month">Last Month ({lastMonthName})</option>
+          <option value="90d">Last 90 Days</option>
+          <option value="all">All Time</option>
+        </select>
+
+        <select
+          value={courseFilter}
+          onChange={(e) => setCourseFilter(e.target.value)}
+          className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] px-2.5 py-2 text-xs font-bold text-[#1B3B8B] outline-none focus:border-[#1B3B8B]"
+        >
+          <option value="all">All Courses</option>
+          {courses.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] px-2.5 py-2 text-xs font-bold text-[#1B3B8B] outline-none focus:border-[#1B3B8B]"
+        >
+          <option value="all">All Statuses</option>
+          <option value="new">New</option>
+          <option value="contacted">Contacted</option>
+          <option value="follow_up">Follow-up</option>
+          <option value="interested">Interested</option>
+          <option value="not_interested">Not Interested</option>
+          <option value="enrolled">Enrolled</option>
+        </select>
+
+        <span className="ml-auto text-[10px] sm:text-[11px] font-bold text-[#5A6A85] tabular-nums whitespace-nowrap">
+          {bounds.isAll
+            ? "All Time"
+            : `${formatBsDate(bounds.start)} → ${formatBsDate(bounds.end)}`}
+        </span>
+      </div>
+
+      {/* 7 KPI CARDS — ALTERNATING GYANHUB BLUE (#1B3B8B) & ORANGE (#F37021) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+        <KpiCard
+          icon={PhoneCall}
+          label="Leads Contacted"
+          value={kpi.contactedLeads.length}
+          delta={kpi.contactedDelta}
+          subline="≥1 note in range"
+          accent="#1B3B8B"
+          iconBg="bg-[#EEF3FC] text-[#1B3B8B]"
+          onClick={() =>
+            setDrawerState({ title: "Leads Contacted", leads: kpi.contactedLeads })
+          }
+        />
+        <KpiCard
+          icon={MessageSquareText}
+          label="Calls Logged"
+          value={kpi.callsCount}
+          delta={kpi.callsDelta}
+          subline="Notes in range"
+          accent="#F37021"
+          iconBg="bg-[#FFF4EB] text-[#F37021]"
+          onClick={() =>
+            setDrawerState({
+              title: "Leads Called in Range",
+              leads: kpi.contactedLeads,
+            })
+          }
+        />
+        <KpiCard
+          icon={Flame}
+          label="High Priority"
+          value={kpi.highLeads.length}
+          delta={kpi.highDelta}
+          subline="High priority in range"
+          accent="#F37021"
+          iconBg="bg-[#FFF4EB] text-[#F37021]"
+          onClick={() =>
+            setDrawerState({ title: "High Priority Leads", leads: kpi.highLeads })
+          }
+        />
+        <KpiCard
+          icon={Star}
+          label="Interested"
+          value={kpi.interestedLeads.length}
+          delta={kpi.interestedDelta}
+          subline="Interested in range"
+          accent="#1B3B8B"
+          iconBg="bg-[#EEF3FC] text-[#1B3B8B]"
+          onClick={() =>
+            setDrawerState({
+              title: "Interested Leads",
+              leads: kpi.interestedLeads,
+            })
+          }
+        />
+        <KpiCard
+          icon={CalendarClock}
+          label="Follow-ups"
+          value={kpi.followUpsInRange.length}
+          subline="Scheduled in range"
+          accent="#1B3B8B"
+          iconBg="bg-[#EEF3FC] text-[#1B3B8B]"
+          onClick={() =>
+            setDrawerState({
+              title: "Follow-ups in Range",
+              leads: kpi.followUpsInRange,
+            })
+          }
+        />
+        <KpiCard
+          icon={UserCheck}
+          label="Enrolled"
+          value={kpi.enrolledLeads.length}
+          delta={kpi.enrolledDelta}
+          subline="Enrolled in range"
+          accent="#1E8F6F"
+          iconBg="bg-[#DCEEE6] text-[#1E8F6F]"
+          onClick={() =>
+            setDrawerState({ title: "Enrolled Leads", leads: kpi.enrolledLeads })
+          }
+        />
+        <KpiCard
+          icon={UserPlus}
+          label="Untouched New"
+          value={kpi.untouchedNew.length}
+          subline="Never called"
+          accent="#F37021"
+          iconBg="bg-[#FFF4EB] text-[#F37021]"
+          onClick={() =>
+            setDrawerState({
+              title: "Untouched New Leads",
+              leads: kpi.untouchedNew,
+            })
+          }
+        />
+      </div>
+
+      {/* SECTION TABS */}
+      <div className="flex gap-1 sm:gap-2 border-b border-[#DCE5F7] overflow-x-auto">
+        {(
+          [
+            { id: "overview", label: "Insights" },
+            {
+              id: "moderation",
+              label: `Moderation (${changeRequests.length})`,
+            },
+            { id: "duplicates", label: `Duplicates (${duplicates.length})` },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setActiveTab(t.id)}
+            className={`px-3 sm:px-4 py-2 sm:py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
+              activeTab === t.id
+                ? "border-[#F37021] text-[#1B3B8B]"
+                : "border-transparent text-[#5A6A85] hover:text-[#1B3B8B]"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* TAB 1: INSIGHTS */}
+      {activeTab === "overview" && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+          <div className="rounded-xl sm:rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#1B3B8B] bg-white p-3.5 sm:p-5 space-y-4 shadow-2xs min-w-0">
+            <div>
+              <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B]">
+                Contacted Leads by Status
+              </h3>
+              <p className="text-[11px] sm:text-xs text-[#5A6A85]">
+                Out of {insights.totalContacted} contacted leads in this range
+              </p>
+            </div>
+            <ContactedStatusPieChart
+              slices={insights.pieSlices}
+              total={insights.totalContacted}
+            />
+            <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#EBF0FA] text-xs">
+              <div className="rounded-xl bg-[#F8FAFF] border border-[#DCE5F7] p-2.5 sm:p-3 min-w-0">
+                <p className="text-[9px] sm:text-[10px] font-bold uppercase text-[#5A6A85] truncate">
+                  1st Call
+                </p>
+                <p className="text-base sm:text-lg font-black text-[#1B3B8B] mt-0.5 truncate">
+                  {formatDurationMinutes(insights.medianFirstContact)}
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  setDrawerState({
+                    title: "Stale Interested Leads (5+ Days)",
+                    leads: insights.staleInterested,
+                  })
+                }
+                className="text-left rounded-xl bg-[#FFF4EB] border border-[#FFD8BA] p-2.5 sm:p-3 min-w-0"
+              >
+                <p className="text-[9px] sm:text-[10px] font-bold uppercase text-[#F37021] truncate">
+                  Stale 5d+
+                </p>
+                <p className="text-base sm:text-lg font-black text-[#F37021] mt-0.5 truncate">
+                  {insights.staleInterested.length} →
+                </p>
+              </button>
+              <div className="rounded-xl bg-[#F8FAFF] border border-[#DCE5F7] p-2.5 sm:p-3 min-w-0">
+                <p className="text-[9px] sm:text-[10px] font-bold uppercase text-[#5A6A85] truncate">
+                  Short &lt;10c
+                </p>
+                <p className="text-base sm:text-lg font-black text-[#1B3B8B] mt-0.5 truncate">
+                  {insights.shortNotePct}%
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl sm:rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#F37021] bg-white p-3.5 sm:p-5 shadow-2xs min-w-0">
+            <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B] mb-0.5">
+              Calls by Hour (Kathmandu)
+            </h3>
+            <p className="text-[11px] sm:text-xs text-[#5A6A85] mb-3 sm:mb-4">
+              {insights.totalRangeNotes} call notes logged in selected range
+            </p>
+            <div className="grid grid-cols-6 sm:grid-cols-12 gap-1 sm:gap-1.5">
+              {insights.hours.map((cnt, h) => {
+                const intensity = cnt / insights.maxHour;
+                return (
+                  <div
+                    key={h}
+                    title={`${h}:00 — ${cnt} calls`}
+                    className="rounded-lg p-1.5 sm:p-2 text-center border border-[#DCE5F7]"
+                    style={{
+                      backgroundColor:
+                        cnt === 0
+                          ? "#F8FAFF"
+                          : `rgba(27, 59, 139, ${0.18 + intensity * 0.8})`,
+                      color: intensity > 0.5 ? "#FFFFFF" : "#1B3B8B",
+                    }}
+                  >
+                    <p className="text-[9px] font-bold opacity-75">{h}h</p>
+                    <p className="text-xs font-black tabular-nums">{cnt}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: MODERATION */}
+      {activeTab === "moderation" && (
+        <div className="space-y-4 sm:space-y-5 min-w-0">
+          <div className="rounded-xl sm:rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#F37021] bg-white p-3.5 sm:p-5 space-y-3 shadow-2xs">
+            <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B]">
+              Parsed Change Requests ({changeRequests.length})
+            </h3>
+            <div className="divide-y divide-[#EBF0FA] max-h-72 overflow-y-auto">
+              {changeRequests.map((req) => (
+                <div
+                  key={req.order.id}
+                  className="py-2.5 sm:py-3 flex flex-wrap items-start justify-between gap-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#1E293B] truncate">
+                      {req.order.full_name} · {req.order.order_name}
+                    </p>
+                    <div className="mt-1 space-y-0.5">
+                      {req.changes.map((c, i) => (
+                        <p key={i} className="text-[11px] text-[#334155]">
+                          <strong>{c.field}:</strong> {c.oldVal} →{" "}
+                          <span className="font-bold text-[#1B3B8B]">
+                            {c.newVal}
+                          </span>
+                        </p>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex gap-1.5 shrink-0">
+                    <button
+                      onClick={() => handleResolveChangeRequest(req, true)}
+                      className="px-3 py-1.5 rounded-lg bg-[#1B3B8B] hover:bg-[#142B6F] text-white text-[11px] font-bold"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      onClick={() => handleResolveChangeRequest(req, false)}
+                      className="px-3 py-1.5 rounded-lg bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA] text-[11px] font-bold"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {changeRequests.length === 0 && (
+                <p className="text-xs text-[#5A6A85] py-6 text-center">
+                  No pending change requests in this date range.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-xl sm:rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#1B3B8B] bg-white p-3.5 sm:p-5 space-y-3.5 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B]">
+                  Status &amp; Priority Leads ({moderationLeads.length})
+                </h3>
+                <p className="text-[11px] sm:text-xs text-[#5A6A85]">
+                  Filter by status, priority, and course in selected range.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5 sm:gap-2">
+                <select
+                  value={modStatus}
+                  onChange={(e) => setModStatus(e.target.value)}
+                  className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] px-2.5 py-1.5 sm:py-2 text-xs font-bold text-[#1B3B8B]"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="interested">Interested</option>
+                  <option value="follow_up">Follow-up</option>
+                  <option value="contacted">Contacted</option>
+                  <option value="enrolled">Enrolled</option>
+                  <option value="not_interested">Not Interested</option>
+                  <option value="new">New</option>
+                </select>
+                <select
+                  value={modPriority}
+                  onChange={(e) => setModPriority(e.target.value)}
+                  className="rounded-xl border border-[#FFD8BA] bg-[#FFF4EB] px-2.5 py-1.5 sm:py-2 text-xs font-bold text-[#F37021]"
+                >
+                  <option value="all">All Priorities</option>
+                  <option value="high">High Priority</option>
+                  <option value="normal">Normal Priority</option>
+                  <option value="low">Low Priority</option>
+                </select>
+                <select
+                  value={modCourse}
+                  onChange={(e) => setModCourse(e.target.value)}
+                  className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] px-2.5 py-1.5 sm:py-2 text-xs font-bold text-[#1B3B8B]"
+                >
+                  <option value="all">All Courses</option>
+                  {courses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="divide-y divide-[#EBF0FA] max-h-[460px] overflow-y-auto">
+              {moderationLeads.map((l) => {
+                const latest = latestNoteOf(l);
+                return (
+                  <div
+                    key={l.id}
+                    className="py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2"
+                  >
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <span className="font-mono text-xs sm:text-sm font-black text-[#1B3B8B]">
+                          {l.phone_number || "—"}
+                        </span>
+                        {l.phone_number && (
+                          <button
+                            onClick={() => {
+                              navigator.clipboard.writeText(
+                                l.phone_number || ""
+                              );
+                              setCopiedId(l.id);
+                              setTimeout(() => setCopiedId(null), 1500);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md bg-[#EEF3FC] border border-[#C8D7F5] px-2 py-0.5 text-[10px] font-bold text-[#1B3B8B] hover:bg-[#DCE5F7]"
+                          >
+                            {copiedId === l.id ? (
+                              <Check size={10} />
+                            ) : (
+                              <Copy size={10} />
+                            )}
+                            {copiedId === l.id ? "Copied" : "Copy"}
+                          </button>
+                        )}
+                        <span className="text-xs font-bold text-[#1E293B]">
+                          {l.name || "Unnamed"}
+                        </span>
+                        <span className="rounded bg-[#EEF3FC] text-[#1B3B8B] border border-[#C8D7F5] px-1.5 py-0.5 text-[9px] font-black uppercase">
+                          {l.lead_status || "new"}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[9px] font-black uppercase ${
+                            l.priority === "high"
+                              ? "bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA]"
+                              : "bg-[#F8FAFF] text-[#5A6A85] border border-[#DCE5F7]"
+                          }`}
+                        >
+                          {l.priority || "normal"}
+                        </span>
+                      </div>
+                      <p className="text-[10px] sm:text-[11px] text-[#5A6A85] truncate">
+                        Course:{" "}
+                        {l.course_id
+                          ? courseMap.get(l.course_id) || `#${l.course_id}`
+                          : "—"}{" "}
+                        ·{" "}
+                        {formatBsDateTime(
+                          latest?.created_at || l.last_contacted_at
+                        )}
+                      </p>
+                      {latest && (
+                        <p className="text-[11px] sm:text-xs text-[#334155] bg-[#F8FAFF] border border-[#EBF0FA] rounded-lg px-2.5 py-1.5">
+                          {latest.note}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+              {moderationLeads.length === 0 && (
+                <p className="text-xs text-[#5A6A85] py-8 text-center">
+                  No leads match these filters in the selected range.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: DUPLICATE REVIEW */}
+      {activeTab === "duplicates" && (
+        <div className="rounded-xl sm:rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#F37021] bg-white p-3.5 sm:p-5 space-y-4 shadow-2xs min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B]">
+                Duplicate Review ({duplicates.length})
+              </h3>
+              <p className="text-[11px] sm:text-xs text-[#5A6A85]">
+                CRM leads already enrolled. Deleting removes only from{" "}
+                <code>crm_leads</code>.
+              </p>
+            </div>
+            {duplicates.length > 0 && (
+              <button
+                onClick={handleDeleteAllDuplicates}
+                disabled={deletingDups}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#F37021] hover:bg-[#D95E14] px-3.5 py-2 text-xs font-bold text-white shadow-2xs disabled:opacity-50"
+              >
+                {deletingDups ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Trash2 size={13} />
+                )}
+                Delete All ({duplicates.length})
+              </button>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-[#DCE5F7] overflow-hidden w-full">
+            <table className="w-full table-fixed text-[10px] sm:text-xs text-left">
+              <thead>
+                <tr className="border-b border-[#DCE5F7] bg-[#EEF3FC] text-[#1B3B8B] uppercase text-[8px] sm:text-[10px] font-bold">
+                  <th className="w-[26%] px-2 py-2">Lead</th>
+                  <th className="w-[22%] px-1.5 py-2">Phone</th>
+                  <th className="w-[24%] px-1.5 py-2">Course</th>
+                  <th className="w-[16%] px-1.5 py-2">Source</th>
+                  <th className="w-[12%] px-1.5 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EBF0FA]">
+                {duplicates.map((d) => (
+                  <tr key={d.lead.id} className="hover:bg-[#F5F8FF]">
+                    <td className="px-2 py-2 font-bold text-[#1E293B] truncate">
+                      {d.lead.name || "Unnamed"}
+                    </td>
+                    <td className="px-1.5 py-2 font-mono text-[#1B3B8B] truncate">
+                      {d.lead.phone_number}
+                    </td>
+                    <td className="px-1.5 py-2 font-bold truncate">
+                      {d.matchedCourse}
+                    </td>
+                    <td className="px-1.5 py-2 truncate">
+                      <span className="rounded bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA] px-1.5 py-0.5 text-[9px] font-bold">
+                        {d.matchedIn === "enrollments_v2"
+                          ? "Online"
+                          : "Physical"}
+                      </span>
+                    </td>
+                    <td className="px-1.5 py-2 uppercase text-[9px] font-black truncate">
+                      {d.lead.lead_status || "new"}
+                    </td>
+                  </tr>
+                ))}
+                {duplicates.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="py-8 text-center text-xs text-[#5A6A85]"
+                    >
+                      No duplicate leads found.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {drawerState && (
+        <LeadListDrawer
+          title={drawerState.title}
+          leads={drawerState.leads}
+          courses={courses}
+          courseMap={courseMap}
+          onClose={() => setDrawerState(null)}
+        />
+      )}
+
+      <div className="fixed bottom-4 right-4 z-[120] flex flex-col gap-2 w-72 sm:w-80">
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className="rounded-xl border border-[#DCE5F7] border-l-4 border-l-[#F37021] bg-white px-3.5 py-2.5 shadow-lg text-xs"
+          >
+            <p className="font-bold text-[#1B3B8B]">{t.title}</p>
+            {t.detail && (
+              <p className="text-[11px] text-[#5A6A85] mt-0.5">{t.detail}</p>
+            )}
+          </div>
+        ))}
+      </div>
+    </motion.div>
+  );
+}
+
+/* ============================================================================
+   ROOT PAGE (/gh-command/crm) — REGISTRAR SHELL + SUPABASE AUTH
+============================================================================ */
+
+export default function CeoCrmPage() {
+  const supabase = useSupabase();
+  const router = useRouter();
+
+  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
+  const [loadingAuth, setLoadingAuth] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSessionEmail(data.session?.user?.email ?? null);
+      setLoadingAuth(false);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_e, session) => {
+        setSessionEmail(session?.user?.email ?? null);
+      }
+    );
+    return () => listener.subscription.unsubscribe();
+  }, [supabase]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSigningIn(true);
+    setAuthError("");
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    setSigningIn(false);
+    if (error) setAuthError(error.message);
+  };
+
+  if (loadingAuth) {
+    return (
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] text-[#B8862E]">
+        <Loader2 className="animate-spin" size={36} />
+      </div>
+    );
+  }
+
+  if (!sessionEmail) {
+    return (
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4">
+        <div className="bg-[#F6F3EC] p-6 sm:p-8 rounded-2xl shadow-2xl max-w-sm w-full relative border border-[#E6E0D2]">
+          <div className="absolute -top-8 left-1/2 -translate-x-1/2 h-14 w-14 bg-[#B8862E] rounded-full flex items-center justify-center border-4 border-[#14161F]">
+            <Lock className="text-white" size={22} />
+          </div>
+          <p className="text-center text-[10px] font-bold uppercase tracking-[0.25em] text-[#B8862E] mt-6">
+            Registrar Access
+          </p>
+          <h2 className="text-xl sm:text-2xl font-serif font-bold text-center text-[#14161F] mt-1 mb-6">
+            Admin Sign In
+          </h2>
+          <form onSubmit={handleLogin} className="space-y-3.5">
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="admin@gyanhub.com.np"
+              className="w-full bg-white p-3 rounded-lg border border-[#E6E0D2] font-bold text-xs sm:text-sm"
+            />
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password"
+              className="w-full bg-white p-3 rounded-lg border border-[#E6E0D2] font-bold text-xs sm:text-sm"
+            />
+            {authError && (
+              <p className="text-[#B23B3B] text-xs font-bold text-center">
+                {authError}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={signingIn}
+              className="w-full bg-[#14161F] text-white font-bold py-3 rounded-lg shadow-lg text-xs sm:text-sm"
+            >
+              {signingIn ? "Signing in..." : "Unlock CRM"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const navItems = [
+    {
+      key: "Accounts",
+      label: "ERP & Accounts",
+      icon: <Wallet size={17} />,
+      route: "/gh-command",
+    },
+    {
+      key: "Orders",
+      label: "Orders",
+      icon: <ShoppingCart size={17} />,
+      route: "/gh-command/orders",
+    },
+    {
+      key: "Batch Management",
+      label: "Batch Management",
+      icon: <Layers size={17} />,
+      route: "/gh-command/batches",
+    },
+    {
+      key: "Bookings",
+      label: "Bookings & Leads",
+      icon: <CalendarDays size={17} />,
+      route: "/gh-command/bookings",
+    },
+    {
+      key: "Certificates",
+      label: "Certificates",
+      icon: <Award size={17} />,
+      route: "/gh-command/certificate",
+    },
+    {
+      key: "Reviews",
+      label: "Reviews",
+      icon: <Star size={17} />,
+      route: "/gh-command/review",
+    },
+    {
+      key: "VAT",
+      label: "VAT",
+      icon: <FileText size={17} />,
+      route: "/gh-command/tax",
+    },
+    { key: "CRM", label: "CRM", icon: <Users size={17} /> },
+  ];
+
+  return (
+    <div className="fixed inset-0 z-[9999] bg-[#F4F7FC] text-[#1E293B] font-sans flex flex-col md:flex-row overflow-hidden">
+      <div className="md:hidden flex items-center justify-between bg-[#14161F] text-white px-3.5 py-2.5 shrink-0">
+        <span className="font-serif font-bold text-sm">The Registrar</span>
+        <button
+          onClick={() => setIsSidebarOpen(true)}
+          className="text-[#B4AF9F] p-1"
+        >
+          <Menu size={20} />
+        </button>
+      </div>
+
+      <AnimatePresence>
+        {isSidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/60 z-40 md:hidden"
+            onClick={() => setIsSidebarOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      <aside
+        className={`fixed md:relative z-50 transform transition-transform duration-300 w-64 md:w-72 bg-[#14161F] text-[#B4AF9F] flex flex-col h-full border-r border-black/30 shrink-0 ${
+          isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
+        }`}
+      >
+        <div className="p-6 sm:p-8 flex items-center gap-3.5">
+          <div className="h-10 w-10 rounded-lg bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-base">
+            GH
+          </div>
+          <div>
+            <p className="text-base sm:text-lg font-serif font-bold text-white leading-tight">
+              The Registrar
+            </p>
+            <p className="text-[9px] uppercase font-bold tracking-[0.22em] text-[#B8862E]">
+              Admin Ledger
+            </p>
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 sm:px-4 space-y-1 mt-2">
+          {navItems.map((item) => (
+            <SidebarBtn
+              key={item.key}
+              icon={item.icon}
+              label={item.label}
+              active={item.key === "CRM"}
+              onClick={() => {
+                setIsSidebarOpen(false);
+                if (item.route) router.push(item.route);
+              }}
+            />
+          ))}
+        </nav>
+
+        <div className="p-3 sm:p-4 border-t border-white/10">
+          <SidebarBtn
+            icon={<LogOut size={16} />}
+            label="Sign Out"
+            color="text-[#C97B6B] hover:bg-[#B23B3B]/10"
+            onClick={() => supabase.auth.signOut()}
+          />
+        </div>
+      </aside>
+
+      <main className="flex-1 p-2.5 sm:p-6 lg:p-10 h-full overflow-y-auto overflow-x-hidden min-w-0 bg-gradient-to-b from-[#EEF3FC]/70 via-[#F4F7FC] to-[#FFF9F4]/60">
+        <CrmAdminManager supabase={supabase} />
+      </main>
+    </div>
+  );
+}
