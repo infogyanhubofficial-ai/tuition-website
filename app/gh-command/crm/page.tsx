@@ -219,6 +219,12 @@ interface CrmLead {
   interested_course_ids: number[] | null;
 }
 
+interface CourseBatchRef {
+  id: string;
+  syllabus_id: number | null;
+  batch_no: number | null;
+}
+
 interface OrderRow {
   id: string;
   full_name: string | null;
@@ -230,19 +236,39 @@ interface OrderRow {
   notes: string | null;
   created_at: string;
   updated_at: string | null;
+  enrollment_id?: string | null;
+  leads_id?: string | null;
+  linked_is_confirmed?: boolean;
+  linked_batch_no?: number | null;
+  linked_syllabus_id?: number | null;
+  linked_type?: "online" | "physical" | null;
 }
 
 interface ParsedChangeRequest {
   order: OrderRow;
   rawLine: string;
+  requestedBy: string | null;
+  addedBy: string | null;
+  reason: string | null;
   changes: { field: string; oldVal: string; newVal: string }[];
   patch: Record<string, any>;
+}
+
+interface EditableOrderFields {
+  full_name: string;
+  whatsapp_number: string;
+  email: string;
+  order_name: string;
+  batch_no: string;
+  locked_price: string;
+  paid_amount: string;
 }
 
 interface DuplicateCandidate {
   lead: CrmLead;
   matchedIn: "enrollments_v2" | "physical_leads";
   matchedCourse: string;
+  matchedBatch: string;
 }
 
 interface SyllabusRef {
@@ -366,17 +392,30 @@ function formatDurationMinutes(mins: number | null): string {
   return `${(hrs / 24).toFixed(1)}d`;
 }
 
+function isPlaceholderValue(val: string | undefined | null): boolean {
+  const trimmed = (val ?? "").trim();
+  return trimmed === "" || trimmed === "—";
+}
+
 function parsePendingChangeRequest(order: OrderRow): ParsedChangeRequest | null {
   const notes = order.notes || "";
   const lines = notes
-    .split("\n")
+    .split(/\n|\s*\|\|\s*/)
     .map((l) => l.trim())
     .filter(Boolean);
+
   let lastReqIdx = -1;
+  let lastAddedIdx = -1;
   let lastResolutionIdx = -1;
+  let addedBy: string | null = null;
 
   lines.forEach((line, idx) => {
-    if (line.startsWith("[Update Request")) lastReqIdx = idx;
+    const addedMatch = line.match(/^Added by\s+(.+?)(?:\s+—\s|$)/i);
+    if (addedMatch?.[1]) {
+      if (addedBy === null) addedBy = addedMatch[1].trim() || null;
+      lastAddedIdx = idx;
+    }
+    if (/^\[?Update Request/i.test(line)) lastReqIdx = idx;
     if (
       line.startsWith("[Approved by Admin") ||
       line.startsWith("[Declined by Admin")
@@ -385,59 +424,333 @@ function parsePendingChangeRequest(order: OrderRow): ParsedChangeRequest | null 
     }
   });
 
-  if (lastReqIdx === -1 || lastResolutionIdx > lastReqIdx) return null;
+  const activeIdx = lastReqIdx !== -1 ? lastReqIdx : lastAddedIdx;
+  if (activeIdx === -1 || lastResolutionIdx > activeIdx) return null;
 
-  const rawLine = lines[lastReqIdx];
+  const rawLine = lines[activeIdx];
+  const isUpdateRequest = lastReqIdx !== -1;
+
+  const requestedBy = isUpdateRequest
+    ? rawLine.match(/^\[?Update Request by\s+([^·\]]+?)\s*[·\]]/i)?.[1]?.trim() ??
+      null
+    : null;
+  const reason = rawLine.match(/—\s*Note:\s*(.*)$/i)?.[1]?.trim() || null;
+  const changePart = rawLine.split(/\s—\s*Note:/i)[0];
+
   const changes: { field: string; oldVal: string; newVal: string }[] = [];
   const patch: Record<string, any> = {};
 
-  const lockedMatch = rawLine.match(
-    /Locked Fee:\s*Rs\.?([\d.]+)\s*→\s*Rs\.?([\d.]+)/i
-  );
-  if (lockedMatch) {
-    changes.push({
-      field: "Locked Fee",
-      oldVal: `Rs.${lockedMatch[1]}`,
-      newVal: `Rs.${lockedMatch[2]}`,
-    });
-    patch.locked_price = Number(lockedMatch[2]);
-  }
-  const paidMatch = rawLine.match(
-    /Paid Fee:\s*Rs\.?([\d.]+)\s*→\s*Rs\.?([\d.]+)/i
-  );
-  if (paidMatch) {
-    changes.push({
-      field: "Paid Fee",
-      oldVal: `Rs.${paidMatch[1]}`,
-      newVal: `Rs.${paidMatch[2]}`,
-    });
-    patch.paid_amount = Number(paidMatch[2]);
-  }
-  const nameMatch = rawLine.match(/Name:\s*"([^"]*)"\s*→\s*"([^"]*)"/i);
-  if (nameMatch) {
-    changes.push({ field: "Name", oldVal: nameMatch[1], newVal: nameMatch[2] });
-    patch.full_name = nameMatch[2];
-  }
-  const emailMatch = rawLine.match(/Email:\s*"([^"]*)"\s*→\s*"([^"]*)"/i);
-  if (emailMatch) {
-    changes.push({
-      field: "Email",
-      oldVal: emailMatch[1],
-      newVal: emailMatch[2],
-    });
-    patch.email = emailMatch[2];
-  }
-  const phoneMatch = rawLine.match(/Contact:\s*"([^"]*)"\s*→\s*"([^"]*)"/i);
-  if (phoneMatch) {
-    changes.push({
-      field: "Contact",
-      oldVal: phoneMatch[1],
-      newVal: phoneMatch[2],
-    });
-    patch.whatsapp_number = phoneMatch[2];
+  if (isUpdateRequest) {
+    const lockedMatch = changePart.match(
+      /Locked Fee:\s*Rs\.?([\d.]+)\s*→\s*Rs\.?([\d.]+)/i
+    );
+    if (lockedMatch && !isPlaceholderValue(lockedMatch[2])) {
+      const num = Number(lockedMatch[2]);
+      if (Number.isFinite(num)) {
+        changes.push({
+          field: "Locked Fee",
+          oldVal: `Rs.${lockedMatch[1]}`,
+          newVal: `Rs.${lockedMatch[2]}`,
+        });
+        patch.locked_price = num;
+      }
+    }
+
+    const paidMatch = changePart.match(
+      /Paid Fee:\s*Rs\.?([\d.]+)\s*→\s*Rs\.?([\d.]+)/i
+    );
+    if (paidMatch && !isPlaceholderValue(paidMatch[2])) {
+      const num = Number(paidMatch[2]);
+      if (Number.isFinite(num)) {
+        changes.push({
+          field: "Paid Fee",
+          oldVal: `Rs.${paidMatch[1]}`,
+          newVal: `Rs.${paidMatch[2]}`,
+        });
+        patch.paid_amount = num;
+      }
+    }
+
+    const nameMatch = changePart.match(/Name:\s*"([^"]*)"\s*→\s*"([^"]*)"/i);
+    if (nameMatch && !isPlaceholderValue(nameMatch[2])) {
+      const nextName = nameMatch[2].trim();
+      changes.push({ field: "Name", oldVal: nameMatch[1], newVal: nextName });
+      patch.full_name = nextName;
+    }
+
+    const emailMatch = changePart.match(/Email:\s*"([^"]*)"\s*→\s*"([^"]*)"/i);
+    if (emailMatch && !isPlaceholderValue(emailMatch[2])) {
+      const nextEmail = emailMatch[2].trim();
+      changes.push({
+        field: "Email",
+        oldVal: emailMatch[1],
+        newVal: nextEmail,
+      });
+      patch.email = nextEmail;
+    }
+
+    const phoneMatch = changePart.match(/Contact:\s*"([^"]*)"\s*→\s*"([^"]*)"/i);
+    if (phoneMatch && !isPlaceholderValue(phoneMatch[2])) {
+      const nextPhone = phoneMatch[2].trim();
+      changes.push({
+        field: "Contact",
+        oldVal: phoneMatch[1],
+        newVal: nextPhone,
+      });
+      patch.whatsapp_number = nextPhone;
+    }
   }
 
-  return { order, rawLine, changes, patch };
+  return { order, rawLine, requestedBy, addedBy, reason, changes, patch };
+}
+
+/* ============================================================================
+   EDITABLE MODERATION REQUEST CARD
+============================================================================ */
+
+function ModerationRequestCard({
+  req,
+  onResolve,
+}: {
+  req: ParsedChangeRequest;
+  onResolve: (
+    req: ParsedChangeRequest,
+    approve: boolean,
+    edited: EditableOrderFields
+  ) => Promise<void>;
+}) {
+  const [form, setForm] = useState<EditableOrderFields>(() => ({
+    full_name: String(req.patch.full_name ?? req.order.full_name ?? ""),
+    whatsapp_number: String(
+      req.patch.whatsapp_number ?? req.order.whatsapp_number ?? ""
+    ),
+    email: String(req.patch.email ?? req.order.email ?? ""),
+    order_name: String(req.order.order_name ?? ""),
+    batch_no:
+      req.order.linked_batch_no !== null &&
+      req.order.linked_batch_no !== undefined
+        ? String(req.order.linked_batch_no)
+        : "",
+    locked_price: String(
+      req.patch.locked_price ?? req.order.locked_price ?? 0
+    ),
+    paid_amount: String(req.patch.paid_amount ?? req.order.paid_amount ?? 0),
+  }));
+  const [saving, setSaving] = useState<"approve" | "decline" | null>(null);
+
+  const lockedNum = Math.max(0, Number(form.locked_price) || 0);
+  const paidNum = Math.max(0, Number(form.paid_amount) || 0);
+  const remaining = Math.max(0, lockedNum - paidNum);
+  const isAlreadyConfirmed = !!req.order.linked_is_confirmed;
+  const hasLinkedRecord = !!(req.order.enrollment_id || req.order.leads_id);
+
+  const handleAction = async (approve: boolean) => {
+    setSaving(approve ? "approve" : "decline");
+    try {
+      await onResolve(req, approve, form);
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  return (
+    <div className="py-3.5 space-y-3">
+      {/* Header + Badges + Actions */}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="text-xs sm:text-sm font-bold text-[#1E293B] truncate">
+              {form.full_name || "Unnamed"} · {form.order_name || "No Course"}
+            </p>
+            {req.requestedBy && (
+              <span className="rounded bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA] px-1.5 py-0.5 text-[10px] font-bold">
+                Update Request · {req.requestedBy}
+              </span>
+            )}
+            {req.addedBy && (
+              <span className="rounded bg-[#EEF3FC] text-[#1B3B8B] border border-[#C8D7F5] px-1.5 py-0.5 text-[10px] font-bold">
+                Added by {req.addedBy}
+              </span>
+            )}
+            {hasLinkedRecord && (
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-bold border ${
+                  isAlreadyConfirmed
+                    ? "bg-[#DCEEE6] text-[#1E8F6F] border-[#B7E1CD]"
+                    : "bg-[#FFF4EB] text-[#F37021] border-[#FFD8BA]"
+                }`}
+              >
+                {isAlreadyConfirmed
+                  ? "Confirmed"
+                  : "Unconfirmed · Confirms on Approve"}
+              </span>
+            )}
+          </div>
+
+          {req.changes.length > 0 && (
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+              {req.changes.map((c, i) => (
+                <p key={i} className="text-[11px] text-[#334155]">
+                  <strong>{c.field}:</strong> {c.oldVal} →{" "}
+                  <span className="font-bold text-[#1B3B8B]">{c.newVal}</span>
+                </p>
+              ))}
+            </div>
+          )}
+
+          {req.reason && (
+            <p className="text-[11px] italic text-[#5A6A85]">
+              Reason: {req.reason}
+            </p>
+          )}
+        </div>
+
+        <div className="flex gap-1.5 shrink-0">
+          <button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => handleAction(true)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1B3B8B] hover:bg-[#142B6F] text-white text-[11px] font-bold disabled:opacity-50"
+          >
+            {saving === "approve" && (
+              <Loader2 size={11} className="animate-spin" />
+            )}
+            {hasLinkedRecord && !isAlreadyConfirmed
+              ? "Approve & Confirm"
+              : "Approve & Save"}
+          </button>
+          <button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => handleAction(false)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA] hover:bg-[#FFE6D1] text-[11px] font-bold disabled:opacity-50"
+          >
+            {saving === "decline" && (
+              <Loader2 size={11} className="animate-spin" />
+            )}
+            Decline
+          </button>
+        </div>
+      </div>
+
+      {/* Inline Editable Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 bg-[#F8FAFF] border border-[#DCE5F7] rounded-xl p-2.5">
+        <label className="space-y-0.5 min-w-0">
+          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+            Name
+          </span>
+          <input
+            type="text"
+            value={form.full_name}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, full_name: e.target.value }))
+            }
+            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#1B3B8B]"
+          />
+        </label>
+
+        <label className="space-y-0.5 min-w-0">
+          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+            Number
+          </span>
+          <input
+            type="text"
+            value={form.whatsapp_number}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, whatsapp_number: e.target.value }))
+            }
+            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-mono font-semibold text-[#1B3B8B] outline-none focus:border-[#1B3B8B]"
+          />
+        </label>
+
+        <label className="space-y-0.5 min-w-0">
+          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+            Email
+          </span>
+          <input
+            type="email"
+            value={form.email}
+            onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#1B3B8B]"
+          />
+        </label>
+
+        <label className="space-y-0.5 min-w-0">
+          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+            Course / Order
+          </span>
+          <input
+            type="text"
+            value={form.order_name}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, order_name: e.target.value }))
+            }
+            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#1B3B8B]"
+          />
+        </label>
+
+        <label className="space-y-0.5 min-w-0">
+          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+            Batch No
+          </span>
+          <input
+            type="number"
+            value={form.batch_no}
+            placeholder="—"
+            onChange={(e) =>
+              setForm((f) => ({ ...f, batch_no: e.target.value }))
+            }
+            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-mono font-bold text-[#1B3B8B] outline-none focus:border-[#1B3B8B]"
+          />
+        </label>
+
+        <label className="space-y-0.5 min-w-0">
+          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+            Locked Fee
+          </span>
+          <input
+            type="number"
+            min={0}
+            value={form.locked_price}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, locked_price: e.target.value }))
+            }
+            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-bold tabular-nums text-[#1B3B8B] outline-none focus:border-[#1B3B8B]"
+          />
+        </label>
+
+        <label className="space-y-0.5 min-w-0">
+          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+            Paid (Rs.)
+          </span>
+          <input
+            type="number"
+            min={0}
+            value={form.paid_amount}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, paid_amount: e.target.value }))
+            }
+            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-bold tabular-nums text-[#1E8F6F] outline-none focus:border-[#1B3B8B]"
+          />
+        </label>
+
+        <div className="space-y-0.5 min-w-0">
+          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+            Remaining
+          </span>
+          <div
+            className={`w-full rounded-lg border px-2 py-1.5 text-xs font-black tabular-nums ${
+              remaining > 0
+                ? "bg-[#FFF4EB] border-[#FFD8BA] text-[#F37021]"
+                : "bg-[#DCEEE6] border-[#B7E1CD] text-[#1E8F6F]"
+            }`}
+          >
+            Rs.{remaining}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /* ============================================================================
@@ -819,6 +1132,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
 
   const [leads, setLeads] = useState<CrmLead[]>([]);
   const [courses, setCourses] = useState<SyllabusRef[]>([]);
+  const [courseBatches, setCourseBatches] = useState<CourseBatchRef[]>([]);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [duplicates, setDuplicates] = useState<DuplicateCandidate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -871,54 +1185,134 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [allLeads, coursesRes, enrRes, physRes, ordRes] = await Promise.all([
-        fetchAllLeads(),
-        supabase
-          .from("syllabi_v2")
-          .select("id, name")
-          .order("name", { ascending: true }),
-        supabase
-          .from("enrollments_v2")
-          .select("whatsapp_number, course_batches_v2(syllabus_id)")
-          .eq("deleted", false),
-        supabase
-          .from("physical_leads")
-          .select("phone, course_id, course_code")
-          .eq("deleted", false),
-        supabase
-          .from("orders_v2")
-          .select(
-            "id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, notes, created_at, updated_at"
-          )
-          .eq("deleted", false)
-          .order("created_at", { ascending: false })
-          .limit(1000),
-      ]);
+      const [allLeads, coursesRes, batchesRes, enrRes, physRes, ordRes] =
+        await Promise.all([
+          fetchAllLeads(),
+          supabase
+            .from("syllabi_v2")
+            .select("id, name")
+            .order("name", { ascending: true }),
+          supabase
+            .from("course_batches_v2")
+            .select("id, syllabus_id, batch_no"),
+          supabase
+            .from("enrollments_v2")
+            .select("id, whatsapp_number, is_confirmed, batch_id, course_batches_v2(*)")
+            .eq("deleted", false),
+          supabase.from("physical_leads").select("*").eq("deleted", false),
+          supabase
+            .from("orders_v2")
+            .select(
+              "id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, notes, created_at, updated_at, enrollment_id, leads_id"
+            )
+            .or("notes.ilike.%Update Request%,notes.ilike.%Added by Priya Mam%")
+            .order("created_at", { ascending: false })
+            .limit(750),
+        ]);
+
+      if (ordRes.error) {
+        console.error("orders_v2 fetch error:", ordRes.error);
+        pushToast("error", "Orders load failed", ordRes.error.message);
+      }
 
       const courseList = (coursesRes.data || []) as SyllabusRef[];
       const cMap = new Map<number, string>();
       courseList.forEach((c) => cMap.set(c.id, c.name));
 
-      setLeads(allLeads);
-      setCourses(courseList);
-      setOrders((ordRes.data || []) as OrderRow[]);
-
-      const enrKeys = new Set<string>();
+      const enrById = new Map<
+        string,
+        { is_confirmed: boolean; batch_no: number | null; syllabus_id: number | null }
+      >();
+      const enrBatchMap = new Map<string, string>();
       (enrRes.data || []).forEach((e: any) => {
-        const ph = normalizePhoneDigits(e.whatsapp_number);
         const rel = Array.isArray(e.course_batches_v2)
           ? e.course_batches_v2[0]
           : e.course_batches_v2;
-        if (ph && rel?.syllabus_id != null)
-          enrKeys.add(`${ph}::${rel.syllabus_id}`);
+        if (e.id) {
+          enrById.set(String(e.id), {
+            is_confirmed: !!e.is_confirmed,
+            batch_no: rel?.batch_no ?? null,
+            syllabus_id: rel?.syllabus_id ?? null,
+          });
+        }
+        const ph = normalizePhoneDigits(e.whatsapp_number);
+        if (ph && rel?.syllabus_id != null) {
+          const batchLabel =
+            rel.batch_name ||
+            rel.name ||
+            rel.title ||
+            rel.batch_code ||
+            (rel.batch_no != null ? `Batch ${rel.batch_no}` : null) ||
+            (rel.id != null ? `Batch #${rel.id}` : "—");
+          enrBatchMap.set(`${ph}::${rel.syllabus_id}`, String(batchLabel));
+        }
       });
-      const physKeys = new Set<string>();
+
+      const physById = new Map<
+        string,
+        { is_confirmed: boolean; batch_no: number | null }
+      >();
+      const physBatchMap = new Map<string, string>();
       (physRes.data || []).forEach((p: any) => {
+        if (p.id) {
+          physById.set(String(p.id), {
+            is_confirmed: !!p.is_confirmed,
+            batch_no: p.batch_no ?? null,
+          });
+        }
         const ph = normalizePhoneDigits(p.phone);
         if (!ph) return;
-        if (p.course_id != null) physKeys.add(`${ph}::${p.course_id}`);
-        if (p.course_code) physKeys.add(`${ph}::${p.course_code}`);
+        const batchLabel =
+          p.batch_name ||
+          p.batch ||
+          (p.batch_no != null ? `Batch ${p.batch_no}` : null) ||
+          p.shift ||
+          p.preferred_time ||
+          "Physical";
+        if (p.course_id != null) {
+          physBatchMap.set(`${ph}::${p.course_id}`, String(batchLabel));
+        }
+        if (p.course_code) {
+          physBatchMap.set(`${ph}::${p.course_code}`, String(batchLabel));
+        }
       });
+
+      const enrichedOrders: OrderRow[] = ((ordRes.data || []) as OrderRow[]).map(
+        (o) => {
+          if (o.enrollment_id && enrById.has(String(o.enrollment_id))) {
+            const linked = enrById.get(String(o.enrollment_id))!;
+            return {
+              ...o,
+              linked_type: "online",
+              linked_is_confirmed: linked.is_confirmed,
+              linked_batch_no: linked.batch_no,
+              linked_syllabus_id: linked.syllabus_id,
+            };
+          }
+          if (o.leads_id && physById.has(String(o.leads_id))) {
+            const linked = physById.get(String(o.leads_id))!;
+            return {
+              ...o,
+              linked_type: "physical",
+              linked_is_confirmed: linked.is_confirmed,
+              linked_batch_no: linked.batch_no,
+              linked_syllabus_id: null,
+            };
+          }
+          return {
+            ...o,
+            linked_type: null,
+            linked_is_confirmed: false,
+            linked_batch_no: null,
+            linked_syllabus_id: null,
+          };
+        }
+      );
+
+      setLeads(allLeads);
+      setCourses(courseList);
+      setCourseBatches((batchesRes.data || []) as CourseBatchRef[]);
+      setOrders(enrichedOrders);
 
       const foundDups: DuplicateCandidate[] = [];
       allLeads.forEach((lead) => {
@@ -931,19 +1325,22 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           ])
         );
         for (const cid of cids) {
-          if (enrKeys.has(`${ph}::${cid}`)) {
+          const key = `${ph}::${cid}`;
+          if (enrBatchMap.has(key)) {
             foundDups.push({
               lead,
               matchedIn: "enrollments_v2",
               matchedCourse: cMap.get(cid) || `#${cid}`,
+              matchedBatch: enrBatchMap.get(key) || "—",
             });
             break;
           }
-          if (physKeys.has(`${ph}::${cid}`)) {
+          if (physBatchMap.has(key)) {
             foundDups.push({
               lead,
               matchedIn: "physical_leads",
               matchedCourse: cMap.get(cid) || `#${cid}`,
+              matchedBatch: physBatchMap.get(key) || "Physical",
             });
             break;
           }
@@ -1170,10 +1567,9 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   const changeRequests = useMemo(
     () =>
       orders
-        .filter((o) => inRange(o.updated_at || o.created_at))
         .map(parsePendingChangeRequest)
         .filter((x): x is ParsedChangeRequest => x !== null),
-    [orders, inRange]
+    [orders]
   );
 
   const moderationLeads = useMemo(() => {
@@ -1198,29 +1594,158 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
 
   const handleResolveChangeRequest = async (
     req: ParsedChangeRequest,
-    approve: boolean
+    approve: boolean,
+    edited: EditableOrderFields
   ) => {
-    const stamp = formatBsDateTime(new Date().toISOString());
+    const nowIso = new Date().toISOString();
+    const stamp = formatBsDateTime(nowIso);
     const resolutionLine = approve
       ? `[Approved by Admin · ${stamp}]`
       : `[Declined by Admin · ${stamp}]`;
     const nextNotes = `${req.order.notes || ""}\n${resolutionLine}`.trim();
-    const payload: Record<string, any> = {
-      ...(approve ? req.patch : {}),
+
+    const orderPayload: Record<string, any> = {
       notes: nextNotes,
-      updated_at: new Date().toISOString(),
+      updated_at: nowIso,
     };
+
+    if (approve) {
+      const nextLocked = Number(edited.locked_price);
+      const nextPaid = Number(edited.paid_amount);
+      if (
+        !Number.isFinite(nextLocked) ||
+        !Number.isFinite(nextPaid) ||
+        nextLocked < 0 ||
+        nextPaid < 0
+      ) {
+        pushToast(
+          "error",
+          "Invalid amount",
+          "Locked Fee and Paid must be valid non-negative numbers."
+        );
+        return;
+      }
+
+      const trimmedName = edited.full_name.trim();
+      const trimmedPhone = edited.whatsapp_number.trim();
+      const trimmedEmail = edited.email.trim();
+      const trimmedOrderName = edited.order_name.trim();
+      const trimmedBatch = edited.batch_no.trim();
+
+      // 1. Sync linked Online Enrollment (enrollments_v2)
+      if (req.order.enrollment_id) {
+        const enrPayload: Record<string, any> = {
+          full_name: trimmedName || null,
+          email: trimmedEmail || null,
+          whatsapp_number: trimmedPhone || null,
+        };
+
+        // Only set is_confirmed = true if not already confirmed
+        if (!req.order.linked_is_confirmed) {
+          enrPayload.is_confirmed = true;
+        }
+
+        // Update batch_id only when batch_no was changed
+        if (trimmedBatch !== "") {
+          const targetBatchNum = Number(trimmedBatch);
+          if (
+            Number.isFinite(targetBatchNum) &&
+            targetBatchNum !== req.order.linked_batch_no &&
+            req.order.linked_syllabus_id != null
+          ) {
+            const matchedBatch = courseBatches.find(
+              (b) =>
+                b.syllabus_id === req.order.linked_syllabus_id &&
+                b.batch_no === targetBatchNum
+            );
+            if (!matchedBatch) {
+              pushToast(
+                "error",
+                `Batch ${targetBatchNum} not found`,
+                "Create this batch for the course first before assigning it."
+              );
+              return;
+            }
+            enrPayload.batch_id = matchedBatch.id;
+          }
+        }
+
+        const { error: enrErr } = await supabase
+          .from("enrollments_v2")
+          .update(enrPayload)
+          .eq("id", req.order.enrollment_id);
+
+        if (enrErr) {
+          pushToast("error", "Enrollment update failed", enrErr.message);
+          return;
+        }
+      }
+
+      // 2. Sync linked Physical Lead (physical_leads)
+      if (req.order.leads_id) {
+        const parsedBatch =
+          trimmedBatch !== "" && Number.isFinite(Number(trimmedBatch))
+            ? Number(trimmedBatch)
+            : null;
+        const leadPayload: Record<string, any> = {
+          full_name: trimmedName || null,
+          phone: trimmedPhone || null,
+          email: trimmedEmail || null,
+          batch_no: parsedBatch,
+          updated_at: nowIso,
+        };
+
+        // Only set is_confirmed = true if not already confirmed
+        if (!req.order.linked_is_confirmed) {
+          leadPayload.is_confirmed = true;
+        }
+
+        const { error: leadErr } = await supabase
+          .from("physical_leads")
+          .update(leadPayload)
+          .eq("id", req.order.leads_id);
+
+        if (leadErr) {
+          pushToast("error", "Physical lead update failed", leadErr.message);
+          return;
+        }
+      }
+
+      // 3. Update orders_v2
+      orderPayload.full_name = trimmedName || null;
+      orderPayload.whatsapp_number = trimmedPhone || null;
+      orderPayload.email = trimmedEmail || null;
+      orderPayload.order_name = trimmedOrderName || null;
+      orderPayload.locked_price = nextLocked;
+      orderPayload.paid_amount = nextPaid;
+      orderPayload.pending_amount = 0;
+    }
+
     const { error } = await supabase
       .from("orders_v2")
-      .update(payload)
+      .update(orderPayload)
       .eq("id", req.order.id);
-    if (error) return pushToast("error", "Update failed", error.message);
+
+    if (error) {
+      pushToast("error", "Order update failed", error.message);
+      return;
+    }
+
+    const newlyConfirmed =
+      approve &&
+      !!(req.order.enrollment_id || req.order.leads_id) &&
+      !req.order.linked_is_confirmed;
+
     pushToast(
       "success",
-      approve ? "Change approved & applied" : "Change request declined",
-      req.order.full_name || "Order"
+      approve
+        ? newlyConfirmed
+          ? "Approved, saved & confirmed"
+          : "Approved & saved to database"
+        : "Change request declined",
+      edited.full_name.trim() || req.order.full_name || "Order"
     );
-    fetchAll();
+    await fetchAll();
   };
 
   const handleDeleteAllDuplicates = async () => {
@@ -1598,49 +2123,28 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
       {activeTab === "moderation" && (
         <div className="space-y-4 sm:space-y-5 min-w-0">
           <div className="rounded-xl sm:rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#F37021] bg-white p-3.5 sm:p-5 space-y-3 shadow-2xs">
-            <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B]">
-              Parsed Change Requests ({changeRequests.length})
-            </h3>
-            <div className="divide-y divide-[#EBF0FA] max-h-72 overflow-y-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B]">
+                  Parsed Change Requests ({changeRequests.length})
+                </h3>
+                <p className="text-[11px] sm:text-xs text-[#5A6A85]">
+                  Edit any field directly before approving to sync changes with{" "}
+                  <code>orders_v2</code> and confirm unconfirmed bookings.
+                </p>
+              </div>
+            </div>
+            <div className="divide-y divide-[#EBF0FA] max-h-[600px] overflow-y-auto">
               {changeRequests.map((req) => (
-                <div
-                  key={req.order.id}
-                  className="py-2.5 sm:py-3 flex flex-wrap items-start justify-between gap-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#1E293B] truncate">
-                      {req.order.full_name} · {req.order.order_name}
-                    </p>
-                    <div className="mt-1 space-y-0.5">
-                      {req.changes.map((c, i) => (
-                        <p key={i} className="text-[11px] text-[#334155]">
-                          <strong>{c.field}:</strong> {c.oldVal} →{" "}
-                          <span className="font-bold text-[#1B3B8B]">
-                            {c.newVal}
-                          </span>
-                        </p>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex gap-1.5 shrink-0">
-                    <button
-                      onClick={() => handleResolveChangeRequest(req, true)}
-                      className="px-3 py-1.5 rounded-lg bg-[#1B3B8B] hover:bg-[#142B6F] text-white text-[11px] font-bold"
-                    >
-                      Approve
-                    </button>
-                    <button
-                      onClick={() => handleResolveChangeRequest(req, false)}
-                      className="px-3 py-1.5 rounded-lg bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA] text-[11px] font-bold"
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </div>
+                <ModerationRequestCard
+                  key={`${req.order.id}-${req.order.updated_at || ""}`}
+                  req={req}
+                  onResolve={handleResolveChangeRequest}
+                />
               ))}
               {changeRequests.length === 0 && (
                 <p className="text-xs text-[#5A6A85] py-6 text-center">
-                  No pending change requests in this date range.
+                  No pending change requests.
                 </p>
               )}
             </div>
@@ -1805,10 +2309,11 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
             <table className="w-full table-fixed text-[10px] sm:text-xs text-left">
               <thead>
                 <tr className="border-b border-[#DCE5F7] bg-[#EEF3FC] text-[#1B3B8B] uppercase text-[8px] sm:text-[10px] font-bold">
-                  <th className="w-[26%] px-2 py-2">Lead</th>
-                  <th className="w-[22%] px-1.5 py-2">Phone</th>
-                  <th className="w-[24%] px-1.5 py-2">Course</th>
-                  <th className="w-[16%] px-1.5 py-2">Source</th>
+                  <th className="w-[20%] px-2 py-2">Lead</th>
+                  <th className="w-[18%] px-1.5 py-2">Phone</th>
+                  <th className="w-[20%] px-1.5 py-2">Course</th>
+                  <th className="w-[18%] px-1.5 py-2">Batch</th>
+                  <th className="w-[12%] px-1.5 py-2">Source</th>
                   <th className="w-[12%] px-1.5 py-2">Status</th>
                 </tr>
               </thead>
@@ -1823,6 +2328,9 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                     </td>
                     <td className="px-1.5 py-2 font-bold truncate">
                       {d.matchedCourse}
+                    </td>
+                    <td className="px-1.5 py-2 text-[#1B3B8B] font-semibold truncate">
+                      {d.matchedBatch}
                     </td>
                     <td className="px-1.5 py-2 truncate">
                       <span className="rounded bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA] px-1.5 py-0.5 text-[9px] font-bold">
@@ -1839,7 +2347,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                 {duplicates.length === 0 && (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={6}
                       className="py-8 text-center text-xs text-[#5A6A85]"
                     >
                       No duplicate leads found.

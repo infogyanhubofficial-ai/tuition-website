@@ -16,8 +16,6 @@ import {
   Landmark,
   Layers,
   Loader2,
-  Lock,
-  LogOut,
   Menu,
   Pencil,
   PiggyBank,
@@ -77,6 +75,7 @@ type AccountingSubType =
   | "BONUS"
   | "NISCHAL"
   | "DIPESH"
+  | "JOINT"
   | "OFFICE"
   | "PARKING"
   | "PIYUSH"
@@ -139,6 +138,7 @@ const SUB_TYPE_LABELS: Record<AccountingSubType, string> = {
   BONUS: "Bonus",
   NISCHAL: "Nischal",
   DIPESH: "Dipesh",
+  JOINT: "Joint",
   OFFICE: "Office",
   PARKING: "Parking",
   PIYUSH: "Piyush",
@@ -178,7 +178,7 @@ const CATEGORY_RULES: Record<AccountingCategory, CategoryRule> = {
     label: "Owner withdrawal",
     requiresSyllabus: false,
     requiresBatch: false,
-    subTypeOptions: ["NISCHAL", "DIPESH"],
+    subTypeOptions: ["NISCHAL", "DIPESH", "JOINT"],
     subTypeRequired: true,
   },
   SALARY: {
@@ -224,7 +224,7 @@ const CATEGORY_PILL_STYLES: Record<AccountingCategory, string> = {
   COURSE_INCOME: "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100",
   OTHER_INCOME: "bg-sky-50 text-[#1B3B8B] border-sky-200 hover:bg-sky-100",
   OWNER_INVESTMENT: "bg-indigo-50 text-[#1B3B8B] border-indigo-200 hover:bg-indigo-100",
-  OWNER_WITHDRAWAL: "bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100",
+  OWNER_WITHDRAWAL: "bg-blue-50 text-[#1B3B8B] border-blue-200 hover:bg-blue-100",
   TUTOR_PAYMENT: "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100",
   SALARY: "bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100",
   RENT: "bg-orange-50 text-[#C85512] border-orange-200 hover:bg-orange-100",
@@ -759,6 +759,8 @@ function useSupabase() {
 function useAnalytics(rows: Transaction[], syllabi: Syllabus[]) {
   return useMemo(() => {
     const acct = rows.filter((r) => r.is_accounting);
+    // Exclude OUTSTANDING (due payments) from all accounting overviews
+    const settledAcct = acct.filter((r) => r.accounting_status !== "OUTSTANDING");
 
     const PNL_INCOME: AccountingCategory[] = ["COURSE_INCOME", "OTHER_INCOME"];
     const PNL_EXPENSE: AccountingCategory[] = [
@@ -770,10 +772,10 @@ function useAnalytics(rows: Transaction[], syllabi: Syllabus[]) {
       "MARKETING",
     ];
 
-    const totalIncome = acct
+    const totalIncome = settledAcct
       .filter((r) => PNL_INCOME.includes(r.category))
       .reduce((s, r) => s + r.amount, 0);
-    const totalExpense = acct
+    const totalExpense = settledAcct
       .filter((r) => PNL_EXPENSE.includes(r.category))
       .reduce((s, r) => s + r.amount, 0);
     const netProfit = totalIncome - totalExpense;
@@ -794,6 +796,7 @@ function useAnalytics(rows: Transaction[], syllabi: Syllabus[]) {
 
     const currentCash = cashIncome + cashInvestment - cashWithdrawal - cashExpense;
 
+    // OUTSTANDING kept strictly for KPI maths (Payable, Net Balance, Net Profit)
     const outstanding = acct.filter((r) => r.accounting_status === "OUTSTANDING");
     const outReceivable = outstanding
       .filter((r) => INCOME_CATEGORIES.includes(r.category))
@@ -822,6 +825,9 @@ function useAnalytics(rows: Transaction[], syllabi: Syllabus[]) {
     >();
 
     rows.forEach((t) => {
+      // Do not count OUTSTANDING (due) payments in course/batch overview
+      if (t.accounting_status === "OUTSTANDING") return;
+
       const isAllocatedMarketing = t.category === "MARKETING" && t.is_accounting === false;
       const isDirectCoursePnl =
         (t.category === "COURSE_INCOME" || t.category === "TUTOR_PAYMENT") &&
@@ -893,61 +899,79 @@ function useAnalytics(rows: Transaction[], syllabi: Syllabus[]) {
       }))
       .sort((a, b) => b.profit - a.profit);
 
+    // Expense Breakdown (excludes OUTSTANDING and OWNER_WITHDRAWAL)
     const expenseData = [
       {
         name: "Tutor",
-        value: acct
+        value: settledAcct
           .filter((r) => r.category === "TUTOR_PAYMENT")
           .reduce((s, r) => s + r.amount, 0),
       },
       {
         name: "Salary",
-        value: acct
+        value: settledAcct
           .filter((r) => r.category === "SALARY")
           .reduce((s, r) => s + r.amount, 0),
       },
       {
         name: "Rent",
-        value: acct
+        value: settledAcct
           .filter((r) => r.category === "RENT")
           .reduce((s, r) => s + r.amount, 0),
       },
       {
         name: "Marketing",
-        value: acct
+        value: settledAcct
           .filter((r) => r.category === "MARKETING")
           .reduce((s, r) => s + r.amount, 0),
       },
       {
         name: "Office",
-        value: acct
+        value: settledAcct
           .filter((r) => r.category === "OFFICE_EXPENSE")
           .reduce((s, r) => s + r.amount, 0),
       },
       {
         name: "Misc",
-        value: acct
+        value: settledAcct
           .filter((r) => r.category === "MISCELLANEOUS")
           .reduce((s, r) => s + r.amount, 0),
       },
     ].filter((d) => d.value > 0);
 
+    // Monthly Revenue vs Expense vs Withdrawal (excludes OUTSTANDING; withdrawals tracked separately)
     const monthMap = new Map<
       string,
-      { month: string; revenue: number; expense: number; profit: number }
+      {
+        month: string;
+        revenue: number;
+        expense: number;
+        withdrawal: number;
+        profit: number;
+      }
     >();
 
-    acct.forEach((t) => {
-      if (!PNL_INCOME.includes(t.category) && !PNL_EXPENSE.includes(t.category)) return;
+    settledAcct.forEach((t) => {
+      const isIncome = PNL_INCOME.includes(t.category);
+      const isExpense = PNL_EXPENSE.includes(t.category);
+      const isWithdrawal = t.category === "OWNER_WITHDRAWAL";
+      if (!isIncome && !isExpense && !isWithdrawal) return;
 
       const bsInfo = toBsMonthLabel(t.transaction_date);
       const key = bsInfo.key;
       if (!monthMap.has(key)) {
-        monthMap.set(key, { month: bsInfo.label, revenue: 0, expense: 0, profit: 0 });
+        monthMap.set(key, {
+          month: bsInfo.label,
+          revenue: 0,
+          expense: 0,
+          withdrawal: 0,
+          profit: 0,
+        });
       }
       const m = monthMap.get(key)!;
-      if (PNL_INCOME.includes(t.category)) m.revenue += t.amount;
-      else if (PNL_EXPENSE.includes(t.category)) m.expense += t.amount;
+      if (isIncome) m.revenue += t.amount;
+      else if (isExpense) m.expense += t.amount;
+      else if (isWithdrawal) m.withdrawal += t.amount;
       m.profit = m.revenue - m.expense;
     });
 
@@ -968,17 +992,20 @@ function useAnalytics(rows: Transaction[], syllabi: Syllabus[]) {
 
     const overallMargin = totalIncome > 0 ? netProfit / totalIncome : 0;
 
-    const nischalInv = acct
+    const nischalInv = settledAcct
       .filter((r) => r.category === "OWNER_INVESTMENT" && r.sub_type === "NISCHAL")
       .reduce((s, r) => s + r.amount, 0);
-    const nischalWith = acct
+    const nischalWith = settledAcct
       .filter((r) => r.category === "OWNER_WITHDRAWAL" && r.sub_type === "NISCHAL")
       .reduce((s, r) => s + r.amount, 0);
-    const dipeshInv = acct
+    const dipeshInv = settledAcct
       .filter((r) => r.category === "OWNER_INVESTMENT" && r.sub_type === "DIPESH")
       .reduce((s, r) => s + r.amount, 0);
-    const dipeshWith = acct
+    const dipeshWith = settledAcct
       .filter((r) => r.category === "OWNER_WITHDRAWAL" && r.sub_type === "DIPESH")
+      .reduce((s, r) => s + r.amount, 0);
+    const jointWith = settledAcct
+      .filter((r) => r.category === "OWNER_WITHDRAWAL" && r.sub_type === "JOINT")
       .reduce((s, r) => s + r.amount, 0);
 
     return {
@@ -996,6 +1023,7 @@ function useAnalytics(rows: Transaction[], syllabi: Syllabus[]) {
       monthlyTrends,
       nischal: { inv: nischalInv, with: nischalWith, net: nischalInv - nischalWith },
       dipesh: { inv: dipeshInv, with: dipeshWith, net: dipeshInv - dipeshWith },
+      joint: { with: jointWith },
       rows: acct,
     };
   }, [rows, syllabi]);
@@ -1084,6 +1112,7 @@ function BatchAccountSheetModal({
     return allRows
       .filter(
         (r) =>
+          r.accounting_status !== "OUTSTANDING" &&
           r.syllabus_id === batchItem.syllabusId &&
           r.batch_name === batchItem.batch &&
           ((r.category === "MARKETING" && r.is_accounting === false) ||
@@ -1096,21 +1125,15 @@ function BatchAccountSheetModal({
   const summary = useMemo(() => {
     let courseIncome = 0;
     let tutorPaid = 0;
-    let tutorOutstanding = 0;
     let marketing = 0;
 
     batchTransactions.forEach((tx) => {
       if (tx.category === "COURSE_INCOME") courseIncome += tx.amount;
-      else if (tx.category === "TUTOR_PAYMENT") {
-        if (tx.accounting_status === "OUTSTANDING") tutorOutstanding += tx.amount;
-        else tutorPaid += tx.amount;
-      } else if (tx.category === "MARKETING") {
-        marketing += tx.amount;
-      }
+      else if (tx.category === "TUTOR_PAYMENT") tutorPaid += tx.amount;
+      else if (tx.category === "MARKETING") marketing += tx.amount;
     });
 
-    const totalTutor = tutorPaid + tutorOutstanding;
-    const totalDirectCost = totalTutor + marketing;
+    const totalDirectCost = tutorPaid + marketing;
     const netProfit = courseIncome - totalDirectCost;
     const margin = courseIncome > 0 ? netProfit / courseIncome : 0;
     const roi = marketing > 0 ? courseIncome / marketing : 0;
@@ -1118,8 +1141,6 @@ function BatchAccountSheetModal({
     return {
       courseIncome,
       tutorPaid,
-      tutorOutstanding,
-      totalTutor,
       marketing,
       totalDirectCost,
       netProfit,
@@ -1164,12 +1185,9 @@ function BatchAccountSheetModal({
               </p>
             </div>
             <div className="bg-white border border-[#DCE5F7] border-t-4 border-t-[#B23B3B] rounded-xl p-2.5 sm:p-3">
-              <p className="text-[9px] font-bold uppercase text-[#5A6A85]">Tutor Cost</p>
+              <p className="text-[9px] font-bold uppercase text-[#5A6A85]">Tutor Paid</p>
               <p className="text-xs sm:text-base font-mono font-bold text-[#B23B3B] mt-0.5 truncate">
-                {money(summary.totalTutor)}
-              </p>
-              <p className="text-[9px] font-mono text-[#5A6A85] truncate">
-                Paid {money(summary.tutorPaid)} · Due {money(summary.tutorOutstanding)}
+                {money(summary.tutorPaid)}
               </p>
             </div>
             <div className="bg-white border border-[#DCE5F7] border-t-4 border-t-[#F37021] rounded-xl p-2.5 sm:p-3">
@@ -1209,12 +1227,9 @@ function BatchAccountSheetModal({
                 </span>
               </div>
               <div className="px-3 py-2 flex justify-between">
-                <span className="font-semibold text-[#334155]">
-                  Less: Tutor Payment (Paid {money(summary.tutorPaid)} + Due{" "}
-                  {money(summary.tutorOutstanding)})
-                </span>
+                <span className="font-semibold text-[#334155]">Less: Tutor Payment Paid</span>
                 <span className="font-mono font-bold text-[#B23B3B]">
-                  −{money(summary.totalTutor)}
+                  −{money(summary.tutorPaid)}
                 </span>
               </div>
               <div className="px-3 py-2 flex justify-between">
@@ -1279,9 +1294,7 @@ function BatchAccountSheetModal({
                       <td className="px-2 py-2 truncate">
                         <span
                           className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
-                            tx.accounting_status === "OUTSTANDING"
-                              ? "bg-[#F3DAD6] text-[#B23B3B]"
-                              : !tx.is_accounting
+                            !tx.is_accounting
                               ? "bg-[#FFF4EB] text-[#F37021]"
                               : "bg-[#DCEEE6] text-[#1E8F6F]"
                           }`}
@@ -1303,7 +1316,7 @@ function BatchAccountSheetModal({
                 {batchTransactions.length === 0 && (
                   <tr>
                     <td colSpan={4} className="p-6 text-center text-xs text-[#5A6A85]">
-                      No transactions found for this batch.
+                      No settled transactions found for this batch.
                     </td>
                   </tr>
                 )}
@@ -1580,9 +1593,9 @@ function AccountsManager({ supabase }: { supabase: any }) {
       .filter((r) => {
         if (String(r.syllabus_id) !== courseId || r.batch_name !== batchName) return false;
         if (r.category !== category) return false;
-        if (isTutor) return r.accounting_status === "OUTSTANDING";
+        if (isTutor) return r.accounting_status !== "OUTSTANDING";
         if (isMarketing) return r.is_accounting === false;
-        return true;
+        return r.accounting_status !== "OUTSTANDING";
       })
       .sort((a, b) => (a.transaction_date < b.transaction_date ? 1 : -1));
 
@@ -1590,7 +1603,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
       const tx = matching[0];
       const updatePayload: Partial<Transaction> = { amount: newValue };
       if (isTutor) {
-        updatePayload.accounting_status = "OUTSTANDING";
+        updatePayload.accounting_status = "CURRENT";
         updatePayload.is_accounting = true;
       } else if (isMarketing) {
         updatePayload.is_accounting = false;
@@ -1616,7 +1629,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
       const payload = {
         transaction_date: formatAdYmd(new Date()),
         category,
-        accounting_status: isTutor ? "OUTSTANDING" : "CURRENT",
+        accounting_status: "CURRENT",
         syllabus_id: Number(courseId),
         batch_name: batchName,
         sub_type: subType,
@@ -1721,7 +1734,10 @@ function AccountsManager({ supabase }: { supabase: any }) {
     );
   }
 
-  const ownerWithdrawn = globalAnalytics.nischal.with + globalAnalytics.dipesh.with;
+  const ownerWithdrawn =
+    globalAnalytics.nischal.with +
+    globalAnalytics.dipesh.with +
+    globalAnalytics.joint.with;
   const allTimeNetProfit = ownerWithdrawn + globalAnalytics.expectedCash;
   const totalOutstandingReceivable = vatReceivable + bookingDueReceivable.amount;
   const netBalance = globalAnalytics.expectedCash + totalOutstandingReceivable;
@@ -1767,8 +1783,8 @@ function AccountsManager({ supabase }: { supabase: any }) {
             title="Current Cash"
             value={money(globalAnalytics.currentCash)}
             icon={<Wallet size={13} />}
-            color="#22C55E"
-            accent="blue"
+            color={globalAnalytics.currentCash < 0 ? "#DC2626" : "#22C55E"}
+            accent={globalAnalytics.currentCash < 0 ? "danger" : "blue"}
           />
           <MetricCard
             title="Profit Margin"
@@ -1781,9 +1797,9 @@ function AccountsManager({ supabase }: { supabase: any }) {
             title="Net Balance"
             value={money(netBalance)}
             icon={<PiggyBank size={13} />}
-            color="#8A6416"
+            color={netBalance < 0 ? "#DC2626" : "#8A6416"}
             subtext="Cash − Payables + Receivables"
-            accent="blue"
+            accent={netBalance < 0 ? "danger" : "blue"}
           />
           <MetricCard
             title="Receivable"
@@ -2032,9 +2048,11 @@ function AccountsManager({ supabase }: { supabase: any }) {
             <div className="flex items-center justify-between mb-2">
               <div>
                 <h3 className="font-sans text-xs sm:text-lg font-bold text-[#1B3B8B]">
-                  Monthly Revenue vs Expense
+                  Monthly Revenue vs Expense vs Withdrawal
                 </h3>
-                <p className="text-[10px] text-[#5A6A85]">All Time (BS Months)</p>
+                <p className="text-[10px] text-[#5A6A85]">
+                  All Time (BS Months · Nischal, Dipesh &amp; Joint)
+                </p>
               </div>
               <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#EEF3FC] border border-[#DCE5F7] text-[#1B3B8B]">
                 All Time
@@ -2072,13 +2090,19 @@ function AccountsManager({ supabase }: { supabase: any }) {
                   <Bar
                     dataKey="revenue"
                     name="Revenue"
-                    fill="#1B3B8B"
+                    fill="#1E8F6F"
                     radius={[4, 4, 0, 0]}
                   />
                   <Bar
                     dataKey="expense"
                     name="Expense"
                     fill="#F37021"
+                    radius={[4, 4, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="withdrawal"
+                    name="Withdrawal"
+                    fill="#2563EB"
                     radius={[4, 4, 0, 0]}
                   />
                 </BarChart>
@@ -2233,19 +2257,22 @@ function AccountsManager({ supabase }: { supabase: any }) {
                 Owner Withdrawals
               </h2>
               <p className="text-[11px] sm:text-sm text-[#5A6A85]">
-                Profit distribution (All Time)
+                Profit distribution &amp; joint savings (All Time)
               </p>
             </div>
             <div>
               {(() => {
                 const nW = globalAnalytics.nischal.with;
                 const dW = globalAnalytics.dipesh.with;
-                const totalWithdrawn = nW + dW;
+                const jW = globalAnalytics.joint.with;
+                const totalWithdrawn = nW + dW + jW;
+                // Comparison is strictly between Nischal and Dipesh only
                 const diff = Math.abs(nW - dW);
                 const behind = nW < dW ? "Nischal" : "Dipesh";
                 const pieData = [
                   { name: "Nischal", value: nW, fill: "#F37021" },
                   { name: "Dipesh", value: dW, fill: "#1B3B8B" },
+                  { name: "Joint (Savings)", value: jW, fill: "#1E8F6F" },
                 ].filter((d) => d.value > 0);
                 return (
                   <div
@@ -2260,7 +2287,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
                         <p className="text-xs font-mono font-bold text-[#F37021] mt-0.5 truncate">
                           {money(totalWithdrawn)}{" "}
                           <span className="text-[10px] font-sans font-medium text-[#5A6A85]">
-                            (N: {money(nW)} · D: {money(dW)})
+                            (N: {money(nW)} · D: {money(dW)} · Joint: {money(jW)})
                           </span>
                         </p>
                       </div>
@@ -2353,7 +2380,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
       {showAccountingView && (
         <CourseAccountingModal
           allRows={allRows}
-          courseStats={globalAnalytics.courseStats}
+          syllabi={syllabi}
           onClose={() => setShowAccountingView(false)}
         />
       )}
@@ -2371,18 +2398,43 @@ function AccountsManager({ supabase }: { supabase: any }) {
 }
 
 /* ============================================================================
-   CORE FINANCIAL OVERVIEW MODAL (COURSES ONLY)
+   CORE FINANCIAL OVERVIEW MODAL (COURSES ONLY WITH BS TIME FILTER)
 ============================================================================ */
 
 function CourseAccountingModal({
   allRows,
-  courseStats,
+  syllabi,
   onClose,
 }: {
   allRows: Transaction[];
-  courseStats: ReturnType<typeof useAnalytics>["courseStats"];
+  syllabi: Syllabus[];
   onClose: () => void;
 }) {
+  const currentBsMonth = useMemo(() => getBsMonthByOffset(0), []);
+  const previousBsMonth = useMemo(() => getBsMonthByOffset(-1), []);
+
+  const [dateRange, setDateRange] = useState<DateRangeOption>("ALL");
+  const [customRange, setCustomRange] = useState({ start: "", end: "" });
+
+  const filteredRows = useMemo(
+    () =>
+      filterRowsByDateRange(
+        allRows,
+        dateRange,
+        customRange,
+        currentBsMonth,
+        previousBsMonth
+      ),
+    [allRows, dateRange, customRange, currentBsMonth, previousBsMonth]
+  );
+
+  const activeDateRangeLabel = useMemo(
+    () => getDateRangeLabel(dateRange, customRange, currentBsMonth, previousBsMonth),
+    [dateRange, customRange, currentBsMonth, previousBsMonth]
+  );
+
+  const { courseStats } = useAnalytics(filteredRows, syllabi);
+
   const courseTotals = useMemo(() => {
     const revenue = courseStats.reduce((s, c) => s + c.revenue, 0);
     const tutor = courseStats.reduce((s, c) => s + c.tutor, 0);
@@ -2427,7 +2479,8 @@ function CourseAccountingModal({
       { month: string; inflow: number; outflow: number; netCashFlow: number }
     >();
 
-    allRows.forEach((t) => {
+    filteredRows.forEach((t) => {
+      if (t.accounting_status === "OUTSTANDING") return;
       if (!t.syllabus_id) return;
       const isAllocatedMarketing = t.category === "MARKETING" && t.is_accounting === false;
       const isDirectCoursePnl =
@@ -2457,7 +2510,7 @@ function CourseAccountingModal({
     return Array.from(map.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map((x) => x[1]);
-  }, [allRows]);
+  }, [filteredRows]);
 
   return (
     <div className="fixed inset-0 z-50 bg-[#1B3B8B]/40 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
@@ -2465,7 +2518,7 @@ function CourseAccountingModal({
         <div className="flex items-center justify-between px-3.5 py-3 sm:px-6 sm:py-4 bg-gradient-to-r from-[#1B3B8B] to-[#2552B8] text-white border-b-4 border-[#F37021] shrink-0">
           <div className="min-w-0">
             <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-[#FFB380]">
-              Courses Only · All Time
+              Courses Only · {activeDateRangeLabel}
             </p>
             <h2 className="text-sm sm:text-xl font-sans font-extrabold text-white truncate">
               Core Financial Overview
@@ -2477,6 +2530,46 @@ function CourseAccountingModal({
           >
             <X size={18} />
           </button>
+        </div>
+
+        {/* Time Filter Bar */}
+        <div className="px-3 sm:px-6 py-2.5 bg-white border-b border-[#DCE5F7] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="bg-[#F5F8FF] border border-[#DCE5F7] rounded-lg px-2.5 py-1.5 flex flex-wrap items-center gap-1.5">
+            <Calendar size={13} className="text-[#1B3B8B] shrink-0" />
+            <span className="text-[10px] uppercase font-bold text-[#1B3B8B]">BS:</span>
+            <select
+              value={dateRange}
+              onChange={(e) => setDateRange(e.target.value as DateRangeOption)}
+              className="text-[11px] bg-white border border-[#DCE5F7] rounded-md px-2 py-0.5 focus:border-[#F37021] focus:outline-none font-bold text-[#1B3B8B]"
+            >
+              <option value="ALL">All Time</option>
+              <option value="CURRENT_BS_MONTH">{currentBsMonth.label}</option>
+              <option value="PREVIOUS_BS_MONTH">{previousBsMonth.label}</option>
+              <option value="LAST_7_DAYS">7D</option>
+              <option value="LAST_15_DAYS">15D</option>
+              <option value="LAST_3_MONTHS">3M (BS)</option>
+              <option value="LAST_6_MONTHS">6M (BS)</option>
+              <option value="CUSTOM">Custom (BS)</option>
+            </select>
+            {dateRange === "CUSTOM" && (
+              <div className="flex flex-wrap items-center gap-1.5 bg-white rounded border border-[#DCE5F7] px-2 py-1">
+                <NepaliDateInput
+                  compact
+                  value={customRange.start}
+                  onChange={(ad) => setCustomRange((c) => ({ ...c, start: ad }))}
+                />
+                <span className="text-[#5A6A85] text-[9px] font-bold">to</span>
+                <NepaliDateInput
+                  compact
+                  value={customRange.end}
+                  onChange={(ad) => setCustomRange((c) => ({ ...c, end: ad }))}
+                />
+              </div>
+            )}
+          </div>
+          <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#FFF4EB] border border-[#FFD8BA] text-[#F37021]">
+            {activeDateRangeLabel}
+          </span>
         </div>
 
         <div className="overflow-y-auto p-3 sm:p-6 space-y-4 sm:space-y-6">
@@ -2581,7 +2674,7 @@ function CourseAccountingModal({
                   </ResponsiveContainer>
                 ) : (
                   <div className="h-full flex items-center justify-center text-xs text-[#5A6A85] italic">
-                    No course data.
+                    No course data for {activeDateRangeLabel}.
                   </div>
                 )}
               </div>
@@ -2728,7 +2821,7 @@ function CourseAccountingModal({
                 </ResponsiveContainer>
               ) : (
                 <div className="h-full flex items-center justify-center text-xs text-[#5A6A85] italic">
-                  No monthly data.
+                  No monthly data for {activeDateRangeLabel}.
                 </div>
               )}
             </div>
@@ -2759,16 +2852,27 @@ function MetricCard({
   subtext?: string;
   color?: string;
   trend?: "up" | "down";
-  accent?: "blue" | "orange";
+  accent?: "blue" | "orange" | "danger";
   onClick?: () => void;
 }) {
-  const topBorder = accent === "orange" ? "border-t-[#F37021]" : "border-t-[#1B3B8B]";
+  const topBorder =
+    accent === "danger"
+      ? "border-t-[#DC2626]"
+      : accent === "orange"
+      ? "border-t-[#F37021]"
+      : "border-t-[#1B3B8B]";
+  const cardBg =
+    accent === "danger" ? "bg-[#FEF2F2] border-[#FECACA]" : "bg-white border-[#DCE5F7]";
   const iconBg =
-    accent === "orange" ? "bg-[#FFF4EB] text-[#F37021]" : "bg-[#EEF3FC] text-[#1B3B8B]";
+    accent === "danger"
+      ? "bg-[#FEE2E2] text-[#DC2626]"
+      : accent === "orange"
+      ? "bg-[#FFF4EB] text-[#F37021]"
+      : "bg-[#EEF3FC] text-[#1B3B8B]";
 
   return (
     <div
-      className={`rounded-xl border border-[#DCE5F7] border-t-4 ${topBorder} bg-white p-2.5 sm:p-5 shadow-2xs flex flex-col justify-center min-w-0 transition-all duration-200 ${
+      className={`rounded-xl border border-t-4 ${cardBg} ${topBorder} p-2.5 sm:p-5 shadow-2xs flex flex-col justify-center min-w-0 transition-all duration-200 ${
         onClick ? "cursor-pointer hover:shadow-sm hover:border-[#F37021]/50" : ""
       }`}
       onClick={onClick}
@@ -2861,7 +2965,8 @@ function LedgerSection({
     [ledgerDateRange, ledgerCustomRange, currentBsMonth, previousBsMonth]
   );
 
-  const baseFilteredRows = useMemo(() => {
+  // Filtered by date, untraced, and status (before type/category) so flow insight pills stay clickable & accurate
+  const dateAndStatusRows = useMemo(() => {
     let filtered = filterRowsByDateRange(
       rows,
       ledgerDateRange,
@@ -2879,11 +2984,6 @@ function LedgerSection({
           (r: Transaction) => r.accounting_status === externalStatus
         );
       }
-      if (externalType !== "ALL") {
-        filtered = filtered.filter(
-          (r: Transaction) => deriveTransactionType(r.category) === externalType
-        );
-      }
     }
 
     return filtered;
@@ -2895,8 +2995,16 @@ function LedgerSection({
     previousBsMonth,
     showUntracedOnly,
     externalStatus,
-    externalType,
   ]);
+
+  const baseFilteredRows = useMemo(() => {
+    if (!showUntracedOnly && externalType !== "ALL") {
+      return dateAndStatusRows.filter(
+        (r: Transaction) => deriveTransactionType(r.category) === externalType
+      );
+    }
+    return dateAndStatusRows;
+  }, [dateAndStatusRows, showUntracedOnly, externalType]);
 
   const visibleRows = useMemo(() => {
     const filtered =
@@ -2909,16 +3017,28 @@ function LedgerSection({
       .sort((a: any, b: any) => (a.transaction_date < b.transaction_date ? 1 : -1));
   }, [baseFilteredRows, externalCategory]);
 
+  // Separate Income, Expense, and Withdrawal (excluding OUTSTANDING unless explicitly filtering OUTSTANDING)
   const flow = useMemo(() => {
-    let incoming = 0;
-    let outgoing = 0;
-    visibleRows.forEach((r: Transaction) => {
+    let income = 0;
+    let expense = 0;
+    let withdrawal = 0;
+    dateAndStatusRows.forEach((r: Transaction) => {
+      if (externalStatus !== "OUTSTANDING" && r.accounting_status === "OUTSTANDING") {
+        return;
+      }
       const t = deriveTransactionType(r.category);
-      if (t === "EXPENSE" || t === "WITHDRAWAL") outgoing += r.amount;
-      else incoming += r.amount;
+      if (t === "INCOME") income += r.amount;
+      else if (t === "EXPENSE") expense += r.amount;
+      else if (t === "WITHDRAWAL") withdrawal += r.amount;
     });
-    return { incoming, outgoing };
-  }, [visibleRows]);
+    return { income, expense, withdrawal };
+  }, [dateAndStatusRows, externalStatus]);
+
+  const toggleFlowFilter = (targetType: Exclude<TransactionType, "ALL">) => {
+    setShowUntracedOnly(false);
+    setExternalCategory("ALL");
+    setExternalType(externalType === targetType ? "ALL" : targetType);
+  };
 
   const categoryTotals = useMemo(() => {
     const map = new Map<AccountingCategory, number>();
@@ -3320,12 +3440,43 @@ function LedgerSection({
         <div className="flex flex-col gap-2 px-3 sm:px-4 py-2 sm:py-3 border-b border-[#DCE5F7] bg-[#F8FAFF]">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] font-mono font-bold text-[#1E8F6F] bg-[#DCEEE6] border border-[#C3E3D5] px-2 py-0.5 rounded-md whitespace-nowrap">
-                ▲ +{money(flow.incoming)}
-              </span>
-              <span className="text-[11px] font-mono font-bold text-[#B23B3B] bg-[#F3DAD6] border border-[#EAC2BC] px-2 py-0.5 rounded-md whitespace-nowrap">
-                ▼ −{money(flow.outgoing)}
-              </span>
+              <button
+                type="button"
+                onClick={() => toggleFlowFilter("INCOME")}
+                title="Click to filter Income transactions"
+                className={`text-[11px] font-mono font-bold text-[#1E8F6F] bg-[#DCEEE6] border border-[#C3E3D5] px-2 py-0.5 rounded-md whitespace-nowrap cursor-pointer transition-all hover:bg-[#CFE8DC] ${
+                  !showUntracedOnly && externalType === "INCOME"
+                    ? "ring-2 ring-[#1E8F6F] ring-offset-1"
+                    : ""
+                }`}
+              >
+                ▲ +{money(flow.income)}
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleFlowFilter("EXPENSE")}
+                title="Click to filter Expense transactions"
+                className={`text-[11px] font-mono font-bold text-[#B23B3B] bg-[#F3DAD6] border border-[#EAC2BC] px-2 py-0.5 rounded-md whitespace-nowrap cursor-pointer transition-all hover:bg-[#ECCBC6] ${
+                  !showUntracedOnly && externalType === "EXPENSE"
+                    ? "ring-2 ring-[#B23B3B] ring-offset-1"
+                    : ""
+                }`}
+              >
+                ▼ −{money(flow.expense)}
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleFlowFilter("WITHDRAWAL")}
+                title="Click to filter Owner Withdrawal transactions"
+                className={`inline-flex items-center gap-1 text-[11px] font-mono font-bold text-[#1D4ED8] bg-[#DBEAFE] border border-[#BFDBFE] px-2 py-0.5 rounded-md whitespace-nowrap cursor-pointer transition-all hover:bg-[#BFDBFE] ${
+                  !showUntracedOnly && externalType === "WITHDRAWAL"
+                    ? "ring-2 ring-[#2563EB] ring-offset-1"
+                    : ""
+                }`}
+              >
+                <Wallet size={11} className="shrink-0" />
+                <span>{money(flow.withdrawal)}</span>
+              </button>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
@@ -3453,7 +3604,8 @@ function LedgerSection({
           <div className="flex flex-col gap-1.5 sm:gap-2 p-2 sm:p-4">
             {visibleRows.map((r: Transaction) => {
               const type = deriveTransactionType(r.category);
-              const isOutflow = type === "EXPENSE" || type === "WITHDRAWAL";
+              const isExpense = type === "EXPENSE";
+              const isWithdrawal = type === "WITHDRAWAL";
               const rowStyle = !r.is_accounting
                 ? "ring-1 ring-[#F37021] border-[#FFD8BA] bg-[#FFFBF7]"
                 : "border-[#DCE5F7] hover:border-[#B9CCF0]";
@@ -3469,7 +3621,11 @@ function LedgerSection({
                 <div
                   key={r.id}
                   className={`group bg-white border rounded-lg sm:rounded-xl p-2 sm:p-4 flex items-center justify-between gap-2 sm:gap-4 transition-all ${rowStyle} border-l-4 ${
-                    isOutflow ? "border-l-[#B23B3B]" : "border-l-[#1E8F6F]"
+                    isWithdrawal
+                      ? "border-l-[#2563EB]"
+                      : isExpense
+                      ? "border-l-[#B23B3B]"
+                      : "border-l-[#1E8F6F]"
                   }`}
                 >
                   <div className="min-w-0 flex-1">
@@ -3484,6 +3640,8 @@ function LedgerSection({
                               ? "bg-[#EAF0FC] text-[#1B3B8B]"
                               : r.sub_type === "PHYSICAL" || r.sub_type === "PARKING"
                               ? "bg-[#FFF4EB] text-[#F37021]"
+                              : r.sub_type === "JOINT"
+                              ? "bg-[#DCEEE6] text-[#1E8F6F]"
                               : r.sub_type === "PIYUSH" || r.sub_type === "PRIYA_MAM"
                               ? "bg-purple-100 text-purple-800"
                               : "bg-[#EEF3FC] text-[#1B3B8B]"
@@ -3518,10 +3676,14 @@ function LedgerSection({
                   <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                     <p
                       className={`font-mono font-bold text-xs sm:text-base whitespace-nowrap ${
-                        isOutflow ? "text-[#B23B3B]" : "text-[#1E8F6F]"
+                        isWithdrawal
+                          ? "text-[#1D4ED8]"
+                          : isExpense
+                          ? "text-[#B23B3B]"
+                          : "text-[#1E8F6F]"
                       }`}
                     >
-                      {isOutflow ? "−" : "+"}
+                      {isWithdrawal || isExpense ? "−" : "+"}
                       {money(r.amount)}
                     </p>
                     <div className="flex items-center gap-0.5">
@@ -3583,13 +3745,14 @@ function ReportsModal({
 
   const REPORT_LIST = [
     { id: 0, title: "Tutor Dues", question: "Paid vs owed" },
-    { id: 1, title: "Withdrawals", question: "Nischal vs Dipesh" },
+    { id: 1, title: "Withdrawals", question: "Nischal, Dipesh & Joint" },
     { id: 2, title: "Rent", question: "Monthly rent" },
     { id: 3, title: "Salary", question: "Monthly salary" },
     { id: 4, title: "Monthly P&L", question: "Income, expenses & margin" },
     { id: 5, title: "Cash Flow", question: "Opening & closing cash" },
   ];
 
+  // Tab 0 (Tutor Dues): keeps OUTSTANDING so due payments are visible & editable here
   const tutorRows = useMemo(() => {
     const map = new Map<
       string,
@@ -3635,9 +3798,14 @@ function ReportsModal({
 
   const totalOutstanding = tutorRows.reduce((s, r) => s + r.outstanding, 0);
 
+  const settledRows = useMemo(
+    () => allRows.filter((r) => r.accounting_status !== "OUTSTANDING"),
+    [allRows]
+  );
+
   const owners = useMemo(() => {
     const sum = (cat: AccountingCategory, who: string) =>
-      allRows
+      settledRows
         .filter((r) => r.category === cat && r.sub_type === who)
         .reduce((s, r) => s + r.amount, 0);
     const n = {
@@ -3648,22 +3816,26 @@ function ReportsModal({
       with: sum("OWNER_WITHDRAWAL", "DIPESH"),
       inv: sum("OWNER_INVESTMENT", "DIPESH"),
     };
+    const j = {
+      with: sum("OWNER_WITHDRAWAL", "JOINT"),
+    };
+    // Comparison is strictly between Nischal and Dipesh only
     const diff = n.with - d.with;
     const leader = diff > 0 ? "Nischal" : diff < 0 ? "Dipesh" : null;
     const behind = leader === "Nischal" ? "Dipesh" : leader === "Dipesh" ? "Nischal" : null;
-    return { n, d, diff, leader, behind, totalWithdrawn: n.with + d.with };
-  }, [allRows]);
+    return { n, d, j, diff, leader, behind, totalWithdrawn: n.with + d.with + j.with };
+  }, [settledRows]);
 
-  const withs = allRows
+  const withs = settledRows
     .filter((x) => x.category === "OWNER_WITHDRAWAL")
     .sort((a, b) => (a.transaction_date < b.transaction_date ? 1 : -1));
 
   const rentRows = useMemo(
     () =>
-      allRows
+      settledRows
         .filter((x) => x.category === "RENT")
         .sort((a, b) => (a.transaction_date < b.transaction_date ? 1 : -1)),
-    [allRows]
+    [settledRows]
   );
 
   const isCurrentMonthRentPaid = useMemo(
@@ -3674,10 +3846,10 @@ function ReportsModal({
 
   const salaryRows = useMemo(
     () =>
-      allRows
+      settledRows
         .filter((x) => x.category === "SALARY")
         .sort((a, b) => (a.transaction_date < b.transaction_date ? 1 : -1)),
-    [allRows]
+    [settledRows]
   );
 
   const isCurrentMonthSalaryPaid = useMemo(
@@ -3686,7 +3858,7 @@ function ReportsModal({
   );
   const totalSalaryPaid = salaryRows.reduce((s, r) => s + r.amount, 0);
 
-  // 1. Monthly Profit & Loss Statement (by BS Month, is_accounting === true)
+  // 1. Monthly Profit & Loss Statement (by BS Month, is_accounting === true, excludes OUTSTANDING & OWNER_WITHDRAWAL)
   const monthlyPnl = useMemo(() => {
     const PNL_INCOME: AccountingCategory[] = ["COURSE_INCOME", "OTHER_INCOME"];
     const PNL_EXPENSE: AccountingCategory[] = [
@@ -3697,7 +3869,7 @@ function ReportsModal({
       "MISCELLANEOUS",
       "MARKETING",
     ];
-    const acct = allRows.filter(
+    const acct = settledRows.filter(
       (r) =>
         r.is_accounting === true &&
         (PNL_INCOME.includes(r.category) || PNL_EXPENSE.includes(r.category))
@@ -3820,7 +3992,7 @@ function ReportsModal({
     };
 
     return { months, totals, totalMargin, vsPrevMap };
-  }, [allRows]);
+  }, [settledRows]);
 
   // 2. Cash Flow Statement with Opening & Closing Balance (accounting_status === "CURRENT" & is_accounting === true)
   const cashFlowStatement = useMemo(() => {
@@ -4172,7 +4344,7 @@ function ReportsModal({
               </div>
             )}
 
-            {/* Tab 1: Owner Withdrawals (Shows Remarks) */}
+            {/* Tab 1: Owner Withdrawals (Shows Remarks & Joint Savings) */}
             {activeTab === 1 && (
               <div className="space-y-2.5 sm:space-y-3 min-w-0">
                 <div className="flex items-center justify-between gap-2">
@@ -4188,22 +4360,37 @@ function ReportsModal({
                     ? `${owners.behind} जीले ${money(Math.abs(owners.diff))} लिन बाँकी छ।`
                     : "हिसाब बराबर छ।"}
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   {[
-                    { n: "Nischal", v: owners.n },
-                    { n: "Dipesh", v: owners.d },
+                    { n: "Nischal", out: owners.n.with, inv: owners.n.inv, isJoint: false },
+                    { n: "Dipesh", out: owners.d.with, inv: owners.d.inv, isJoint: false },
+                    { n: "Joint (Savings)", out: owners.j.with, inv: null, isJoint: true },
                   ].map((o) => (
                     <div
                       key={o.n}
-                      className="bg-[#F8FAFF] p-2.5 border border-[#DCE5F7] rounded-lg text-xs min-w-0"
+                      className={`p-2.5 border rounded-lg text-xs min-w-0 ${
+                        o.isJoint
+                          ? "bg-[#F0FAF6] border-[#C3E3D5]"
+                          : "bg-[#F8FAFF] border-[#DCE5F7]"
+                      }`}
                     >
                       <p className="font-bold text-[#5A6A85] truncate">{o.n}</p>
-                      <p className="font-mono font-bold text-[#F37021] truncate">
-                        {money(o.v.with)} out
+                      <p
+                        className={`font-mono font-bold truncate ${
+                          o.isJoint ? "text-[#1E8F6F]" : "text-[#F37021]"
+                        }`}
+                      >
+                        {money(o.out)} {o.isJoint ? "saved" : "out"}
                       </p>
-                      <p className="font-mono text-[10px] text-[#1B3B8B] truncate">
-                        {money(o.v.inv)} in
-                      </p>
+                      {o.inv !== null ? (
+                        <p className="font-mono text-[10px] text-[#1B3B8B] truncate">
+                          {money(o.inv)} in
+                        </p>
+                      ) : (
+                        <p className="font-mono text-[10px] text-[#5A6A85] truncate">
+                          Joint pool
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -4220,7 +4407,9 @@ function ReportsModal({
                     <tbody className="divide-y divide-[#EBF0FA]">
                       {withs.map((w) => (
                         <tr key={w.id}>
-                          <td className="px-2 py-2 font-bold truncate">{w.sub_type}</td>
+                          <td className="px-2 py-2 font-bold truncate">
+                            {w.sub_type ? SUB_TYPE_LABELS[w.sub_type] || w.sub_type : "-"}
+                          </td>
                           <td className="px-2 py-2 font-mono text-[10px] truncate">
                             {toExactBsDateLabel(w.transaction_date)}
                           </td>
@@ -4230,7 +4419,13 @@ function ReportsModal({
                           >
                             {w.description || "—"}
                           </td>
-                          <td className="px-2 py-2 text-right font-mono font-bold text-[#F37021] truncate">
+                          <td
+                            className={`px-2 py-2 text-right font-mono font-bold truncate ${
+                              w.sub_type === "JOINT"
+                                ? "text-[#1E8F6F]"
+                                : "text-[#F37021]"
+                            }`}
+                          >
                             {money(w.amount)}
                           </td>
                         </tr>
@@ -4360,7 +4555,7 @@ function ReportsModal({
                       Monthly Profit &amp; Loss Statement
                     </h3>
                     <p className="text-[10px] sm:text-xs text-[#5A6A85]">
-                      By Nepali BS month (accounting entries only)
+                      By Nepali BS month (settled accounting entries only)
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -4710,103 +4905,14 @@ function ReportsModal({
 export default function AdminDashboard() {
   const supabase = useSupabase();
   const router = useRouter();
-
-  const [isLocked, setIsLocked] = useState(true);
-  const [loginUser, setLoginUser] = useState("");
-  const [loginPass, setLoginPass] = useState("");
-  const [loginError, setLoginError] = useState("");
-  const [loadingAuth, setLoadingAuth] = useState(true);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
+  // Remove the leftover flag from the old client-side lock
   useEffect(() => {
-    const checkAdmin = () => {
-      const unlocked = localStorage.getItem("admin_unlocked");
-      if (unlocked === "true") setIsLocked(false);
-      setLoadingAuth(false);
-    };
-    checkAdmin();
+    try {
+      localStorage.removeItem("admin_unlocked");
+    } catch {}
   }, []);
-
-  const handleLoginSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (loginUser === "Nischal" && loginPass === "Xolox900") {
-      setIsLocked(false);
-      setLoginError("");
-      localStorage.setItem("admin_unlocked", "true");
-    } else {
-      setLoginError("Invalid username or password");
-    }
-  };
-
-  const handleLogout = () => {
-    setIsLocked(true);
-    setLoginPass("");
-    setLoginUser("");
-    localStorage.removeItem("admin_unlocked");
-  };
-
-  if (loadingAuth) {
-    return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] text-[#B8862E]">
-        <Loader2 className="animate-spin" size={32} />
-      </div>
-    );
-  }
-
-  if (isLocked) {
-    return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4 overflow-hidden">
-        <div className="bg-[#F6F3EC] p-5 sm:p-9 rounded-2xl shadow-2xl max-w-sm w-full relative border border-[#E6E0D2]">
-          <div className="absolute -top-7 left-1/2 -translate-x-1/2 h-14 w-14 bg-[#B8862E] rounded-full flex items-center justify-center border-4 border-[#14161F] shadow-xl">
-            <Lock className="text-white" size={20} />
-          </div>
-          <p className="text-center text-[10px] font-bold uppercase tracking-[0.25em] text-[#B8862E] mt-6">
-            Registrar Access
-          </p>
-          <h2 className="text-xl sm:text-2xl font-serif font-bold text-center text-[#14161F] mt-1 mb-5">
-            Ledger Locked
-          </h2>
-          <form onSubmit={handleLoginSubmit} className="space-y-3">
-            <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-1">
-                Username
-              </label>
-              <input
-                type="text"
-                value={loginUser}
-                onChange={(e) => setLoginUser(e.target.value)}
-                className="w-full bg-white p-2.5 sm:p-3 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-xs sm:text-sm text-[#14161F]"
-                placeholder="Username"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-1">
-                Password
-              </label>
-              <input
-                type="password"
-                value={loginPass}
-                onChange={(e) => setLoginPass(e.target.value)}
-                className="w-full bg-white p-2.5 sm:p-3 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-xs sm:text-sm text-[#14161F]"
-                placeholder="Password"
-              />
-            </div>
-            {loginError && (
-              <p className="text-[#B23B3B] text-xs font-bold text-center">
-                {loginError}
-              </p>
-            )}
-            <button
-              type="submit"
-              className="w-full bg-[#14161F] hover:bg-[#22242F] text-white font-bold py-2.5 sm:py-3 rounded-lg shadow-lg transition-all mt-2 text-xs sm:text-sm"
-            >
-              Unlock Dashboard
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
 
   const navItems: {
     key: string;
@@ -4913,15 +5019,6 @@ export default function AdminDashboard() {
             />
           ))}
         </nav>
-
-        <div className="p-3 sm:p-4 border-t border-white/10 shrink-0">
-          <SidebarBtn
-            icon={<LogOut size={16} />}
-            label="Lock Screen"
-            color="text-[#C97B6B] hover:bg-[#B23B3B]/10"
-            onClick={handleLogout}
-          />
-        </div>
       </aside>
 
       <main className="flex-1 p-2 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-gradient-to-b from-[#EEF3FC]/70 via-[#F4F7FC] to-[#FFF9F4]/60">

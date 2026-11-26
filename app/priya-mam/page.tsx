@@ -1659,6 +1659,7 @@ function AdmissionsView({
   const [newEmail, setNewEmail] = useState("");
   const [newLocked, setNewLocked] = useState<number>(0);
   const [newPaid, setNewPaid] = useState<number>(0);
+  const [newNote, setNewNote] = useState("");
   const [savingAdd, setSavingAdd] = useState(false);
 
   const cutoffTs = useMemo(() => Date.now() - SEVENTY_FIVE_DAYS_MS, []);
@@ -2342,10 +2343,11 @@ function AdmissionsView({
     setNewEmail("");
     setNewLocked(defaultFee);
     setNewPaid(0);
+    setNewNote("");
     setAddingEntry(true);
   };
 
-  // Insert New Admission Entry (unconfirmed + "Added by Priya Mam")
+  // Insert New Admission Entry (unconfirmed + "Added by Priya Mam" + optional remarks)
   const handleAddEntry = async () => {
     if (!selectedCourseId || selectedBatch === null) return;
     if (!newName.trim() || !newPhone.trim()) {
@@ -2357,7 +2359,10 @@ function AdmissionsView({
     try {
       const locked = Math.max(0, Number(newLocked) || 0);
       const paid = Math.max(0, Number(newPaid) || 0);
-      const remaining = Math.max(0, locked - paid);
+      const trimmedNote = newNote.trim();
+      const finalNote = trimmedNote
+        ? `Added by Priya Mam — ${trimmedNote}`
+        : "Added by Priya Mam";
 
       if (desk === "online" && selectedOnlineCourse) {
         const matchedBatch =
@@ -2400,9 +2405,8 @@ function AdmissionsView({
             locked_price: locked,
             paid_amount: paid,
             pending_amount: 0,
-            remaining_amount: remaining,
             status: "pending",
-            notes: "Added by Priya Mam",
+            notes: finalNote,
           },
         ]);
         if (ordErr) throw ordErr;
@@ -2428,7 +2432,7 @@ function AdmissionsView({
               source: "Walk-in",
               status: "booked",
               batch_no: targetBatch,
-              remarks: "Added by Priya Mam",
+              remarks: finalNote,
               is_confirmed: false,
             },
           ])
@@ -2447,9 +2451,8 @@ function AdmissionsView({
             locked_price: locked,
             paid_amount: paid,
             pending_amount: 0,
-            remaining_amount: remaining,
             status: "pending",
-            notes: "Added by Priya Mam",
+            notes: finalNote,
           },
         ]);
         if (ordErr) throw ordErr;
@@ -3276,7 +3279,7 @@ function AdmissionsView({
                     Add {desk === "online" ? "Online" : "Physical"} Admission
                   </h3>
                   <p className={cn(TX.micro, "text-slate-300")}>
-                    Saved as unconfirmed with note &ldquo;Added by Priya Mam&rdquo;
+                    Saved as unconfirmed with note prefixed &ldquo;Added by Priya Mam&rdquo;
                   </p>
                 </div>
                 <button
@@ -3376,6 +3379,35 @@ function AdmissionsView({
                       className={cn(INPUT_CLS, TX.body, "h-9 w-full font-mono")}
                     />
                   </div>
+                </div>
+                <div>
+                  <label
+                    className={cn(
+                      TX.micro,
+                      "mb-1 block font-semibold uppercase text-slate-500"
+                    )}
+                  >
+                    Note / Remarks
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={newNote}
+                    onChange={(e) => setNewNote(e.target.value)}
+                    placeholder="Optional remarks for moderation (e.g., payment mode, discount reason)…"
+                    className={cn(
+                      INPUT_CLS,
+                      TX.body,
+                      "h-auto w-full resize-none py-2"
+                    )}
+                  />
+                  <p className={cn(TX.micro, "mt-1 text-slate-400")}>
+                    Saved as:{" "}
+                    <span className="font-mono text-slate-600">
+                      {newNote.trim()
+                        ? `Added by Priya Mam — ${newNote.trim()}`
+                        : "Added by Priya Mam"}
+                    </span>
+                  </p>
                 </div>
               </div>
 
