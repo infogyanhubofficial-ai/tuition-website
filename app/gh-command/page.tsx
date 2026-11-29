@@ -16,8 +16,6 @@ import {
   Landmark,
   Layers,
   Loader2,
-  Lock,
-  LogOut,
   Menu,
   Pencil,
   PiggyBank,
@@ -4909,160 +4907,6 @@ export default function AdminDashboard() {
   const router = useRouter();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  const [checkingUnlock, setCheckingUnlock] = useState(true);
-  const [isUnlocked, setIsUnlocked] = useState(false);
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [unlockError, setUnlockError] = useState("");
-  const [unlocking, setUnlocking] = useState(false);
-
-  // Check server-side unlock cookie and clear legacy client-side flag
-  useEffect(() => {
-    try {
-      localStorage.removeItem("admin_unlocked");
-    } catch {}
-
-    let active = true;
-    (async () => {
-      try {
-        const res = await fetch("/api/gh-command/unlock", {
-          method: "GET",
-          credentials: "include",
-          cache: "no-store",
-        });
-        if (!active) return;
-        if (res.ok) {
-          const data = await res.json().catch(() => ({}));
-          setIsUnlocked(data?.unlocked !== false);
-        } else {
-          setIsUnlocked(false);
-        }
-      } catch {
-        if (active) setIsUnlocked(false);
-      } finally {
-        if (active) setCheckingUnlock(false);
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const handleUnlock = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setUnlocking(true);
-    setUnlockError("");
-    try {
-      const res = await fetch("/api/gh-command/unlock", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), password }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data?.unlocked !== false) {
-        setIsUnlocked(true);
-        setPassword("");
-      } else {
-        setUnlockError(data?.error || data?.message || "Invalid credentials");
-      }
-    } catch {
-      setUnlockError("Unable to reach unlock service. Please try again.");
-    } finally {
-      setUnlocking(false);
-    }
-  };
-
-  const handleLock = async () => {
-    try {
-      await fetch("/api/gh-command/unlock", {
-        method: "DELETE",
-        credentials: "include",
-      });
-    } catch {}
-    setIsSidebarOpen(false);
-    setIsUnlocked(false);
-    setUsername("");
-    setPassword("");
-    setUnlockError("");
-  };
-
-  if (checkingUnlock) {
-    return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] text-[#B8862E]">
-        <Loader2 className="animate-spin" size={32} />
-      </div>
-    );
-  }
-
-  if (!isUnlocked) {
-    return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4 overflow-hidden">
-        <div
-          className="absolute inset-0 opacity-[0.04] pointer-events-none"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(0deg, transparent, transparent 27px, #B8862E 28px)",
-          }}
-        />
-        <div className="bg-[#F6F3EC] p-6 sm:p-10 rounded-2xl shadow-2xl max-w-sm w-[95%] sm:w-full relative border border-[#E6E0D2]">
-          <div className="absolute -top-9 left-1/2 -translate-x-1/2 h-16 w-16 bg-[#B8862E] rounded-full flex items-center justify-center border-4 border-[#14161F] shadow-xl">
-            <Lock className="text-white" size={26} />
-          </div>
-          <p className="text-center text-[10px] font-bold uppercase tracking-[0.3em] text-[#B8862E] mt-8">
-            Registrar Access
-          </p>
-          <h2 className="text-2xl sm:text-3xl font-serif font-bold text-center text-[#14161F] mt-1 mb-8">
-            Ledger Locked
-          </h2>
-          <form onSubmit={handleUnlock} className="space-y-4">
-            <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-2">
-                Username
-              </label>
-              <input
-                type="text"
-                required
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
-                placeholder="Username"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-2">
-                Password
-              </label>
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
-                placeholder="Password"
-              />
-            </div>
-            {unlockError && (
-              <p className="text-[#B23B3B] text-xs font-bold text-center mt-2">
-                {unlockError}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={unlocking}
-              className="w-full bg-[#14161F] hover:bg-[#22242F] disabled:opacity-60 text-white font-bold py-3.5 rounded-lg shadow-lg transition-all mt-4 tracking-wide"
-            >
-              {unlocking ? "Unlocking..." : "Unlock Dashboard"}
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
   const navItems: {
     key: string;
     label: string;
@@ -5168,15 +5012,6 @@ export default function AdminDashboard() {
             />
           ))}
         </nav>
-
-        <div className="p-3 sm:p-4 border-t border-white/10 shrink-0">
-          <SidebarBtn
-            icon={<LogOut size={16} />}
-            label="Lock Screen"
-            color="text-[#C97B6B] hover:bg-[#B23B3B]/10"
-            onClick={handleLock}
-          />
-        </div>
       </aside>
 
       <main className="flex-1 p-2 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-gradient-to-b from-[#EEF3FC]/70 via-[#F4F7FC] to-[#FFF9F4]/60">
