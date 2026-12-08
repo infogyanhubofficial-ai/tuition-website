@@ -1,5 +1,7 @@
 "use client";
 
+import { commandRegistry } from '@/lib/command-registry';
+import { verificationUrl, certificateImageUrl } from '@/lib/certificate';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Papa from "papaparse";
@@ -139,12 +141,8 @@ function GyanHubFrameBrand() {
   );
 }
 
-function buildVerifyUrl(cert: Pick<Certificate, "name" | "email">): string {
-  const params = new URLSearchParams({
-    name: (cert.name || "").trim(),
-    email: (cert.email || "").trim(),
-  });
-  return `https://www.gyanhub.com.np/certificate?${params.toString()}`;
+function buildVerifyUrl(cert: Pick<Certificate, 'certificate_code'>) {
+  return verificationUrl(cert.certificate_code);
 }
 
 function isUnknownEmail(email?: string | null): boolean {
@@ -276,11 +274,7 @@ function useCertificates(supabase: any, enabled: boolean) {
       let from = 0;
 
       while (true) {
-        const { data: chunk, error: chunkErr } = await supabase
-          .from("certificates")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .range(from, from + PAGE - 1);
+        const { data: chunk, error: chunkErr } = await commandRegistry('list', { from });
 
         if (chunkErr) {
           console.error("Certificates Fetch Error:", chunkErr);
@@ -941,10 +935,7 @@ function IssueCertificateModal({
                   </thead>
                   <tbody>
                     {createdCertificates.map((certificate) => {
-                      const verifyLink = buildVerifyUrl({
-                        name: certificate.name || "",
-                        email: certificate.email || "",
-                      });
+                      const verifyLink = verificationUrl(certificate.certificate_code || '');
                       const targetUrl = certificate.preview_url || verifyLink;
                       return (
                         <tr
@@ -1282,9 +1273,7 @@ function CertificatesManager({
       const sylName =
         (sylIdNum && syllabusNameMap.get(sylIdNum)) || editingCert.syllabus_name;
 
-      const { error } = await supabase
-        .from("certificates")
-        .update({
+      const { error } = await commandRegistry('update', { changes: {
           name: editName.trim(),
           email: editEmail.trim(),
           syllabus_id: sylIdNum,
@@ -1292,8 +1281,7 @@ function CertificatesManager({
           issue_date: editIssueDate || editingCert.issue_date,
           status: editStatus,
           updated_at: new Date().toISOString(),
-        })
-        .eq("id", editingCert.id);
+        }, ids: [editingCert.id] });
 
       if (error) throw error;
       appendAuditEntry(
@@ -1322,10 +1310,7 @@ function CertificatesManager({
   ) => {
     setBusyId(cert.id);
     try {
-      const { error } = await supabase
-        .from("certificates")
-        .update({ status: nextStatus, updated_at: new Date().toISOString() })
-        .eq("id", cert.id);
+      const { error } = await commandRegistry('update', { changes: { status: nextStatus, updated_at: new Date().toISOString() }, ids: [cert.id] });
       if (error) throw error;
       appendAuditEntry(
         `Status changed to ${nextStatus}`,
@@ -1351,10 +1336,7 @@ function CertificatesManager({
       return;
     setBusyId(cert.id);
     try {
-      const { error } = await supabase
-        .from("certificates")
-        .update({ deleted: true, updated_at: new Date().toISOString() })
-        .eq("id", cert.id);
+      const { error } = await commandRegistry('update', { changes: { deleted: true, updated_at: new Date().toISOString() }, ids: [cert.id] });
       if (error) throw error;
       appendAuditEntry(
         "Moved to trash",
@@ -1376,10 +1358,7 @@ function CertificatesManager({
   const handleRestore = async (cert: Certificate) => {
     setBusyId(cert.id);
     try {
-      const { error } = await supabase
-        .from("certificates")
-        .update({ deleted: false, updated_at: new Date().toISOString() })
-        .eq("id", cert.id);
+      const { error } = await commandRegistry('update', { changes: { deleted: false, updated_at: new Date().toISOString() }, ids: [cert.id] });
       if (error) throw error;
       appendAuditEntry(
         "Restored from trash",
@@ -1395,23 +1374,14 @@ function CertificatesManager({
     }
   };
 
-  // Creates new record via /api/certificate and deletes the old record
+  // Re-render the original record so previously shared codes remain valid.
   const handleRegenerateImage = async (cert: Certificate) => {
     setBusyId(cert.id);
     try {
       const res = await fetch("/api/certificate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          students: [
-            {
-              name: cert.name,
-              email: cert.email,
-              syllabus_id: cert.syllabus_id,
-              issue_date: formatDateDirect(cert.issue_date),
-            },
-          ],
-        }),
+        body: JSON.stringify({ regenerate_code: cert.certificate_code }),
       });
       const text = await res.text();
       let parsed: UploadResponse | { error?: string } = {};
@@ -1424,23 +1394,13 @@ function CertificatesManager({
         throw new Error(parsed?.error || "Regeneration failed.");
       }
 
-      const { error: delErr } = await supabase
-        .from("certificates")
-        .delete()
-        .eq("id", cert.id);
-      if (delErr) {
-        throw new Error(
-          `New certificate created, but failed to delete old record: ${delErr.message}`
-        );
-      }
-
       appendAuditEntry(
-        "Regenerated & replaced certificate",
+        "Regenerated certificate image",
         `${cert.certificate_code} (${cert.name})`
       );
       setBannerMsg({
         tone: "ok",
-        text: `Regenerated new certificate and removed old record ${cert.certificate_code}.`,
+        text: `Regenerated image for ${cert.certificate_code}.`,
       });
       setSelectedIds((prev) => prev.filter((id) => id !== cert.id));
       refresh();
@@ -1479,10 +1439,7 @@ function CertificatesManager({
     if (selectedIds.length === 0) return;
     setBusyId("bulk");
     try {
-      const { error } = await supabase
-        .from("certificates")
-        .update({ status: nextStatus, updated_at: new Date().toISOString() })
-        .in("id", selectedIds);
+      const { error } = await commandRegistry('update', { changes: { status: nextStatus, updated_at: new Date().toISOString() }, ids: selectedIds });
       if (error) throw error;
       appendAuditEntry(
         `Bulk status → ${nextStatus}`,
@@ -1515,10 +1472,7 @@ function CertificatesManager({
     }
     setBusyId("bulk");
     try {
-      const { error } = await supabase
-        .from("certificates")
-        .update({ deleted: !isTrash, updated_at: new Date().toISOString() })
-        .in("id", selectedIds);
+      const { error } = await commandRegistry('update', { changes: { deleted: !isTrash, updated_at: new Date().toISOString() }, ids: selectedIds });
       if (error) throw error;
       appendAuditEntry(
         isTrash ? "Bulk restored from trash" : "Bulk moved to trash",
@@ -2220,7 +2174,7 @@ function CertificatesManager({
             <div className="p-4 sm:p-6 bg-[#F8FAFF] space-y-4">
               {previewCert.certificate_image ? (
                 <img
-                  src={previewCert.certificate_image}
+                  src={certificateImageUrl(previewCert.certificate_image)}
                   alt={`Certificate for ${previewCert.name}`}
                   className="w-full max-h-[60vh] object-contain rounded-xl border border-[#DCE5F7] bg-white"
                 />

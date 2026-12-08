@@ -1,5 +1,6 @@
 "use client";
 
+import { verificationUrl } from '@/lib/certificate';
 import React, { useMemo, useState } from "react";
 import Papa from "papaparse";
 import {
@@ -591,7 +592,7 @@ export default function BulkUploadPage() {
 
                           <button
                             onClick={() =>
-                              copyPreviewLink(certificate.preview_url)
+                              copyPreviewLink(verificationUrl(certificate.certificate_code || ""))
                             }
                             className="inline-flex items-center gap-1 text-gray-500 hover:text-gray-900 transition"
                           >

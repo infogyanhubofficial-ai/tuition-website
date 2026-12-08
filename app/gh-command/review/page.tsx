@@ -1,5 +1,6 @@
 "use client";
 
+import { commandRegistry } from '@/lib/command-registry';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -1229,11 +1230,8 @@ function ReviewsManager({
 
       if (lowerEmails.length > 0) {
         const [profileRes, certRes, orderRes] = await Promise.all([
-          supabase
-            .from("profiles")
-            .select("email, avatar_url, full_name")
-            .in("email", lowerEmails),
-          supabase.from("certificates").select("email").in("email", lowerEmails),
+          commandRegistry('profiles', { emails: lowerEmails }),
+          commandRegistry('holders', { emails: lowerEmails }),
           supabase.from("orders").select("email").in("email", lowerEmails),
         ]);
 

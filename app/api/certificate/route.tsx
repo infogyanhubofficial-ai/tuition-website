@@ -1,3 +1,4 @@
+import { verificationUrl as buildVerificationUrl } from '@/lib/certificate';
 import { ImageResponse } from "@vercel/og";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import QRCode from "qrcode";
@@ -50,7 +51,6 @@ const DEFAULTS = {
   directorName: "Er. Nischal Subedi",
   directorTitle: "Director | GyanHub",
   instructorTitle: "Course Instructor",
-  verifyBaseUrl: "https://www.gyanhub.com.np/certificate",
   logoUrl:
     "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/LOGO_BG_REMOVED.png",
   sealUrl:
@@ -200,23 +200,13 @@ function cleanDescription(value?: string | null): string {
   return truncateText(value.replace(/\s+/g, " ").trim(), 2000); 
 }
 
-function buildVerificationUrl(name: string, email: string) {
-  const url = new URL(DEFAULTS.verifyBaseUrl);
-  url.searchParams.set("name", name);
-  url.searchParams.set("email", email);
-  return url.toString();
-}
+
 
 function isUniqueCodeViolation(errorMessage?: string | null) {
   if (!errorMessage) return false;
   return errorMessage.toLowerCase().includes("certificates_certificate_code_key");
 }
 
-function generateHashSimulation(certCode: string): string {
-  // Generates a mock security hash purely for visual authenticity
-  const base = certCode.replace(/[^A-Z0-9]/g, '');
-  return `${base.split('').reverse().join('')}X9A8${base.substring(0, 3)}`.toUpperCase();
-}
 
 // ─── DB Helpers ──────────────────────────────────────────────────────────────
 async function getCertificateContext(supabase: SupabaseClient, cert: CertificateRow) {
@@ -351,7 +341,7 @@ async function buildTemplateData(
 
   const issueDate = cert.issue_date || normalizeDate();
   const certCode = cert.certificate_code || "";
-  const verificationUrl = buildVerificationUrl(studentName, studentEmail);
+  const verificationUrl = buildVerificationUrl(certCode);
 
   const qrCodeDataUri = await QRCode.toDataURL(verificationUrl, {
     margin: 1,
@@ -858,7 +848,7 @@ function CertificateTemplate(data: CertificateTemplateData) {
               justifyContent: "space-between", alignItems: "center", zIndex: 2,
             }}>
               <div style={{ display: "flex", fontSize: "16px", color: COLORS.navySoft, opacity: 0.85, letterSpacing: "3.5px", textTransform: "uppercase" }}>
-                {`HASH: ${generateHashSimulation(data.certCode)}`}
+                Verified in GyanHub records
               </div>
               <div style={{ display: "flex", fontSize: "16px", color: COLORS.navySoft, opacity: 0.85, letterSpacing: "5px", textTransform: "uppercase" }}>
                 GYANHUB PVT LTD // AUTHENTIC DOCUMENT
@@ -1012,7 +1002,7 @@ export async function GET(req: Request) {
     const studentName = searchParams.get("name") || "Student Name";
     const studentEmail = searchParams.get("email") || "student@example.com";
     const certCode = searchParams.get("id") || "";
-    const verificationUrl = buildVerificationUrl(studentName, studentEmail);
+    const verificationUrl = buildVerificationUrl(certCode);
 
     const qrCodeDataUri = await QRCode.toDataURL(verificationUrl, {
       margin: 1,
@@ -1067,6 +1057,15 @@ export async function POST(req: Request) {
       return Response.json({ error: envError }, { status: 500 });
 
     const body = await req.json();
+
+    if (typeof body?.regenerate_code === 'string') {
+      const { data, error } = await supabase.from('certificates').select('*')
+        .eq('certificate_code', body.regenerate_code).eq('deleted', false).maybeSingle<CertificateRow>();
+      if (error) throw error;
+      if (!data) return Response.json({ error: 'Certificate not found' }, { status: 404 });
+      await uploadCertificateImage(supabase, data);
+      return Response.json({ certificate_code: data.certificate_code });
+    }
 
     const students: CreateCertificateInput[] = Array.isArray(body?.students)
       ? body.students

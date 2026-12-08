@@ -269,31 +269,15 @@ export function CourseDetailClient({ params }: { params: Promise<any> }) {
           if (reviewsData && reviewsData.length > 0) {
              const allValidReviews = reviewsData as Review[];
              
-             // Extract emails and fetch avatars
-             const emails = Array.from(new Set(allValidReviews.map(r => r.email).filter(Boolean) as string[]));
-             const profileMap: Record<string, string> = {};
-
-             if (emails.length > 0) {
-               const { data: profilesData } = await supabase
-                 .from('profiles')
-                 .select('email, avatar_url')
-                 .in('email', emails);
-
-               if (profilesData) {
-                 profilesData.forEach(p => {
-                   if (p.email && p.avatar_url) {
-                     profileMap[p.email.toLowerCase()] = p.avatar_url;
-                   }
-                 });
-               }
-             }
+             const { data: profiles } = await supabase.rpc('registry_review_profiles', { course_id: courseData.syllabus_id });
+             const profileMap = new Map<string, string>((profiles ?? []).map((p: { review_id: string; avatar_url: string }) => [p.review_id, p.avatar_url]));
 
              // Map avatars and filter valid displaying reviews
              let enrichedReviews = allValidReviews
                 .filter(r => r.testimonial || r.liked_most) // Ensure there's text to show
                 .map(r => ({
                    ...r,
-                   avatar_url: r.email ? profileMap[r.email.toLowerCase()] || null : null
+                   avatar_url: profileMap.get(String(r.id)) || null
                 }));
 
              // Sort Logic: 1. Avatar 2. Highest Rated 3. Has Testimonial
@@ -342,12 +326,7 @@ export function CourseDetailClient({ params }: { params: Promise<any> }) {
           if ([6, 13, 16].includes(sid)) targetIds = [6, 13, 16];
           else if ([1, 8, 7].includes(sid)) targetIds = [1, 8, 7];
 
-          const { count: certCount } = await supabase
-            .from('certificates')
-            .select('*', { count: 'exact', head: true })
-            .in('syllabus_id', targetIds)
-            .eq('deleted', false)
-            .eq('status', 'active');
+          const { data: certCount } = await supabase.rpc('registry_count', { syllabus_ids: targetIds });
 
           if (certCount !== null) {
             setCertifiedStudentsCount(certCount > 0 ? certCount : 0);

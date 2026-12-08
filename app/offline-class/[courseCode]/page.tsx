@@ -600,11 +600,7 @@ export default function OfflineCourseDetailPage() {
         const syllabusId = courseData.syllabus_id;
 
         // Fetch Certificates Count
-        const { count: certCount } = await supabase
-          .from("certificates")
-          .select("id", { count: "exact", head: true })
-          .eq("syllabus_id", syllabusId)
-          .eq("status", "active");
+        const { data: certCount } = await supabase.rpc('registry_count', { syllabus_ids: [syllabusId] });
 
         if (active) setStudentCount(certCount || 0);
 
@@ -618,19 +614,9 @@ export default function OfflineCourseDetailPage() {
           .limit(10);
 
         if (revsData && revsData.length > 0 && active) {
-          const emails = revsData.map((r) => r.email).filter(Boolean);
-          let profilesData: any[] = [];
-          
-          if (emails.length > 0) {
-            const { data: profs } = await supabase
-              .from("profiles")
-              .select("email, full_name, avatar_url")
-              .in("email", emails);
-            if (profs) profilesData = profs;
-          }
-
+          const { data: profilesData } = await supabase.rpc('registry_review_profiles', { course_id: syllabusId });
           const combinedReviews = revsData.map((r) => {
-            const profile = profilesData.find((p) => p.email === r.email);
+            const profile = profilesData?.find((p: { review_id: string }) => p.review_id === String(r.id));
             return {
               id: r.id,
               overall_rating: r.overall_rating || 5,

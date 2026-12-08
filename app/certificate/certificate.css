@@ -1,0 +1,232 @@
+.gh-record-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 32px;
+  align-items: start;
+}
+.gh-record-side {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.gh-record-side.fits {
+  position: sticky;
+  top: 24px;
+}
+.gh-image-card {
+  padding: 16px;
+}
+.gh-document {
+  aspect-ratio: 1.414;
+  display: grid;
+  place-items: center;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.gh-document img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.gh-document span {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 16px;
+  color: var(--muted);
+  text-align: center;
+}
+.gh-qr img {
+  padding: 4px;
+  background: white;
+}
+.gh-qr figcaption {
+  font-weight: 600;
+  margin-block: 8px 4px;
+}
+.gh-issuer .gh-logo {
+  margin-bottom: 12px;
+}
+.gh-more,
+.gh-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.gh-more a[aria-current] {
+  border-color: var(--navy);
+}
+.gh-reg-hero {
+  border-block: 1px solid var(--border);
+  background: linear-gradient(180deg, white, var(--page));
+  text-align: center;
+}
+.gh-reg-hero .gh-wrap {
+  padding-block: 64px;
+}
+.gh-reg-hero form {
+  position: relative;
+  max-width: 680px;
+  margin: 24px auto 8px;
+}
+.gh-reg-hero input {
+  width: 100%;
+  height: 56px;
+  border: 1px solid #8b95a5;
+  border-radius: 10px;
+  background: white;
+  padding: 0 144px 0 48px;
+}
+.gh-search-icon {
+  position: absolute;
+  left: 16px;
+  top: 18px;
+  color: var(--muted);
+}
+.gh-reg-hero button {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  min-width: 104px;
+}
+.gh-count {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--navy);
+  margin-top: 24px;
+}
+.gh-result {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+.gh-thumb {
+  width: 100%;
+  aspect-ratio: 1.414;
+  position: relative;
+  background: var(--page);
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  text-align: center;
+}
+@media (max-width: 900px) {
+  .gh-record-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .gh-record-side {
+    display: contents;
+  }
+  .gh-image-card {
+    order: 1;
+  }
+  .gh-share {
+    order: 2;
+  }
+  .gh-detail {
+    order: 3;
+  }
+  .gh-qr {
+    order: 4;
+  }
+  .gh-about {
+    order: 5;
+  }
+  .gh-issuer {
+    order: 6;
+  }
+  .gh-more {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 639px) {
+  .gh-more,
+  .gh-steps,
+  .gh-result {
+    grid-template-columns: 1fr;
+  }
+  .gh-reg-hero .gh-wrap {
+    padding-block: 40px;
+  }
+  .gh-reg-hero input {
+    padding-right: 16px;
+  }
+  .gh-reg-hero button {
+    position: static;
+    width: 100%;
+    margin-top: 8px;
+  }
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+  body:has(.gh-record) :is(nav, footer, button, dialog, .gh-no-print, .gh-toast) {
+    display: none !important;
+  }
+  .gh-record,
+  .gh-record * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .gh-record {
+    background: white;
+    min-height: 0;
+    font-size: 10pt;
+    line-height: 1.35;
+  }
+  .gh-record .gh-wrap {
+    width: 100%;
+    padding: 0;
+    gap: 8px;
+  }
+  .gh-print {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .gh-record header h1 {
+    font-size: 20pt;
+    line-height: 1.2;
+  }
+  .gh-record-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 8px;
+    grid-template-rows: auto auto;
+  }
+  .gh-record-side {
+    display: contents;
+  }
+  .gh-image-card,
+  .gh-detail,
+  .gh-issuer,
+  .gh-qr {
+    order: unset;
+    break-inside: avoid;
+    padding: 8px;
+  }
+  .gh-document img {
+    max-height: 110mm;
+  }
+  .gh-record .gh-pairs {
+    gap: 4px;
+  }
+  .gh-record .gh-pairs > div {
+    grid-template-columns: 1fr;
+    padding: 2px;
+    gap: 0;
+  }
+  .gh-record .gh-qr img {
+    width: 24mm;
+  }
+  .gh-issuer .gh-logo {
+    display: none;
+  }
+}

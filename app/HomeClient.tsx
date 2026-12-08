@@ -408,7 +408,7 @@ export default function HomeClient() {
       try {
         const [recordingsRes, certRes, coursesRes, physicalClassesRes, syllabiRes] = await Promise.all([
           supabase.from("recordings").select("*").eq("is_active", true).order("created_at", { ascending: false }),
-          supabase.from("certificates").select("*", { count: "exact", head: true }),
+          supabase.rpc("registry_count"),
           supabase.from("online_courses_v2").select("*").eq("is_active", true).limit(4),
           // Professional Training Hub — sourced directly from physicalcourses
           supabase
@@ -423,7 +423,7 @@ export default function HomeClient() {
         if (!isMounted) return;
 
         if (recordingsRes.data) setRecordings(recordingsRes.data as RecordingCourse[]);
-        if (certRes.count !== null) setCertificateCount(certRes.count);
+        if (certRes.data !== null) setCertificateCount(certRes.data);
         if (syllabiRes.count !== null) setActiveCoursesCount(syllabiRes.count);
 
         if (physicalClassesRes.data) {
