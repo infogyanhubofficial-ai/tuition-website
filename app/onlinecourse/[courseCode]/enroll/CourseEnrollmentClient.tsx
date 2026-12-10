@@ -264,88 +264,9 @@ export default function CourseEnrollmentClient() {
     const formattedWhatsapp = `+977${form.whatsapp.replace(/\D/g, '')}`;
 
     try {
-      let query = supabase.from('enrollments_v2').select('id').eq('batch_id', course.batch_id);
-      if (userId) query = query.or(`user_id.eq.${userId},email.eq.${form.email}`);
-      else query = query.or(`email.eq.${form.email},whatsapp_number.eq.${formattedWhatsapp}`);
-
-      const { data: existingRecords, error: checkError } = await query;
-      if (checkError) throw checkError;
-
-      // --- NEW DUPLICATE HANDLING LOGIC ---
-      if (existingRecords && existingRecords.length > 0) {
-        const existingEnrollmentId = existingRecords[0].id;
-        
-        // 1. Look for their existing order
-        const { data: existingOrder } = await supabase
-          .from('orders_v2')
-          .select('id')
-          .eq('enrollment_id', existingEnrollmentId)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (existingOrder?.id) {
-          // 2. Alert the user and redirect to the checkout page with their existing order_id
-          alert("You are already enrolled! Redirecting you to complete your pending payment.");
-          
-          const queryParams = new URLSearchParams({
-            name: form.full_name,
-            email: form.email,
-            phone: form.whatsapp.replace(/\D/g, ''),
-            order_type: 'Online Course', 
-            order_name: course.title,
-            course_name: course.title,
-            price: String(amountToPay ?? 0),
-            order_id: existingOrder.id // Passing the intercepted Order ID
-          });
-          
-          router.push(`/order?${queryParams.toString()}`);
-          return;
-        } else {
-          // Fallback: If they are enrolled but somehow have no order record
-          alert("You are already enrolled! Redirecting to your dashboard.");
-          router.push('/dashboard');
-          return;
-        }
-      }
-      // --- END NEW DUPLICATE HANDLING LOGIC ---
-
-      const { data: newEnrollment, error: insertError } = await supabase
-        .from('enrollments_v2')
-        .insert([{
-          user_id: userId || null,
-          batch_id: course.batch_id,
-          full_name: form.full_name.trim(),
-          email: form.email.trim(),
-          whatsapp_number: formattedWhatsapp,
-          remarks: form.remarks.trim() || null,
-        }])
-        .select('id')
-        .single();
-
-      if (insertError) throw insertError;
-
-      if (newEnrollment?.id) {
-        const { data: newOrder, error: orderError } = await supabase
-          .from('orders_v2')
-          .insert([{
-            user_id: userId || null,
-            enrollment_id: newEnrollment.id,
-            order_type: 'Online Course',
-            order_name: course.title,
-            locked_price: pricing.lockedPrice,
-            paid_amount: 0.00,
-            full_name: form.full_name.trim(),
-            email: form.email.trim(),
-            whatsapp_number: formattedWhatsapp,
-            status: 'pending'
-          }])
-          .select('id')
-          .single();
-
-        if (orderError) throw orderError;
-        if (newOrder?.id) setCreatedOrderId(newOrder.id);
-      }
+      const response = await fetch("/api/booking", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({kind:"online",item:course.batch_id,learner:form.full_name,address:form.email,phone:formattedWhatsapp,note:form.remarks.trim() || null}) });
+      if (!response.ok) throw new Error("Your reservation could not be completed.");
+      setCreatedOrderId((await response.json()).orderId);
 
       triggerConfetti();
       setShowSuccessModal(true);

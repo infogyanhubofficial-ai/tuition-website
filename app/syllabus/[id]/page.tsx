@@ -265,6 +265,7 @@ export async function generateMetadata({ params }: { params: Promise<any> }): Pr
 
   return {
     title,
+    alternates: { canonical: "/syllabus/" + resolvedParams.id },
     description,
     openGraph: {
       title,

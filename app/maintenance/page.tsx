@@ -3,6 +3,8 @@ import { Metadata } from 'next';
 
 // 1. Set the page title and description for browser tabs
 export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+  alternates: { canonical: "/maintenance" },
   title: 'Under Maintenance | Be Right Back',
   description: 'Our site is currently undergoing scheduled maintenance.',
 };

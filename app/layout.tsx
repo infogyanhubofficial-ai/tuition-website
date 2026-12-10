@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const SITE_URL = "https://www.gyanhub.com.np";
+import { siteUrl as SITE_URL } from "@/lib/site";
 // Points to your high-res square icon to fix the zoomed look in Google Search
 const LOGO_URL = `${SITE_URL}/images/icon.png`; 
 // Keep a horizontal 1200x630 image here for Facebook/Twitter cards
@@ -23,23 +23,8 @@ const OG_IMAGE_URL = `${SITE_URL}/logo.png`;
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
 
-  // RESTORED: Slogan is back in the main title
-  title: {
-    template: "%s | GyanHub",
-    default: "GyanHub - Learn Today | Lead Tomorrow", 
-  },
-
-  description:
-    "Nepal's premium network connecting expert educators with eager learners. Specialized in Engineering, Design, and Technical training.",
-
-  keywords: [
-    "GyanHub",
-    "Tutors Nepal",
-    "Engineering Tuition",
-    "Online Courses Nepal",
-    "Skill Development",
-  ],
-
+  title: { template: "%s | GyanHub", default: "GyanHub" },
+  description: "Engineering and technical training in Nepal.",
   authors: [{ name: "GyanHub Team" }],
 
   // FIXED: The local, high-res icon configuration
@@ -58,9 +43,9 @@ export const metadata: Metadata = {
 
   openGraph: {
     // RESTORED: Slogan in OpenGraph title
-    title: "GyanHub - Learn Today | Lead Tomorrow",
+    title: "GyanHub",
     description:
-      "Connect with the best tutors in Nepal. Join 4000+ students mastering technical skills.",
+      "Explore engineering and technical courses at GyanHub.",
     url: SITE_URL,
     siteName: "GyanHub",
     images: [
@@ -77,7 +62,7 @@ export const metadata: Metadata = {
 
   twitter: {
     card: "summary_large_image",
-    title: "GyanHub - Learn Today | Lead Tomorrow",
+    title: "GyanHub",
     description:
       "Expert-led technical training and student-tutor matching.",
     images: [OG_IMAGE_URL],

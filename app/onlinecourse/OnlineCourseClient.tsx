@@ -102,12 +102,12 @@ function useDebounce<T>(value: T, delay: number): T {
 }
 
 // --- Main Page Component ---
-export default function OnlineCoursesPage() {
-  const [courses, setCourses] = useState<Course[]>([]);
+export default function OnlineCoursesPage({ initialCourses }: { initialCourses: Course[] | null }) {
+  const [courses, setCourses] = useState<Course[]>(initialCourses || []);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [sortBy, setSortBy] = useState("earliest");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialCourses === null);
   const [error, setError] = useState<string | null>(null);
 
   const debouncedSearch = useDebounce(searchTerm, 300);
@@ -128,7 +128,7 @@ export default function OnlineCoursesPage() {
     }
   }, []);
 
-  useEffect(() => { fetchCourses(); }, [fetchCourses]);
+  useEffect(() => { if (initialCourses === null) void fetchCourses(); }, [fetchCourses, initialCourses]);
 
   const categories = useMemo(() => ["All", ...Array.from(new Set(courses.map(c => c.category).filter(Boolean)))], [courses]);
 

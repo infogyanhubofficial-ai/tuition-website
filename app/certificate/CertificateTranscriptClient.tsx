@@ -12,7 +12,7 @@ import {
   Maximize2,
   Printer,
 } from 'lucide-react';
-import { certificatePath, certificateImageUrl, type PublicCertificate } from '@/lib/certificate';
+import { certificatePath, type PublicCertificate } from '@/lib/certificate';
 import {
   displayDate,
   linkedIn,
@@ -68,7 +68,7 @@ export default function CertificateTranscriptClient({
   async function download() {
     setDownloading(true);
     try {
-      const response = await fetch(certificateImageUrl(cert.certificate_image));
+      const response = await fetch(cert.certificate_image!);
       if (!response.ok) throw new Error('Download failed');
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
@@ -116,14 +116,14 @@ export default function CertificateTranscriptClient({
             Awarded to <strong>{name}</strong>
           </p>
           <p className="gh-small">
-            {date} · {cert.maskedEmail}
+            {date}{cert.email && <> · {cert.email}</>}
           </p>
         </header>
         <div className="gh-record-grid">
           <section className="gh-card gh-image-card">
             <div className="gh-document">
               {cert.certificate_image ? (
-                <img src={certificateImageUrl(cert.certificate_image)} alt={alt} />
+                <img src={cert.certificate_image!} alt={alt} />
               ) : (
                 <span>
                   <ImageOff />
@@ -266,7 +266,7 @@ export default function CertificateTranscriptClient({
             onClose={() => setEnlarged(false)}
             actions={downloadButton}
           >
-            <img src={certificateImageUrl(cert.certificate_image)} alt={alt} />
+            <img src={cert.certificate_image!} alt={alt} />
             {notice && <Toast notice={notice} />}
           </Modal>
         )}

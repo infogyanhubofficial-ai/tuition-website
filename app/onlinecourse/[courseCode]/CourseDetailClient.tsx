@@ -1,4 +1,5 @@
 "use client";
+import { publicCertificateCount } from "@/lib/public-certificate-count";
 
 import { useEffect, useState, use, useMemo } from "react";
 import Link from "next/link";
@@ -326,7 +327,7 @@ export function CourseDetailClient({ params }: { params: Promise<any> }) {
           if ([6, 13, 16].includes(sid)) targetIds = [6, 13, 16];
           else if ([1, 8, 7].includes(sid)) targetIds = [1, 8, 7];
 
-          const { data: certCount } = await supabase.rpc('registry_count', { syllabus_ids: targetIds });
+          const { data: certCount } = await publicCertificateCount(targetIds);
 
           if (certCount !== null) {
             setCertifiedStudentsCount(certCount > 0 ? certCount : 0);
@@ -336,17 +337,13 @@ export function CourseDetailClient({ params }: { params: Promise<any> }) {
         // 3. Fetch Real-time Seat Count
         try {
           if (courseData.active_batch_id) {
-            const { count, error: countError } = await supabase
-              .from('enrollments_v2') 
-              .select('id', { count: 'exact' }) 
-              .eq('batch_id', courseData.active_batch_id)
-              .eq('is_confirmed', true);
+            const { data: count, error: countError } = await supabase.rpc('published_batch_enrollment_count',{batch:courseData.active_batch_id});
 
             if (countError) {
               setSeats(15); 
             } else if (count !== null) {
               const remaining = 15 - count;
-              setSeats(remaining <= 5 ? 5 : remaining);
+              setSeats(Math.max(0,remaining));
             }
           } else {
             setSeats(15);

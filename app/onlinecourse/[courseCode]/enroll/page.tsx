@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const siteUrl = "https://www.gyanhub.com.np";
+import { siteUrl } from '@/lib/site';
 
 const fallbackImage =
   "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/GyanHub_logo_website-removebg-preview__1_-removebg-preview.webp";

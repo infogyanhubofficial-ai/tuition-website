@@ -8,7 +8,6 @@ const HIDDEN_ROUTES = [
   "/gh-command",
   "/company",
   "/admin",
-  "/certificate",
   "/e-GP-Sample",
   "/review",
   "/dashboard",
@@ -28,11 +27,11 @@ export default function LayoutWrapper({
 
   return (
     <>
-      {!hideLayout && <Navbar />}
+      {!hideLayout && <div className="print:hidden"><Navbar /></div>}
 
       <main className="flex-grow w-full">{children}</main>
 
-      {!hideLayout && <Footer />}
+      {!hideLayout && <div className="site-footer print:hidden"><Footer /></div>}
     </>
   );
 }

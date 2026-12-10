@@ -1,0 +1,12 @@
+begin transaction read only;
+select to_regprocedure('public.registry_count(integer[])'), to_regprocedure('public.registry_holder(text,text)'), to_regprocedure('public.my_registry_certificates()'), to_regprocedure('public.registry_review_profiles(integer)');
+select schemaname,tablename,policyname,permissive,roles,cmd,qual,with_check from pg_policies where schemaname in ('public','storage') order by 1,2,3;
+select table_schema,table_name,grantee,privilege_type from information_schema.role_table_grants where table_schema in ('public','storage') order by 1,2,3;
+select column_name, data_type, is_nullable from information_schema.columns where table_schema='public' and table_name='certificates';
+select n.nspname,p.proname,p.prosecdef,p.proconfig,p.proacl,pg_get_functiondef(p.oid) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prokind='f';
+select tgname,tgenabled,pg_get_triggerdef(oid) from pg_trigger where tgrelid='public.certificates'::regclass and not tgisinternal;
+select * from pg_indexes where schemaname='public' and tablename='certificates';
+select schemaname, viewname, definition from pg_views where schemaname='public';
+select id,public from storage.buckets;
+select has_table_privilege('anon','public.certificates','select') as visitor_can_select_certificates,has_table_privilege('anon','public.profiles','select') as visitor_can_select_profiles,has_column_privilege('authenticated','public.profiles','role','update') as student_can_update_role;
+rollback;

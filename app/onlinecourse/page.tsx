@@ -1,8 +1,10 @@
+import { publicCourses } from '@/lib/public-courses';
+import type { Course } from './OnlineCourseClient';
 import React from "react";
 import type { Metadata } from "next";
 import OnlineCoursesPage from "./OnlineCourseClient";
 
-const siteUrl = "https://www.gyanhub.com.np";
+import { siteUrl } from '@/lib/site';
 const pageUrl = `${siteUrl}/onlinecourse`;
 
 const ogImage =
@@ -84,7 +86,8 @@ export const metadata: Metadata = {
   category: "Education",
 };
 
-export default function Page() {
+export default async function Page() {
+  const courses: Course[] | null = await publicCourses().catch(() => null);
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -141,7 +144,7 @@ export default function Page() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <OnlineCoursesPage />
+      <OnlineCoursesPage initialCourses={courses} />
     </main>
   );
 }

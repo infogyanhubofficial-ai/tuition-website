@@ -23,7 +23,7 @@ import type { PhysicalClass } from "@/types/physical-class";
 import EmptyState from "@/components/offline-classes/EmptyState";
 import CountdownBanner from "@/components/offline-classes/CountdownBanner";
 import NepaliDate from "nepali-date-converter";
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from '@/lib/supabase/client';
 
 type SortOption = "soonest" | "price-asc" | "price-desc";
 
@@ -1003,10 +1003,7 @@ export default function OfflineClassesPage() {
 
   const supabase = useMemo(
     () =>
-      createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-      ),
+      createClient(),
     []
   );
 

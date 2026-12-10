@@ -6,7 +6,7 @@ import { createClient } from "@supabase/supabase-js";
 // server-only files like this API route (app/api/**/route.ts).
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
   {
     auth: {
       autoRefreshToken: false,

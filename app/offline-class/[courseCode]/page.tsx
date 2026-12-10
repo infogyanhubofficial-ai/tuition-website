@@ -1,4 +1,5 @@
 "use client";
+import { publicCertificateCount } from "@/lib/public-certificate-count";
 
 /**
  * GyanHub — Physical Course Detail Page
@@ -20,7 +21,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { createClient } from "@supabase/supabase-js";
+import { createClient } from '@/lib/supabase/client';
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowRight,
@@ -44,10 +45,7 @@ import {
   Quote,
 } from "lucide-react";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL as string,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string
-);
+const supabase = createClient();
 
 type CourseCategory = "Professional Training" | "University Subjects";
 type CourseStatus = "upcoming" | "ongoing" | "completed" | "cancelled";
@@ -231,7 +229,7 @@ function AnnotationTag({ index, label, value }: { index: string | number; label:
 
 function TrustStatsBar({ studentCount, avgRating }: { studentCount: number; avgRating: number }) {
   // If student count is less than 100, default to 113. Otherwise show real count.
-  const displayCount = studentCount < 100 ? 113 : studentCount;
+  const displayCount = studentCount;
   
   return (
     <div className="flex flex-wrap items-center gap-x-8 gap-y-4 py-5 border-y border-dashed border-[#0B1B3A]/15 mt-8 w-full">
@@ -240,7 +238,7 @@ function TrustStatsBar({ studentCount, avgRating }: { studentCount: number; avgR
         <span className="font-mono text-[10px] uppercase tracking-wider text-[#0B1B3A]/50">Batches Run</span>
       </div>
       <div className="flex flex-col">
-        <span className="font-display font-bold text-xl text-[#0B1B3A]">{displayCount}+</span>
+        <span className="font-display font-bold text-xl text-[#0B1B3A]">{displayCount}</span>
         <span className="font-mono text-[10px] uppercase tracking-wider text-[#0B1B3A]/50">Certified Students</span>
       </div>
       {avgRating > 0 && (
@@ -600,7 +598,7 @@ export default function OfflineCourseDetailPage() {
         const syllabusId = courseData.syllabus_id;
 
         // Fetch Certificates Count
-        const { data: certCount } = await supabase.rpc('registry_count', { syllabus_ids: [syllabusId] });
+        const { data: certCount } = await publicCertificateCount([syllabusId]);
 
         if (active) setStudentCount(certCount || 0);
 
@@ -703,81 +701,9 @@ export default function OfflineCourseDetailPage() {
   const bookingAmount = Math.round(websitePrice * 0.1);
 
   async function handleInstantBookingSubmit(details: { name: string; email: string; phone: string }) {
-    const { data: currentCourse } = await supabase
-      .from("physicalcourses")
-      .select("start_date, batch_no")
-      .eq("id", course!.id)
-      .single();
-
-    // Safely parse batch_no to integer, defaulting to 1 if not set
-    let parsedBatchNo = 1;
-    if (currentCourse?.batch_no) {
-      parsedBatchNo = parseInt(String(currentCourse.batch_no), 10) || 1;
-    } else if (course?.batch_no) {
-      parsedBatchNo = parseInt(String(course.batch_no), 10) || 1;
-    }
-
-    const { data: existingLead } = await supabase
-      .from("physical_leads")
-      .select("id, remarks")
-      .eq("course_id", course!.id)
-      .eq("phone", details.phone)
-      .maybeSingle();
-
-    let targetLeadId: string;
-
-    if (existingLead) {
-      targetLeadId = existingLead.id;
-      const updatedRemarks = existingLead.remarks 
-        ? `${existingLead.remarks} | Upgraded to Booking` 
-        : "Upgraded to Booking";
-
-      await supabase
-        .from("physical_leads")
-        .update({
-          discount_price: websitePrice,
-          booking_amount: bookingAmount,
-          remarks: updatedRemarks,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", targetLeadId);
-    } else {
-      targetLeadId = crypto.randomUUID(); 
-      const { error } = await supabase.from("physical_leads").insert({
-        id: targetLeadId,
-        course_id: course!.id,
-        course_code: course!.course_code ?? courseCode,
-        start_date: currentCourse?.start_date ?? course!.start_date ?? null,
-        course_title: course!.title,
-        category: course!.category,
-        full_name: details.name,
-        phone: details.phone,
-        email: details.email || null,
-        office_location: course!.location || "New Baneshwor",
-        course_price: course!.price,
-        discount_price: websitePrice,
-        booking_amount: bookingAmount,
-        source: "Website",
-        status: "new",
-        remarks: "Initiated Booking",
-        batch_no: parsedBatchNo,
-      });
-
-      if (error) throw error;
-    }
-
-    await supabase.from("orders_v2").update({
-      locked_price: websitePrice,
-      pending_amount: 0,
-      paid_amount: 0 
-    }).eq("leads_id", targetLeadId);
-
-    const { data: existingOrder } = await supabase
-      .from("orders_v2")
-      .select("id")
-      .eq("leads_id", targetLeadId)
-      .maybeSingle();
-
+    const response = await fetch("/api/booking", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:"physical",item:course!.id,learner:details.name,address:details.email,phone:details.phone})});
+    if (!response.ok) throw new Error("Your reservation could not be completed.");
+    const { orderId } = await response.json();
     const redirectParams = new URLSearchParams({
       type: "course",
       order_type: "Physical Class",
@@ -787,12 +713,10 @@ export default function OfflineCourseDetailPage() {
       name: details.name,
       email: details.email || "",
       phone: details.phone,
-      leads_id: targetLeadId,
+      order_id: orderId,
     });
     
-    if (existingOrder?.id) {
-      redirectParams.append("order_id", existingOrder.id);
-    }
+
 
     router.push(`/order?${redirectParams.toString()}`);
   }

@@ -4,18 +4,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Home, BookOpen, Award, Receipt, Phone, LogOut, MessageCircle, PlayCircle, Send, Loader2, Clock, MapPin, Video, Lock, Calendar, ArrowRight, Copy, Settings, User as UserIcon, Activity } from 'lucide-react';
 import { certificatePath } from '@/lib/certificate';
+import { certificateEmail } from '@/lib/certificate';
 import { createClient } from '@/lib/supabase/client';
 import { displayDate, EmptyState, Logo, Modal, StatusBadge, Toast, useNotice } from '@/components/ui/learning-ui';
 import './dashboard.css';
 
-const BUNDLES: Record<string, string[]> = {
-  "architectural design": ["AutoCAD Basic to Advanced Course", "Autodesk Revit", "Architectural Visualization: AutoCAD, SketchUp, Enscape & Photoshop"],
-  "architectural design bundle": ["AutoCAD Basic to Advanced Course", "Autodesk Revit", "Architectural Visualization: AutoCAD, SketchUp, Enscape & Photoshop"],
-  "civil engineering": ["Structural Design and Analysis", "Estimation, Costing & Contract Billing", "Property Valuation"],
-  "civil engineering bundle": ["Structural Design and Analysis", "Estimation, Costing & Contract Billing", "Property Valuation"],
-  "complete engineering package": ["AutoCAD Basic to Advanced Course", "Autodesk Revit", "Architectural Visualization: AutoCAD, SketchUp, Enscape & Photoshop", "Structural Design and Analysis", "Estimation, Costing & Contract Billing", "Property Valuation", "ArcGIS and Mapping"],
-  "complete engineering package bundle": ["AutoCAD Basic to Advanced Course", "Autodesk Revit", "Architectural Visualization: AutoCAD, SketchUp, Enscape & Photoshop", "Structural Design and Analysis", "Estimation, Costing & Contract Billing", "Property Valuation", "ArcGIS and Mapping"],
-};
+import { BUNDLES } from '@/lib/recording-catalog';
 
 // Keep tab values compatible with existing dashboard links.
 const NAV = [
@@ -109,7 +103,15 @@ function DashboardContent() {
       const email = user.email || "";
 
       try {
-        const { data: rawOrders } = await supabase.from("orders_v2").select("*").or(`user_id.eq.${uid},email.ilike.${email}`).order("created_at", { ascending: false });
+        const studentFilter = certificateEmail(email) ? "user_id.eq." + uid + ",and(user_id.is.null,email.eq." + JSON.stringify(email) + ")" : "user_id.eq." + uid;
+        const [{ data: rawOrders }, { data: certs }, { data: recordings }, { data: leads }, { data: pCourses }, { data: rawEnrolls }] = await Promise.all([
+          supabase.from("orders_v2").select("*").or(studentFilter).order("created_at", { ascending: false }),
+          fetch("/api/dashboard/certificates", { cache: "no-store" }).then(async response => ({ data: response.ok ? await response.json() : [] })),
+          fetch("/api/dashboard/recordings", {cache:"no-store"}).then(async response => ({data:response.ok ? await response.json() : []})),
+          supabase.from("physical_leads").select("*").eq("email", email).eq("deleted", false).order("created_at", { ascending: false }),
+          supabase.from("physicalcourses").select("*"),
+          supabase.from("enrollments_v2").select("*").or(studentFilter).order("created_at", { ascending: false }),
+        ]);
         const fetchedOrders = notDeleted(rawOrders);
         const mappedOrders = fetchedOrders
           .filter((o: any) => (o.paid_amount || 0) > 0 || (o.pending_amount || 0) > 0)
@@ -121,33 +123,34 @@ function DashboardContent() {
             created_at: o.created_at, enrollment_id: o.enrollment_id, leads_id: o.leads_id, service: o.order_name || "GyanHub Service",
           }));
 
-        const { data: certs } = await supabase.rpc("my_registry_certificates").select("id,name,certificate_code,issue_date,syllabus_name,status");
+
         setCertificates(Array.isArray(certs) ? certs : []);
 
-        const { data: recordings } = await supabase.from("recordings").select("*");
+
         setRecordingsList(notDeleted(recordings));
 
-        const { data: leads } = await supabase.from("physical_leads").select("*").eq("email", email).eq("deleted", false).order("created_at", { ascending: false });
+
         const finalLeads = notDeleted(leads);
         setPhysicalLeads(finalLeads);
 
-        const { data: pCourses } = await supabase.from("physicalcourses").select("*");
+
         setPhysicalCourses(pCourses || []);
 
-        const { data: rawEnrolls } = await supabase.from("enrollments_v2").select("*").or(`user_id.eq.${uid},email.ilike.${email}`).order("created_at", { ascending: false });
+
         const enrollsV2 = notDeleted(rawEnrolls);
 
         let finalMappedEnrollments: any[] = [];
         if (enrollsV2.length > 0) {
-          const batchIds = Array.from(new Set(enrollsV2.map((e: any) => e.batch_id)));
-          const { data: rawBatches } = await supabase.from("course_batches_v2").select("*").in("id", batchIds);
+          const { data: rawBatches } = await supabase.rpc("student_learning_batches");
           const batchesV2 = notDeleted(rawBatches);
           const relatedSyllabusIds: string[] = [];
           batchesV2.forEach((b: any) => { if (b.syllabus_id) relatedSyllabusIds.push(b.syllabus_id); if (b.course_id) relatedSyllabusIds.push(b.course_id); });
           
-          const { data: rawCourses } = await supabase.from("online_courses_v2").select("*");
+          const [{ data: rawCourses },{ data: rawSyllabi }] = await Promise.all([
+            supabase.from("online_courses_v2").select("syllabus_id,name,fee").in("syllabus_id",relatedSyllabusIds),
+            supabase.from("syllabi_v2").select("id,name,tutor_id,duration").in("id",relatedSyllabusIds),
+          ]);
           const coursesV2 = notDeleted(rawCourses);
-          const { data: rawSyllabi } = await supabase.from("syllabi_v2").select("*").in("id", relatedSyllabusIds);
           const syllabiV2 = notDeleted(rawSyllabi);
           
           const tutorIds = [...new Set(syllabiV2.map((s: any) => s.tutor_id).filter(Boolean))];
@@ -158,7 +161,7 @@ function DashboardContent() {
             const targetSyllabusId = batch?.syllabus_id || batch?.course_id;
             const syllabus = syllabiV2.find((s: any) => s.id === targetSyllabusId);
             const courseStorefront = coursesV2.find((c: any) => c.syllabus_id === targetSyllabusId || c.id === targetSyllabusId);
-            const courseName = syllabus?.name || courseStorefront?.title || "Unknown Course";
+            const courseName = syllabus?.name || courseStorefront?.name || "Unknown Course";
             
             const relatedOrders = fetchedOrders.filter((o: any) => o.enrollment_id === e.id);
             const primaryOrder = relatedOrders.sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
@@ -1016,7 +1019,7 @@ function PaymentsView({ orders, enrollments, physicalLeads, setSelectedTransacti
 }
 function TransactionModal({ order, enrollments, physicalLeads, onClose, router, goPay }: any) {
   const getScreenshotUrl = (path: string) =>
-    path.startsWith('http')
+    (path.startsWith('http') || path.startsWith('/api/payment-proof/'))
       ? path
       : `https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/${path}`;
   const relatedEnrollment = enrollments?.find(

@@ -3,7 +3,6 @@ import { useState, useEffect, useRef } from 'react';
 import {
   certificatePath,
   verificationUrl,
-  certificateImageUrl,
   type PublicCertificate,
 } from '@/lib/certificate';
 import { useSearchParams, usePathname } from 'next/navigation';
@@ -25,7 +24,6 @@ import {
   displayDate,
   EmptyState,
   linkedIn,
-  Logo,
   StatusBadge,
   Toast,
   useNotice,
@@ -77,7 +75,7 @@ export default function SearchPortal({ count }: { count: number }) {
     setResults([]);
     setError(false);
     setIsLoading(Boolean(urlSearchQuery));
-    if (!urlSearchQuery) return;
+    if (urlSearchQuery.trim().length < 3) { setIsLoading(false); return; }
     const controller = new AbortController();
     async function search() {
       try {
@@ -114,13 +112,6 @@ export default function SearchPortal({ count }: { count: number }) {
   }
   return (
     <div className="gh-ui">
-      <div className="bg-white">
-        <div className="gh-wrap !py-2">
-          <Link className="inline-flex" href="/">
-            <Logo />
-          </Link>
-        </div>
-      </div>
       <header className="gh-reg-hero">
         <div className="gh-wrap">
           <span className="gh-label">
@@ -147,17 +138,17 @@ export default function SearchPortal({ count }: { count: number }) {
                 if (!value.trim()) submitQuery('', false);
               }}
               onKeyDown={(e) => {
-                if (e.key === ' ' && !e.repeat && !e.nativeEvent.isComposing)
+                if (e.currentTarget.value.trim().length >= 3 && e.key === ' ' && !e.repeat && !e.nativeEvent.isComposing)
                   submitQuery(e.currentTarget.value, false);
               }}
               placeholder="Name, certificate code or email"
             />
-            <button className="gh-btn primary" type="submit" disabled={!searchQuery.trim()}>
+            <button className="gh-btn primary" type="submit" disabled={searchQuery.trim().length < 3}>
               {isLoading && <Loader2 className="animate-spin" />}Search
             </button>
           </form>
           <p className="gh-small" id="registry-hint">
-            Part of a name, full code or full email
+            Enter at least 3 characters. Use part of a name, a full code or a full email.
           </p>
           <div className="gh-count">
             <Award size={18} />
@@ -233,7 +224,8 @@ export default function SearchPortal({ count }: { count: number }) {
                   <div className="gh-thumb">
                     {cert.certificate_image ? (
                       <Image
-                        src={certificateImageUrl(cert.certificate_image)}
+                        src={cert.certificate_image!}
+                        unoptimized
                         alt={'Certificate for ' + (cert.name || 'learner')}
                         fill
                         className="object-contain p-2"
@@ -253,7 +245,7 @@ export default function SearchPortal({ count }: { count: number }) {
                     </div>
                     <p className="mt-2">{cert.name}</p>
                     <p className="gh-small">
-                      {[cert.maskedEmail, displayDate(cert.issue_date), cert.syllabi_v2?.duration]
+                      {[cert.email, displayDate(cert.issue_date), cert.syllabi_v2?.duration]
                         .filter(Boolean)
                         .join(' · ')}
                     </p>

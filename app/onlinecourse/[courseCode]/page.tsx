@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import type { Metadata } from "next";
 import { CourseDetailClient } from "./CourseDetailClient";
 import { supabase } from "@/lib/supabase";
@@ -5,7 +6,7 @@ import { supabase } from "@/lib/supabase";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const siteUrl = "https://www.gyanhub.com.np";
+import { siteUrl } from '@/lib/site';
 
 const fallbackImage =
   "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/GyanHub_logo_website-removebg-preview__1_-removebg-preview.webp";
@@ -14,7 +15,7 @@ type PageProps = {
   params: Promise<{ courseCode: string }>;
 };
 
-async function getCourse(courseCode: string) {
+const getCourse = cache(async (courseCode: string) => {
   const { data: syllabus } = await supabase
     .from("syllabi_v2")
     .select("id, course_code, name, description, cover_pic, duration, faqs")
@@ -43,7 +44,7 @@ async function getCourse(courseCode: string) {
     fee: storefront.fee,
     discount: storefront.discount,
   };
-}
+});
 
 function getDescription(courseTitle: string, description?: string | null) {
   return (

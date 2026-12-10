@@ -1,5 +1,6 @@
 "use client";
 
+import { publicRecordingFields } from '@/lib/recording-catalog';
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -229,7 +230,7 @@ export default function RecordingClient() {
       setIsLoading(true);
       setDbError(null);
       try {
-        const { data, error } = await supabase.from("recordings").select("*").order("created_at", { ascending: false });
+        const { data, error } = await supabase.from("recordings").select(publicRecordingFields).eq("is_active", true).order("created_at", { ascending: false });
         if (error) throw error;
         setCourses((data as RecordingCourse[]) || []);
       } catch (err: any) {

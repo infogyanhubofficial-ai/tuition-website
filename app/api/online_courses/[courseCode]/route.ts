@@ -104,7 +104,7 @@ export async function GET(request: Request, { params }: RouteContext) {
     if (storefront.active_batch_no) {
       const { data: batch, error: batchError } = await supabase
         .from("course_batches_v2")
-        .select("*")
+        .select("id,syllabus_id,batch_no,course_name,start_datetime,timing,is_active")
         .eq("syllabus_id", syllabus.id)
         .eq("batch_no", storefront.active_batch_no)
         .maybeSingle();

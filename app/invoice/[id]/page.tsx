@@ -2,12 +2,6 @@
 
 import React, { useState, useEffect, useRef, use } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
-
-// Initialize Supabase client
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-const supabase = createClient(supabaseUrl, supabaseKey);
 
 // Types matching your PostgreSQL 'orders_v2' table schema
 interface OrderData {
@@ -80,20 +74,12 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
       
       try {
         setIsLoading(true);
-        const { data, error } = await supabase
-          .from("orders_v2")
-          .select("*")
-          .eq("id", orderId)
-          .single();
-
-        if (error) {
-          console.error("Error fetching order:", error);
+        const response = await fetch("/api/dashboard/order?id=" + encodeURIComponent(orderId), { cache: "no-store" });
+        if (response.status === 401) {
+          router.replace("/login?next=" + encodeURIComponent("/invoice/" + orderId));
           return;
         }
-
-        if (data) {
-          setOrder(data);
-        }
+        if (response.ok) setOrder(await response.json());
       } catch (err) {
         console.error("Unexpected error:", err);
       } finally {
@@ -102,7 +88,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
     };
 
     fetchOrder();
-  }, [orderId]);
+  }, [orderId, router]);
 
   // Handle responsive scaling for mobile devices
   useEffect(() => {

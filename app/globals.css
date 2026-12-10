@@ -132,3 +132,6 @@ a {
 .custom-scrollbar:hover::-webkit-scrollbar-thumb {
   background-color: #94A3B8; 
 }
+.site-account-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:0 14px; background:#12326b; color:white; border-radius:10px; font-size:14px; font-weight:600; }
+.site-account-button:hover { background:#0c2350; }
+@media(max-width:639px){.site-footer :is(a,button){min-height:44px;display:inline-flex;align-items:center;max-width:100%;overflow-wrap:anywhere}}

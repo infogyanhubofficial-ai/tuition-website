@@ -152,7 +152,12 @@ function CheckoutContent() {
   
   const urlEnrollmentId = searchParams.get("enrollment_id") || searchParams.get("enrollmentId") || null;
   const urlOrderId = searchParams.get("order_id") || searchParams.get("orderId") || null; 
-  const urlLockedPrice = searchParams.get("locked_price") || null;
+  const urlLeadId = searchParams.get("leads_id");
+  const orderSelector = urlOrderId ? "id=" + encodeURIComponent(urlOrderId) : urlEnrollmentId ? "enrollment_id=" + encodeURIComponent(urlEnrollmentId) : urlLeadId ? "leads_id=" + encodeURIComponent(urlLeadId) : "";
+  const [resolvedId, setResolvedId] = useState<string | null>(null);
+  const checkoutQuery = new URLSearchParams({name:urlCourseName,mode:getModeFromUrl(urlType,requestType,orderTypeParam)}).toString();
+  const [existingAmount, setExistingAmount] = useState<number | null>(null);
+  const [orderIssue, setOrderIssue] = useState("");
 
   // FIELD LOCKING STATE: Lock it down if data came from URL OR if it gets pulled from Authenticated User profile
   const [isNameLocked, setIsNameLocked] = useState<boolean>(Boolean(urlName));
@@ -177,8 +182,6 @@ function CheckoutContent() {
   // 5. DYNAMIC DATA STATE
   const [fetchedTutorName, setFetchedTutorName] = useState(urlTutorName);
   const [isFetchingData, setIsFetchingData] = useState(false);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [fetchedLockedPrice, setFetchedLockedPrice] = useState<number | null>(null);
 
   // 6. INITIALIZATION & DATA FETCHING
   useEffect(() => {
@@ -187,7 +190,6 @@ function CheckoutContent() {
       try {
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
-          setCurrentUserId(user.id);
           
           // Apply User Profile Data and Lock Field 
           if (!urlName && user.user_metadata?.full_name) {
@@ -206,32 +208,19 @@ function CheckoutContent() {
 
         let determinedMode: OrderMode | null = null;
 
-        // Priority 1: Existing Order ID
-        if (urlOrderId) {
-          const { data: existingOrder } = await supabase
-            .from('orders_v2')
-            .select('order_type')
-            .eq('id', urlOrderId)
-            .maybeSingle();
-
-          if (existingOrder?.order_type) {
-            determinedMode = convertOrderType(existingOrder.order_type);
-          }
-        }
-
-        // Priority 2: Existing Enrollment ID
-        if (!determinedMode && urlEnrollmentId) {
-          const { data: existingOrder } = await supabase
-            .from('orders_v2')
-            .select('order_type')
-            .eq('enrollment_id', urlEnrollmentId)
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-          if (existingOrder?.order_type) {
-            determinedMode = convertOrderType(existingOrder.order_type);
-          }
+        setOrderIssue("");
+        setExistingAmount(null);
+        {
+          const res = await fetch(orderSelector ? "/api/dashboard/order?" + orderSelector : "/api/dashboard/checkout?" + checkoutQuery, {cache: "no-store"});
+          if (res.status === 401) { router.replace("/login?next=" + encodeURIComponent(location.pathname + location.search)); return; }
+          if (!res.ok) { setOrderIssue("This order could not be opened with your account."); return; }
+          const order = await res.json();
+          setResolvedId(order.id);
+          determinedMode = convertOrderType(order.order_type);
+          const due = Number(order.remaining_amount);
+          const deposit = Math.min(due, Math.round(Number(order.locked_price) * 0.1));
+          setExistingAmount(order.order_type?.toLowerCase() !== "recording" && Number(urlPrice) === deposit ? deposit : due);
+          if (Number(order.pending_amount) > 0) setOrderIssue("Your payment proof is already under review.");
         }
 
         // Priority 3: URL Fallback
@@ -253,25 +242,6 @@ function CheckoutContent() {
           else setFetchedTutorName(`Tutor #${tutorId}`);
         }
 
-        if (determinedMode === 'course' && urlCourseName && !urlOrderId) {
-          const { data: syllabus } = await supabase
-            .from('syllabi_v2')
-            .select('id')
-            .ilike('name', urlCourseName)
-            .single();
-
-          if (syllabus) {
-            const { data: storefront } = await supabase
-              .from('online_courses_v2')
-              .select('fee')
-              .eq('syllabus_id', syllabus.id)
-              .single();
-            
-            if (storefront && storefront.fee) {
-              setFetchedLockedPrice(storefront.fee); 
-            }
-          }
-        }
 
       } catch (error) {
         console.error("Initialization Error:", error);
@@ -280,11 +250,11 @@ function CheckoutContent() {
       }
     };
     initializeCheckout();
-  }, [tutorId, urlTutorName, urlName, urlEmail, urlPhone, urlCourseName, urlOrderId, urlEnrollmentId, urlType, requestType, orderTypeParam, supabase]);
+  }, [tutorId, urlTutorName, urlName, urlEmail, urlPhone, urlCourseName, urlOrderId, urlEnrollmentId, urlType, requestType, orderTypeParam, supabase, orderSelector, checkoutQuery, urlPrice, router]);
 
   // 7. CONFIGURE UI AND DATA BASED ON MODE
   const getOrderConfig = () => {
-    const customPrice = Number(urlPrice) || 0;
+    const customPrice = existingAmount ?? 0;
 
     switch (currentMode) {
       case "recording":
@@ -371,6 +341,7 @@ function CheckoutContent() {
 
   // 9. SUBMIT HANDLER
   const handleSubmit = async () => {
+    if (orderIssue || !existingAmount || isFetchingData) { alert(orderIssue || "Please wait for the order details."); return; }
     if (!isNameValid) { alert("Please enter your Full Name."); document.getElementById("fullName")?.focus(); return; }
     if (!isEmailValid) { alert("Please enter a valid Email Address."); document.getElementById("email")?.focus(); return; }
     if (!isPhoneValid) { alert("Please enter a valid Contact Number (at least 10 digits)."); document.getElementById("contactNumber")?.focus(); return; }
@@ -381,137 +352,18 @@ function CheckoutContent() {
 
     setIsUploading(true);
 
-    const finalNormalizedEmail = safeEmail.trim().toLowerCase();
-    const paidAmount = config.price; 
 
     try {
       // 1. Upload Screenshot
       const compressedScreenshot = await compressImage(screenshot);
-      const fileExt = compressedScreenshot.name.split('.').pop();
-      const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
-      const filePath = `receipts/${fileName}`;
-
-      const { data: uploadData, error: uploadError } = await supabase.storage
-        .from('others')
-        .upload(filePath, compressedScreenshot);
-        
-      if (uploadError) throw uploadError;
-
-      // 2. Decide if we are UPDATING an existing order or INSERTING a new one
-      let targetOrderId = urlOrderId;
-      let finalEnrollmentId = urlEnrollmentId;
-      let finalLockedPrice: number | null = fetchedLockedPrice ?? (urlLockedPrice ? Number(urlLockedPrice) : paidAmount);
-      
-      let previousPaidAmount = 0;
-      let previousPendingAmount = 0; // Track pending amount
-      let previousScreenshots: string[] = [];
-
-      // A. Check if we have an exact order_id first (From Invoice URL)
-      if (targetOrderId) {
-        const { data: existingOrder } = await supabase
-          .from('orders_v2')
-          .select('id, locked_price, paid_amount, pending_amount, payment_screenshots') 
-          .eq('id', targetOrderId)
-          .maybeSingle();
-
-        if (existingOrder) {
-          previousPaidAmount = existingOrder.paid_amount || 0;
-          previousPendingAmount = existingOrder.pending_amount || 0; 
-          previousScreenshots = existingOrder.payment_screenshots || [];
-          if (existingOrder.locked_price && !fetchedLockedPrice) {
-            finalLockedPrice = existingOrder.locked_price;
-          }
-        }
-      } 
-      // B. ONLINE COURSE PRE-CHECK: Prevent Duplicate Insertions
-      else if (dbOrderType === "Online Course") {
-        
-        // Resolve Enrollment ID if missing
-        if (!finalEnrollmentId) {
-          const { data: rpcId, error: rpcError } = await supabase.rpc('get_latest_enrollment_id_for_checkout', {
-            search_email: finalNormalizedEmail
-          });
-
-          if (rpcId && !rpcError) {
-            finalEnrollmentId = rpcId;
-          } else {
-            alert("We couldn't find your enrollment record. Please make sure you used the same email address as your enrollment form.");
-            setIsUploading(false);
-            return; 
-          }
-        }
-
-        // Check for ANY existing online course order linked to this enrollment ID (pending or verified)
-        if (finalEnrollmentId) {
-          const { data: existingOrder } = await supabase
-            .from('orders_v2')
-            .select('id, locked_price, paid_amount, pending_amount, payment_screenshots') 
-            .eq('enrollment_id', finalEnrollmentId)
-            .eq('order_type', 'Online Course')
-            .order('created_at', { ascending: false }) // Ensures we get the latest one
-            .limit(1)
-            .maybeSingle();
-
-          if (existingOrder) {
-            targetOrderId = existingOrder.id; // Intercept: Switch to UPDATE mode
-            previousPaidAmount = existingOrder.paid_amount || 0;
-            previousPendingAmount = existingOrder.pending_amount || 0; 
-            previousScreenshots = existingOrder.payment_screenshots || [];
-            
-            // Preserve the original locked price from the database if we didn't fetch one recently
-            if (existingOrder.locked_price && !fetchedLockedPrice) {
-              finalLockedPrice = existingOrder.locked_price;
-            }
-          }
-        }
+      let id = resolvedId;
+      if (!id) {
+        const reserved = await fetch("/api/dashboard/checkout?" + checkoutQuery, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:safeName,phone:safePhone})});
+        if (!reserved.ok) throw new Error("Could not reserve this order.");
+        id = (await reserved.json()).id;
       }
-
-      // Ensure locked price is never lower than what the user paid + pending total
-      finalLockedPrice = finalLockedPrice ?? previousPaidAmount + previousPendingAmount + paidAmount;
-
-      if (finalLockedPrice < (previousPaidAmount + previousPendingAmount + paidAmount)) {
-        finalLockedPrice = previousPaidAmount + previousPendingAmount + paidAmount;
-      }
-
-      if (targetOrderId) {
-        
-        // --- UPDATE EXISTING ORDER (ADD TO PENDING, NOT PAID) ---
-        const { error: dbError } = await supabase
-          .from('orders_v2')
-          .update({
-            pending_amount: previousPendingAmount + paidAmount, 
-            payment_screenshots: [...previousScreenshots, uploadData.path], 
-            status: 'pending', 
-            full_name: safeName.trim(),
-            email: finalNormalizedEmail,
-            whatsapp_number: safePhone.trim(),
-            user_id: currentUserId || null,
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', targetOrderId);
-
-        if (dbError) throw dbError;
-
-      } else {
-
-        // --- INSERT NEW ORDER ---
-        const { error: dbError } = await supabase.from('orders_v2').insert([{
-          user_id: currentUserId || null,
-          enrollment_id: finalEnrollmentId || null,
-          order_type: dbOrderType,        
-          order_name: config.orderName,
-          locked_price: finalLockedPrice,
-          paid_amount: 0, 
-          pending_amount: paidAmount, 
-          payment_screenshots: [uploadData.path],
-          status: 'pending',
-          full_name: safeName.trim(),            
-          email: finalNormalizedEmail,          
-          whatsapp_number: safePhone.trim()      
-        }]);
-        
-        if (dbError) throw dbError;
-      }
+      const res = await fetch("/api/dashboard/order/proof?id=" + encodeURIComponent(id || "") + "&quoted=" + existingAmount, {method:"POST",headers:{"Content-Type":"image/webp"},body:compressedScreenshot});
+      if (!res.ok) throw new Error(res.status === 409 ? "The amount or status changed. Refresh Billing." : "Could not submit your payment proof.");
 
       // 3. Handle Success Redirects
       if (currentMode === "recording" && !urlOrderId) {
@@ -529,6 +381,7 @@ function CheckoutContent() {
     } 
   };
 
+  if (orderIssue) return <section role="alert" className="mx-auto max-w-lg p-8">{orderIssue}</section>;
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-20 relative selection:bg-blue-100">
       <a 

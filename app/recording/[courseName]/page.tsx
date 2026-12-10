@@ -1,3 +1,4 @@
+import { publicRecordingFields } from '@/lib/recording-catalog';
 import React from "react";
 import { Metadata } from "next";
 import Link from "next/link";
@@ -85,8 +86,9 @@ async function getCourse(rawCourseName: string): Promise<RecordingCourse | null>
 
   const { data, error } = await supabase
     .from("recordings")
-    .select("*")
-    .ilike("course_name", searchName)
+    .select(publicRecordingFields)
+    .eq("is_active",true)
+    .ilike("course_name", searchName.replace(/[\\%_]/g, char => "\\" + char))
     .limit(1)
     .maybeSingle();
 
@@ -109,6 +111,7 @@ export async function generateMetadata(props: PageProps): Promise<Metadata> {
 
   return {
     title: `${course.course_name} | Premium Recording`,
+    alternates: { canonical: "/recording/" + resolvedParams.courseName },
     description: plainDescription,
     openGraph: {
       title: course.course_name,

@@ -1,23 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from 'next/server';
+import { commandAccess } from '@/lib/command-auth';
 
-export async function POST(req: Request) {
-  const { username, password } = await req.json().catch(() => ({}));
-  const u = String(username ?? "").trim();
-  const p = String(password ?? "");
-
-  const validPairs = [
-    [process.env.NEXT_PUBLIC_ADMIN_USER, process.env.NEXT_PUBLIC_ADMIN_PASS],
-    [process.env.GH_COMMAND_USER, process.env.GH_COMMAND_PASS],
-  ].filter(([user, pass]) => Boolean(user && pass));
-
-  const matched = validPairs.some(([user, pass]) => user === u && pass === p);
-
-  if (!matched) {
-    return NextResponse.json(
-      { ok: false, error: "Invalid username or password" },
-      { status: 401 }
-    );
-  }
-
-  return NextResponse.json({ ok: true });
+export async function POST(request: NextRequest) {
+  const credentials = request.headers.get('authorization');
+  if (!credentials) return new Response(null, { status: 401 });
+  const access = await commandAccess(new NextRequest(request.url, { headers: { authorization: credentials } }));
+  if (!access.ok) return access;
+  return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
 }

@@ -1,9 +1,11 @@
 'use client';
+import type { publicHome } from "@/lib/public-home";
+
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+
 import { motion, AnimatePresence, useScroll, useTransform } from "framer-motion";
 import {
   Search, Clock, BookOpen, Calculator, FlaskConical, Globe, Code,
@@ -197,7 +199,12 @@ const formatDateString = (dateStr?: string | null) => {
   if (!dateStr) return null;
   try {
     const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    return d.toLocaleDateString("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "Asia/Kathmandu"
+});
   } catch {
     return dateStr;
   }
@@ -374,21 +381,20 @@ function PhysicalClassCard({ item, scrollY, index }: { item: PhysicalClass; scro
 /* ============================================================
    MAIN COMPONENT
    ============================================================ */
-export default function HomeClient() {
+export default function HomeClient({catalog,certificateCount}:{catalog:Awaited<ReturnType<typeof publicHome>>;certificateCount:number | null}) {
   const router = useRouter();
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const { scrollY } = useScroll();
 
-  const [promoCourses, setPromoCourses] = useState<CoursePromo[]>([]);
-  const [recordings, setRecordings] = useState<RecordingCourse[]>([]);
-  const [physicalClasses, setPhysicalClasses] = useState<PhysicalClass[]>([]);
-  const [certificateCount, setCertificateCount] = useState<number>(2000);
-  const [activeCoursesCount, setActiveCoursesCount] = useState<number>(50); // Fallback until fetched
+  const promoCourses: CoursePromo[] = catalog.courses.map(course => ({...course, original_fee:calculateOriginalPrice(course.fee,course.discount),start_date:formatDateString(course.start_datetime)}));
+  const recordings = catalog.recordings as RecordingCourse[];
+  const physicalClasses = catalog.physical as PhysicalClass[];
+  const activeCoursesCount = catalog.activeCoursesCount ?? "—";
   const [showCompleted, setShowCompleted] = useState(false);
 
   const [search, setSearch] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const loading = false;
   const [isFabOpen, setIsFabOpen] = useState(false);
 
   const [showPromoPopup, setShowPromoPopup] = useState(false);
@@ -400,73 +406,6 @@ export default function HomeClient() {
     return () => { document.body.style.overflow = "unset"; };
   }, [selectedBundle, showPromoPopup]);
 
-  /* ---- DATA FETCH ---- */
-  useEffect(() => {
-    let isMounted = true;
-    const fetchHomeData = async () => {
-      setLoading(true);
-      try {
-        const [recordingsRes, certRes, coursesRes, physicalClassesRes, syllabiRes] = await Promise.all([
-          supabase.from("recordings").select("*").eq("is_active", true).order("created_at", { ascending: false }),
-          supabase.rpc("registry_count"),
-          supabase.from("online_courses_v2").select("*").eq("is_active", true).limit(4),
-          // Professional Training Hub — sourced directly from physicalcourses
-          supabase
-            .from("physicalcourses")
-            .select("*")
-            .eq("category", "Professional Training")
-            .eq("is_active", true)
-            .order("start_date", { ascending: true }),
-          // Fetch exact count of syllabi for active courses stat
-          supabase.from("syllabi_v2").select("*", { count: "exact", head: true }),
-        ]);
-        if (!isMounted) return;
-
-        if (recordingsRes.data) setRecordings(recordingsRes.data as RecordingCourse[]);
-        if (certRes.data !== null) setCertificateCount(certRes.data);
-        if (syllabiRes.count !== null) setActiveCoursesCount(syllabiRes.count);
-
-        if (physicalClassesRes.data) {
-          setPhysicalClasses(physicalClassesRes.data as PhysicalClass[]);
-        }
-        if (physicalClassesRes.error) {
-          console.error("Professional Training fetch error:", physicalClassesRes.error);
-        }
-
-        if (coursesRes.data && coursesRes.data.length > 0) {
-          const syllabusIds = coursesRes.data.map((c: any) => c.syllabus_id);
-          const [onlineSyllabiRes, batchesRes] = await Promise.all([
-            supabase.from("syllabi_v2").select("id, cover_pic, duration, course_code").in("id", syllabusIds),
-            supabase.from("course_batches_v2").select("syllabus_id, batch_no, start_datetime, timing").in("syllabus_id", syllabusIds),
-          ]);
-          const mappedCourses: CoursePromo[] = coursesRes.data.map((course: any) => {
-            const syllabus = onlineSyllabiRes.data?.find((s: any) => s.id === course.syllabus_id);
-            const activeBatch = batchesRes.data?.find((b: any) => b.syllabus_id === course.syllabus_id && b.batch_no === course.active_batch_no);
-            return {
-              id: course.syllabus_id,
-              title: course.name,
-              fee: course.fee,
-              discount: course.discount,
-              original_fee: calculateOriginalPrice(course.fee, course.discount),
-              active_batch_no: course.active_batch_no,
-              start_date: formatDateString(activeBatch?.start_datetime),
-              timing: activeBatch?.timing,
-              cover_pic: syllabus?.cover_pic || undefined,
-              duration: syllabus?.duration || undefined,
-              course_code: syllabus?.course_code || undefined,
-            };
-          });
-          setPromoCourses(mappedCourses);
-        }
-      } catch (err) {
-        console.error("Home Data Fetch Error:", err);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-    fetchHomeData();
-    return () => { isMounted = false; };
-  }, []);
 
   useEffect(() => {
     // Show AI assistant popup after 1.5 seconds if not seen
@@ -495,17 +434,21 @@ export default function HomeClient() {
     if (search.trim()) router.push(`/recording?search=${encodeURIComponent(search)}`);
   };
 
-  const activeStudents = Math.ceil(certificateCount * 1.5);
 
-  const randomRecordings = useMemo(() => {
-    if (!recordings.length) return [];
-    const shuffled = [...recordings];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    return shuffled.slice(0, 4);
-  }, [recordings]);
+
+  const [randomRecordings, setRandomRecordings] =
+  useState<RecordingCourse[]>(() => recordings.slice(0, 4));
+
+useEffect(() => {
+  const shuffled = [...recordings];
+
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  setRandomRecordings(shuffled.slice(0, 4));
+}, [recordings]);
 
   /* ---- Professional Training: sort + filter (upcoming -> ongoing -> completed hidden by default) ---- */
   const sortedPhysicalClasses = useMemo(() => {
@@ -810,7 +753,7 @@ export default function HomeClient() {
                             </div>
                             <div className="flex items-center gap-3 text-[10px] font-medium text-slate-500 mt-1">
                                {course.course_hours && <span className="flex items-center gap-1"><Clock className="w-3 h-3 text-slate-400" /> {course.course_hours}+ hrs</span>}
-                               <span className="flex items-center gap-1"><Users className="w-3 h-3 text-slate-400" /> {(course.enrolled_students || 0).toLocaleString()}</span>
+                               <span className="flex items-center gap-1"><Users className="w-3 h-3 text-slate-400" /> {(course.enrolled_students || 0).toLocaleString("en-US")}</span>
                             </div>
                           </div>
                         </div>
@@ -890,17 +833,13 @@ export default function HomeClient() {
         {/* 2. TRUST & STATS STRIP */}
         <section className="border-y border-slate-200/60 bg-white/50 backdrop-blur-md">
           <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 md:py-10">
-            <div className="grid grid-cols-3 gap-2 sm:gap-8 text-center divide-x divide-slate-200/60">
-              <div className="flex flex-col items-center justify-center">
-                <p className="text-2xl sm:text-4xl font-black text-slate-900">{activeStudents}+</p>
-                <p className="text-[9px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider mt-1 sm:mt-2">Active Students</p>
-              </div>
+            <div className="grid grid-cols-2 gap-2 sm:gap-8 text-center divide-x divide-slate-200/60">
               <div className="flex flex-col items-center justify-center">
                 <p className="text-2xl sm:text-4xl font-black text-slate-900">{activeCoursesCount}+</p>
                 <p className="text-[9px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider mt-1 sm:mt-2">Active Courses</p>
               </div>
               <div className="flex flex-col items-center justify-center">
-                <p className="text-2xl sm:text-4xl font-black text-slate-900">{certificateCount}+</p>
+                <p className="text-2xl sm:text-4xl font-black text-slate-900">{certificateCount ?? "—"}</p>
                 <p className="text-[9px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider mt-1 sm:mt-2">Certificates Issued</p>
               </div>
             </div>
@@ -1017,7 +956,7 @@ export default function HomeClient() {
                   </div>
                   <div className="p-4 sm:p-5 flex flex-col flex-grow">
                     <h3 className="font-bold text-slate-900 text-base mb-2 line-clamp-2">{course.course_name}</h3>
-                    <div className="text-[11px] sm:text-xs font-medium text-slate-500 flex items-center gap-1.5 sm:gap-2 mb-3 sm:mb-4 mt-auto"><Users className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> {(course.enrolled_students || 0).toLocaleString()} enrolled</div>
+                    <div className="text-[11px] sm:text-xs font-medium text-slate-500 flex items-center gap-1.5 sm:gap-2 mb-3 sm:mb-4 mt-auto"><Users className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> {(course.enrolled_students || 0).toLocaleString("en-US")} enrolled</div>
                     <div className="flex items-center justify-between pt-3 sm:pt-4 border-t border-slate-100">
                       <div className="flex flex-col">
                         <span className="font-black text-base sm:text-lg text-slate-900">{formatCurrency(salePrice)}</span>

@@ -1,3 +1,5 @@
+import { NextRequest } from 'next/server';
+import { commandAccess } from '@/lib/command-auth';
 import { verificationUrl as buildVerificationUrl } from '@/lib/certificate';
 import { ImageResponse } from "@vercel/og";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
@@ -989,11 +991,13 @@ async function uploadCertificateImage(supabase: SupabaseClient, cert: Certificat
       `DB update failed for certificate ${cert.id}: ${updateError.message}`
     );
 
-  return { imageUrl: publicUrl, templateData };
+  return { imageUrl: buildVerificationUrl(cert.certificate_code || '') + '/image', templateData };
 }
 
 // ─── Route Handlers ──────────────────────────────────────────────────────────
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
+  const access = await commandAccess(req);
+  if (!access.ok) return access;
   try {
     const { searchParams } = new URL(req.url);
 
@@ -1041,7 +1045,7 @@ export async function GET(req: Request) {
       status: 200,
       headers: {
         "Content-Type": OUTPUT_CONTENT_TYPE,
-        "Cache-Control": "public, max-age=3600",
+        "Cache-Control": "private, no-store",
       },
     });
   } catch (error) {
@@ -1050,7 +1054,11 @@ export async function GET(req: Request) {
   }
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
+  const access = await commandAccess(req);
+  if (!access.ok) return access;
+  const origin = req.headers.get('origin');
+  if (origin && origin !== req.nextUrl.origin) return new Response(null, { status: 403 });
   try {
     const { client: supabase, error: envError } = getSupabase();
     if (envError || !supabase)

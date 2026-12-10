@@ -79,10 +79,10 @@ export default function Navbar() {
       const [
         enrollRes, orderRes, messagesRes, batchesRes
       ] = await Promise.all([
-        supabase.from('enrollments_v2').select('*').or(`user_id.eq.${uid},email.ilike.${email}`),
-        supabase.from('orders_v2').select('*').or(`user_id.eq.${uid},email.ilike.${email}`),
+        supabase.from('enrollments_v2').select('*').or("user_id.eq." + uid + ",and(user_id.is.null,email.eq." + JSON.stringify(email) + ")"),
+        supabase.from('orders_v2').select('*').or("user_id.eq." + uid + ",and(user_id.is.null,email.eq." + JSON.stringify(email) + ")"),
         supabase.from('messages').select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(10),
-        supabase.from('course_batches_v2').select('*')
+        supabase.from('course_batches_v2').select('id,syllabus_id,batch_no,course_name,start_datetime,timing')
       ]);
 
       const enrollments = enrollRes.data || [];
@@ -286,6 +286,8 @@ export default function Navbar() {
       setTimeout(() => searchInputRef.current?.focus(), 100);
     }
   }, [isSearchOpen]);
+
+  useEffect(() => { setMobileOpen(false); setIsSearchOpen(false); }, [pathname]);
 
   const handleLogin = () => {
     setMobileOpen(false); 
@@ -517,13 +519,13 @@ export default function Navbar() {
                 {loadingUser ? (
                   <div className="h-9 w-[110px] animate-pulse rounded-full bg-slate-100" />
                 ) : !user ? (
-                  <button onClick={handleLogin} className="rounded-xl px-5 py-2 text-[13px] font-semibold text-white bg-slate-900 hover:bg-slate-800 transition-colors whitespace-nowrap shadow-sm">
-                    Log In
+                  <button onClick={handleLogin} className="site-account-button">
+                    Login
                   </button>
                 ) : (
                   <Link 
                     href="/dashboard"
-                    className="group flex items-center gap-2.5 p-1 pr-4 rounded-full bg-white/60 backdrop-blur-sm border border-slate-200/50 hover:bg-white hover:shadow-sm hover:border-slate-300 transition-all duration-300"
+                    className="site-account-button"
                   >
                     <div className="relative h-8 w-8 shrink-0">
                       <div className="relative h-full w-full rounded-full overflow-hidden shadow-sm bg-slate-100 border border-slate-100 group-hover:border-white transition-colors">
@@ -538,7 +540,7 @@ export default function Navbar() {
                       </div>
                       <span className="absolute bottom-0 right-0 h-2.5 w-2.5 bg-green-500 rounded-full ring-[2px] ring-white z-10" />
                     </div>
-                    <span className="text-[13px] font-medium text-slate-700 group-hover:text-slate-900 transition-colors leading-none">
+                    <span className="text-[13px] font-medium text-white leading-none">
                       Dashboard
                     </span>
                   </Link>
@@ -555,29 +557,18 @@ export default function Navbar() {
               {loadingUser ? (
                 <div className="h-8 w-8 rounded-full bg-slate-100 animate-pulse" />
               ) : !user ? (
-                <button onClick={handleLogin} className="text-[13px] font-semibold text-slate-800 transition-colors whitespace-nowrap">
-                  Log In
+                <button onClick={handleLogin} className="site-account-button">
+                  Login
                 </button>
               ) : (
-                <button className="relative h-8 w-8 shrink-0 cursor-pointer group" onClick={() => setMobileOpen(true)} aria-label="Open menu">
-                  <div className="relative h-full w-full rounded-full overflow-hidden border border-slate-200 shadow-sm transition-all">
-                    <Image
-                    src={avatarError ? "/images/default-avatar.png" : (user?.user_metadata?.avatar_url || "/images/default-avatar.png")}
-                    alt="Profile"
-                    fill
-                    sizes="32px"
-                    className="object-cover"
-                    onError={() => setAvatarError(true)}
-                  />
-                  </div>
-                  <span className="absolute bottom-0 right-0 h-2.5 w-2.5 bg-green-500 rounded-full ring-[2px] ring-white z-10" />
-                </button>
+                <Link href="/dashboard" className="site-account-button">Dashboard</Link>
               )}
               
               <button 
                 onClick={() => setMobileOpen(true)} 
                 aria-label="Open menu"
-                className="p-1 text-slate-700 hover:text-slate-900 transition-colors"
+                aria-expanded={mobileOpen}
+                className="min-h-11 min-w-11 inline-grid place-items-center text-slate-700 hover:text-slate-900 transition-colors"
               >
                 <Menu className="h-6 w-6" strokeWidth={1.5} />
               </button>
@@ -746,8 +737,8 @@ export default function Navbar() {
                     </button>
 
                     {!loadingUser && !user && (
-                      <button onClick={handleLogin} className="w-full mt-1 flex items-center justify-center rounded-xl bg-slate-900 text-white py-3 text-sm font-semibold shadow-sm">
-                        Log In / Sign Up
+                      <button onClick={handleLogin} className="site-account-button">
+                        Login / Sign Up
                       </button>
                     )}
                   </div>

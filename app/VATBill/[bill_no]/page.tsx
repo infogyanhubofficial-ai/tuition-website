@@ -73,8 +73,6 @@ const BANK_DETAILS = {
   branch: "Gatthaghar",
 };
 
-const RECEIPT_BUCKET = "others";
-const RECEIPT_FOLDER = "vat_bill_receipts";
 
 const MAX_UPLOAD_MB = 10;
 const COMPRESS_MAX_DIMENSION = 1600;
@@ -720,26 +718,6 @@ function PaymentModal({
     setPreviewUrl(URL.createObjectURL(f));
   };
 
-  const describeStorageError = (err: any): string => {
-    const raw = `${err?.message || ""} ${err?.error || ""} ${err?.statusCode || ""}`.toLowerCase();
-    if (raw.includes("bucket not found") || raw.includes("not_found")) {
-      return `Storage bucket "${RECEIPT_BUCKET}" was not found.`;
-    }
-    if (raw.includes("row-level security") || raw.includes("unauthorized") || raw.includes("403")) {
-      return `Uploads to "${RECEIPT_BUCKET}" are blocked by storage policies.`;
-    }
-    return err?.message ? String(err.message) : "Unknown storage error.";
-  };
-
-  const uploadOnce = async (blob: Blob, attempt: number) => {
-    const folder = RECEIPT_FOLDER ? `${RECEIPT_FOLDER}/` : "";
-    const filePath = `${folder}${bill.id}/${Date.now()}${attempt ? `-${attempt}` : ""}.jpg`;
-    const { error } = await supabase.storage
-      .from(RECEIPT_BUCKET)
-      .upload(filePath, blob, { contentType: "image/jpeg", cacheControl: "3600", upsert: true });
-    return { error, filePath };
-  };
-
   const handleSubmit = async () => {
     const paidAmount = Number(amount);
 
@@ -766,38 +744,14 @@ function PaymentModal({
 
       const compressed = await compressImage(file);
 
-      let { error: uploadError, filePath } = await uploadOnce(compressed, 0);
-      if (uploadError) {
-        const retry = await uploadOnce(compressed, 1);
-        uploadError = retry.error;
-        filePath = retry.filePath;
-      }
-
-      if (uploadError) {
-        setStatus("error");
-        setMessage(
-          `The screenshot couldn't be saved. Send it on WhatsApp to ${COMPANY.phoneDisplay} and we'll record it manually.`
-        );
-        setDetail(describeStorageError(uploadError));
-        return;
-      }
-
-      const { data: publicUrlData } = supabase.storage.from(RECEIPT_BUCKET).getPublicUrl(filePath);
-      const publicUrl = publicUrlData?.publicUrl || "";
-
-      const { error: rpcError } = await supabase.rpc("submit_vat_bill_payment", {
-        p_bill_no: bill.bill_no,
-        p_token: token,
-        p_amount: paidAmount,
-        p_screenshot_url: publicUrl,
-      });
-
-      if (rpcError) {
-        setStatus("success");
-        setMessage("Screenshot uploaded. Our team will confirm the amount manually.");
-        onSubmitted(0, publicUrl);
-        return;
-      }
+      const body = new FormData();
+      body.set("image",compressed,"proof.jpg");
+      body.set("bill",bill.bill_no);
+      body.set("token",token);
+      body.set("amount",String(paidAmount));
+      const response = await fetch("/api/vat-proof",{method:"POST",body});
+      if (!response.ok) throw new Error("Your payment proof could not be submitted.");
+      const { url: publicUrl } = await response.json();
 
       setStatus("success");
       setMessage("Screenshot received. Your payment shows as pending until our team verifies it.");
@@ -807,7 +761,7 @@ function PaymentModal({
       setMessage(
         `The upload didn't go through. Try again, or send the screenshot on WhatsApp to ${COMPANY.phoneDisplay}.`
       );
-      setDetail(describeStorageError(err));
+      setDetail(String(err?.message || "Upload failed"));
     }
   };
 

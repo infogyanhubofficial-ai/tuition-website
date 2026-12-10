@@ -1,3 +1,4 @@
+
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -6,14 +7,80 @@ import { commandAccess } from "@/lib/command-auth";
 /* ---------- Middleware ---------- */
 
 export async function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
 
-  // 1) /gh-command/*  -> Basic Auth (2 logins allowed) + session cookie
-  if (pathname.startsWith("/gh-command/") || pathname === "/gh-command" || pathname === "/api/certificate" || pathname === "/certificate/bulk-upload") {
+  const maintenanceMode =
+    process.env.MAINTENANCE_MODE === "true";
+
+  /* ---------- Maintenance Mode ---------- */
+
+  if (maintenanceMode) {
+    if (
+      pathname === "/maintenance" &&
+      ["GET", "HEAD"].includes(request.method)
+    ) {
+      return NextResponse.next();
+    }
+
+    const headers = {
+      "Cache-Control": "no-store",
+      "Retry-After": "300",
+      "X-Robots-Tag": "noindex, nofollow",
+    };
+
+    // Block API requests and data modifications
+    if (
+      pathname === "/api" ||
+      pathname.startsWith("/api/") ||
+      !["GET", "HEAD"].includes(request.method)
+    ) {
+      return NextResponse.json(
+        {
+          error: "System is temporarily under maintenance.",
+        },
+        {
+          status: 503,
+          headers,
+        }
+      );
+    }
+
+    // Display maintenance page
+    return NextResponse.rewrite(
+      new URL("/maintenance", request.url),
+      {
+        status: 503,
+        headers,
+      }
+    );
+  }
+
+  /* ---------- Admin Authentication ---------- */
+
+  if (
+    pathname.startsWith("/gh-command/") ||
+    pathname === "/gh-command" ||
+    pathname === "/priya-mam" ||
+    pathname === "/api/certificate"
+  ) {
     return commandAccess(request);
   }
 
-  // 2) /dashboard/* and /admin/*  -> Supabase session (unchanged)
+  /* ---------- Protected Student Pages ---------- */
+
+  const isProtectedPage =
+    pathname === "/dashboard" ||
+    pathname.startsWith("/dashboard/") ||
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/");
+
+  // Public pages do not require authentication
+  if (!isProtectedPage) {
+    return NextResponse.next();
+  }
+
+  /* ---------- Supabase Session ---------- */
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -24,16 +91,25 @@ export async function middleware(request: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
+
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value }) => {
             request.cookies.set(name, value);
           });
 
-          supabaseResponse = NextResponse.next({ request });
-
-          cookiesToSet.forEach(({ name, value, options }) => {
-            supabaseResponse.cookies.set(name, value, options);
+          supabaseResponse = NextResponse.next({
+            request,
           });
+
+          cookiesToSet.forEach(
+            ({ name, value, options }) => {
+              supabaseResponse.cookies.set(
+                name,
+                value,
+                options
+              );
+            }
+          );
         },
       },
     }
@@ -44,15 +120,36 @@ export async function middleware(request: NextRequest) {
     error,
   } = await supabase.auth.getUser();
 
+  /* ---------- Unauthenticated Users ---------- */
+
   if (error || !user) {
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("next", request.nextUrl.pathname);
-    return NextResponse.redirect(loginUrl);
+
+    loginUrl.searchParams.set(
+      "next",
+      pathname + search
+    );
+
+    const redirectResponse =
+      NextResponse.redirect(loginUrl);
+
+    // Preserve Supabase session cookie changes
+    supabaseResponse.cookies.getAll().forEach(
+      (cookie) => {
+        redirectResponse.cookies.set(cookie);
+      }
+    );
+
+    return redirectResponse;
   }
 
   return supabaseResponse;
 }
 
+/* ---------- Middleware Configuration ---------- */
+
 export const config = {
-  matcher: ["/dashboard/:path*", "/admin/:path*", "/gh-command/:path*", "/api/certificate", "/certificate/bulk-upload"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|icon.png).*)",
+  ],
 };

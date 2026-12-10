@@ -1,3 +1,4 @@
+import { siteUrl } from '@/lib/site';
 import React from 'react';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
@@ -30,10 +31,11 @@ export async function generateMetadata(
 
   if (!story) return { title: 'Story Not Found | GyanHub' };
 
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.gyanhub.com';
+  const baseUrl = siteUrl;
 
   return {
     title: `${story.title} | GyanHub`,
+    alternates: { canonical: baseUrl + "/stories/" + encodeURIComponent(safeSlug) },
     description: story.excerpt,
     authors: [{ name: story.author_name }],
     openGraph: {
