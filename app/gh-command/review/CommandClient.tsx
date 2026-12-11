@@ -1,5 +1,6 @@
 "use client";
 
+import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
 import { commandRegistry } from '@/lib/command-registry';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -32,7 +33,6 @@ import {
   Search,
   ShieldCheck,
   ShoppingCart,
-  Sparkles,
   Star,
   ThumbsDown,
   ThumbsUp,
@@ -51,7 +51,6 @@ import { createClient } from '@/lib/command-client';
 ============================================================================ */
 
 type ReviewStatus = "pending" | "approved" | "rejected";
-type ReviewSource = "student" | "admin" | "import";
 
 interface JoinedRef {
   id: number;
@@ -77,7 +76,6 @@ interface ToastItem {
 interface Review {
   id: string;
   created_at: string;
-  updated_at?: string | null;
   name: string | null;
   email: string | null;
   overall_rating: number | null;
@@ -94,12 +92,6 @@ interface Review {
   tutor_id: number | null;
   syllabus: JoinedRef | null;
   tutor: JoinedRef | null;
-  moderated_by?: string | null;
-  moderated_at?: string | null;
-  rejection_reason?: string | null;
-  admin_notes?: string | null;
-  is_featured?: boolean;
-  source?: ReviewSource;
 }
 
 const STATUS_STYLES: Record<
@@ -740,7 +732,6 @@ function ReviewFormModal({
   initialReview,
   syllabi,
   tutors,
-  adminEmail,
   onClose,
   onSaved,
 }: {
@@ -749,7 +740,6 @@ function ReviewFormModal({
   initialReview?: Review;
   syllabi: JoinedRef[];
   tutors: JoinedRef[];
-  adminEmail: string | null;
   onClose: () => void;
   onSaved: (msg: string) => void;
 }) {
@@ -758,7 +748,6 @@ function ReviewFormModal({
       ? {
           ...initialReview,
           status: safeStatus(initialReview.status),
-          source: initialReview.source || "student",
         }
       : {
           name: "",
@@ -775,9 +764,6 @@ function ReviewFormModal({
           testimonial: "",
           would_recommend: "",
           status: "approved",
-          source: "admin",
-          rejection_reason: "",
-          admin_notes: "",
         }
   );
   const [submitting, setSubmitting] = useState(false);
@@ -811,17 +797,21 @@ function ReviewFormModal({
     setSubmitting(true);
     setError(null);
 
-    const { syllabus, tutor, id, created_at, ...formValues } = form;
-
     const payload = {
-      ...formValues,
+      name: form.name || null,
       email: form.email ? String(form.email).trim().toLowerCase() : null,
       syllabus_id: Number(form.syllabus_id) || null,
       tutor_id: Number(form.tutor_id) || null,
+      overall_rating: form.overall_rating ?? null,
+      tutor_rating: form.tutor_rating ?? null,
+      content_rating: form.content_rating ?? null,
+      skill_improvement_rating: form.skill_improvement_rating ?? null,
+      materials_rating: form.materials_rating ?? null,
+      liked_most: form.liked_most || null,
+      improvements_suggested: form.improvements_suggested || null,
+      testimonial: form.testimonial || null,
       would_recommend: form.would_recommend || null,
-      updated_at: new Date().toISOString(),
-      moderated_by: adminEmail,
-      moderated_at: new Date().toISOString(),
+      status: safeStatus(form.status),
     };
 
     const { error: err } =
@@ -1001,27 +991,6 @@ function ReviewFormModal({
               </div>
             </div>
 
-            <div>
-              <label className="mb-2 block text-xs font-bold text-[#857D6E] uppercase">
-                Source
-              </label>
-              <div className="flex gap-2">
-                {(["student", "admin", "import"] as const).map((src) => (
-                  <button
-                    key={src}
-                    type="button"
-                    onClick={() => set("source", src)}
-                    className={`flex-1 rounded-xl border px-2 py-2.5 text-xs font-bold capitalize transition-colors ${
-                      form.source === src
-                        ? "border-[#14161F] bg-[#14161F] text-white"
-                        : "border-[#E6E0D2] bg-[#FAF8F3] text-[#857D6E] hover:border-[#14161F]"
-                    }`}
-                  >
-                    {src}
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4">
@@ -1082,33 +1051,6 @@ function ReviewFormModal({
                 ))}
               </div>
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-bold text-[#857D6E] uppercase">
-                Admin Notes / Rejection Reason
-              </label>
-              <input
-                type="text"
-                value={
-                  form.status === "rejected"
-                    ? form.rejection_reason || ""
-                    : form.admin_notes || ""
-                }
-                onChange={(e) =>
-                  set(
-                    form.status === "rejected"
-                      ? "rejection_reason"
-                      : "admin_notes",
-                    e.target.value
-                  )
-                }
-                placeholder={
-                  form.status === "rejected"
-                    ? "Why was this rejected?"
-                    : "Internal note..."
-                }
-                className="w-full rounded-xl border border-[#E6E0D2] bg-[#FAF8F3] px-3 py-2.5 text-sm text-[#14161F] outline-none focus:border-[#0E7C7B]"
-              />
-            </div>
           </div>
 
           {error && (
@@ -1152,11 +1094,9 @@ function ReviewFormModal({
 
 function ReviewsManager({
   supabase,
-  adminEmail,
   onPendingCountChange,
 }: {
   supabase: any;
-  adminEmail: string | null;
   onPendingCountChange: (count: number) => void;
 }) {
   const router = useRouter();
@@ -1190,7 +1130,6 @@ function ReviewsManager({
   const [tutorFilter, setTutorFilter] = useState<string>("all");
   const [dateRange, setDateRange] = useState<string>("all");
   const [onlyTestimonial, setOnlyTestimonial] = useState(false);
-  const [onlyFeatured, setOnlyFeatured] = useState(false);
   const [sortBy, setSortBy] = useState<string>("newest");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -1281,21 +1220,6 @@ function ReviewsManager({
       if (tutorsRes.data) setAllTutors(tutorsRes.data as JoinedRef[]);
     });
 
-    // Realtime subscription
-    const channel = supabase
-      .channel("reviews-realtime")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "reviews" },
-        () => {
-          fetchReviews();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
   }, [fetchReviews, supabase]);
 
   // Keep sidebar pending badge synced
@@ -1331,7 +1255,6 @@ function ReviewsManager({
   async function updateStatus(id: string, status: ReviewStatus) {
     setUpdatingId(id);
     const previous = reviews;
-    const now = new Date().toISOString();
 
     // Find next pending review to auto-advance
     const nextPending =
@@ -1342,7 +1265,7 @@ function ReviewsManager({
     setReviews((rs) =>
       rs.map((r) =>
         r.id === id
-          ? { ...r, status, moderated_by: adminEmail, moderated_at: now }
+          ? { ...r, status }
           : r
       )
     );
@@ -1351,9 +1274,6 @@ function ReviewsManager({
       .from("reviews")
       .update({
         status,
-        moderated_by: adminEmail,
-        moderated_at: now,
-        updated_at: now,
       })
       .eq("id", id);
 
@@ -1369,29 +1289,6 @@ function ReviewsManager({
     setUpdatingId(null);
   }
 
-  async function toggleFeatured(r: Review) {
-    const next = !r.is_featured;
-    const previous = reviews;
-    setReviews((rs) =>
-      rs.map((item) =>
-        item.id === r.id ? { ...item, is_featured: next } : item
-      )
-    );
-    const { error: err } = await supabase
-      .from("reviews")
-      .update({ is_featured: next, updated_at: new Date().toISOString() })
-      .eq("id", r.id);
-
-    if (err) {
-      setReviews(previous);
-      addToast("error", `Failed to update featured: ${err.message}`);
-    } else {
-      addToast(
-        "success",
-        next ? "Marked as featured testimonial." : "Removed from featured."
-      );
-    }
-  }
 
   async function deleteReview(id: string) {
     setDeletingId(id);
@@ -1418,12 +1315,11 @@ function ReviewsManager({
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
     const previous = reviews;
-    const now = new Date().toISOString();
 
     setReviews((rs) =>
       rs.map((r) =>
         selectedIds.has(r.id)
-          ? { ...r, status, moderated_by: adminEmail, moderated_at: now }
+          ? { ...r, status }
           : r
       )
     );
@@ -1432,9 +1328,6 @@ function ReviewsManager({
       .from("reviews")
       .update({
         status,
-        moderated_by: adminEmail,
-        moderated_at: now,
-        updated_at: now,
       })
       .in("id", ids);
 
@@ -1476,9 +1369,6 @@ function ReviewsManager({
     if (onlyTestimonial) {
       list = list.filter((r) => Boolean(r.testimonial?.trim()));
     }
-    if (onlyFeatured) {
-      list = list.filter((r) => Boolean(r.is_featured));
-    }
     if (dateRange !== "all") {
       const days = Number(dateRange);
       const cutoff = Date.now() - days * 86400 * 1000;
@@ -1503,7 +1393,6 @@ function ReviewsManager({
     syllabusFilter,
     tutorFilter,
     onlyTestimonial,
-    onlyFeatured,
     dateRange,
     query,
   ]);
@@ -1793,16 +1682,6 @@ function ReviewsManager({
             >
               Has Testimonial
             </button>
-            <button
-              onClick={() => setOnlyFeatured((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
-                onlyFeatured
-                  ? "border-[#C08A28] bg-[#F5E7C8] text-[#8A6416]"
-                  : "border-[#E6E0D2] bg-white text-[#5E584B]"
-              }`}
-            >
-              <Sparkles size={12} /> Featured Only
-            </button>
           </div>
 
           {selectedIds.size > 0 && (
@@ -1922,16 +1801,6 @@ function ReviewsManager({
                                 className="inline-flex items-center gap-1 rounded-md bg-[#DCEEE6] px-2 py-0.5 text-xs font-bold text-[#1E8F6F]"
                               >
                                 <ShieldCheck size={12} /> Verified
-                              </span>
-                            )}
-                            {r.source && r.source !== "student" && (
-                              <span className="rounded-md bg-[#FAF8F3] border border-[#E6E0D2] px-2 py-0.5 text-xs font-semibold text-[#857D6E] capitalize">
-                                {r.source}
-                              </span>
-                            )}
-                            {r.is_featured && (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-[#F5E7C8] px-2 py-0.5 text-xs font-bold text-[#8A6416]">
-                                <Sparkles size={11} /> Featured
                               </span>
                             )}
                             {lowAlert && (
@@ -2100,24 +1969,6 @@ function ReviewsManager({
                                 <Award size={14} /> View student certificate
                               </button>
                             )}
-                            {r.moderated_by && (
-                              <p className="text-xs text-[#857D6E] pt-1 border-t border-[#E6E0D2]">
-                                Moderated by <strong>{r.moderated_by}</strong>
-                                {r.moderated_at
-                                  ? ` on ${formatReviewDate(r.moderated_at)}`
-                                  : ""}
-                              </p>
-                            )}
-                            {r.rejection_reason && (
-                              <p className="text-xs text-[#B23B3B]">
-                                Rejection reason: {r.rejection_reason}
-                              </p>
-                            )}
-                            {r.admin_notes && (
-                              <p className="text-xs text-[#5E584B]">
-                                Note: {r.admin_notes}
-                              </p>
-                            )}
                           </div>
                         </div>
 
@@ -2151,19 +2002,6 @@ function ReviewsManager({
                                   >
                                     <Copy size={12} /> Copy
                                   </button>
-                                  {status === "approved" && (
-                                    <button
-                                      onClick={() => toggleFeatured(r)}
-                                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition-colors ${
-                                        r.is_featured
-                                          ? "bg-[#C08A28] text-[#14161F]"
-                                          : "bg-white/10 text-white hover:bg-white/20"
-                                      }`}
-                                    >
-                                      <Sparkles size={12} />
-                                      {r.is_featured ? "Featured" : "Feature"}
-                                    </button>
-                                  )}
                                 </div>
                               </div>
                               <p className="text-sm font-medium italic leading-relaxed">
@@ -2294,7 +2132,6 @@ function ReviewsManager({
           mode="add"
           syllabi={allSyllabi}
           tutors={allTutors}
-          adminEmail={adminEmail}
           onClose={() => setShowAddModal(false)}
           onSaved={(msg) => {
             setShowAddModal(false);
@@ -2310,7 +2147,6 @@ function ReviewsManager({
           initialReview={editingReview}
           syllabi={allSyllabi}
           tutors={allTutors}
-          adminEmail={adminEmail}
           onClose={() => setEditingReview(null)}
           onSaved={(msg) => {
             setEditingReview(null);
@@ -2331,8 +2167,8 @@ export default function ReviewsPage() {
   const supabase = useSupabase();
   const router = useRouter();
 
-  const [adminEmail, setAdminEmail] = useState<string | null>(null);
-  const [loginEmail, setLoginEmail] = useState("");
+  const [authenticated, setAuthenticated] = useState(false);
+  const [loginUsername, setLoginUsername] = useState("");
   const [loginPass, setLoginPass] = useState("");
   const [loginError, setLoginError] = useState("");
   const [submittingAuth, setSubmittingAuth] = useState(false);
@@ -2341,37 +2177,43 @@ export default function ReviewsPage() {
   const [pendingCount, setPendingCount] = useState(0);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setAdminEmail(data.session?.user?.email ?? null);
-      setLoadingAuth(false);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAdminEmail(session?.user?.email ?? null);
-    });
-
-    return () => subscription.unsubscribe();
-  }, [supabase]);
+    let active = true;
+    checkCommandSession()
+      .then((ok) => { if (active) setAuthenticated(ok); })
+      .catch(() => { if (active) setAuthenticated(false); })
+      .finally(() => { if (active) setLoadingAuth(false); });
+    return () => { active = false; };
+  }, []);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingAuth) return;
     setSubmittingAuth(true);
     setLoginError("");
-    const { error } = await supabase.auth.signInWithPassword({
-      email: loginEmail.trim(),
-      password: loginPass,
-    });
-    setSubmittingAuth(false);
-    if (error) {
-      setLoginError(error.message);
+    try {
+      const ok = await unlockCommand(loginUsername, loginPass);
+      if (ok) {
+        setAuthenticated(true);
+        setLoginPass("");
+      } else setLoginError("Invalid username or password.");
+    } catch {
+      setLoginError("Unable to sign in. Please try again.");
+    } finally {
+      setSubmittingAuth(false);
     }
   };
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    setLoginPass("");
+    try {
+      if (!(await logoutCommand())) throw new Error("Logout failed");
+      setAuthenticated(false);
+      setLoginUsername("");
+      setLoginPass("");
+      setLoginError("");
+      setPendingCount(0);
+    } catch {
+      window.alert("Unable to sign out. Please try again.");
+    }
   };
 
   if (loadingAuth) {
@@ -2382,7 +2224,7 @@ export default function ReviewsPage() {
     );
   }
 
-  if (!adminEmail) {
+  if (!authenticated) {
     return (
       <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4 overflow-hidden">
         <div
@@ -2405,15 +2247,16 @@ export default function ReviewsPage() {
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-[#857D6E] uppercase tracking-wider mb-2">
-                Admin Email
+                Username
               </label>
               <input
-                type="email"
+                type="text"
+                autoComplete="username"
                 required
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
+                value={loginUsername}
+                onChange={(e) => setLoginUsername(e.target.value)}
                 className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-semibold text-[#14161F] transition-colors"
-                placeholder="admin@gyanhub.com.np"
+                placeholder="Username"
               />
             </div>
             <div>
@@ -2587,7 +2430,7 @@ export default function ReviewsPage() {
 
         <div className="p-4 border-t border-white/10 shrink-0">
           <p className="px-5 pb-2 text-xs text-[#9C9788] truncate">
-            {adminEmail}
+            Registrar session
           </p>
           <SidebarBtn
             icon={<LogOut size={18} />}
@@ -2602,7 +2445,6 @@ export default function ReviewsPage() {
       <main className="flex-1 p-4 md:p-6 lg:p-10 h-full relative overflow-y-auto overflow-x-hidden">
         <ReviewsManager
           supabase={supabase}
-          adminEmail={adminEmail}
           onPendingCountChange={setPendingCount}
         />
       </main>

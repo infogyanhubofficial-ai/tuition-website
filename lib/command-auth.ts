@@ -55,8 +55,21 @@ async function hasValidCookie(
 ): Promise<boolean> {
   const raw = request.cookies.get(COOKIE)?.value;
   if (!raw) return false;
-  const [exp, sig] = raw.split(".");
-  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  const parts = raw.split(".");
+  if (parts.length !== 2) return false;
+
+  const [exp, sig] = parts;
+  const expiresAt = Number(exp);
+
+  if (
+    !/^\d{13}$/.test(exp) ||
+    !/^[a-f0-9]{64}$/.test(sig) ||
+    !Number.isSafeInteger(expiresAt) ||
+    expiresAt <= Date.now() ||
+    expiresAt > Date.now() + MAX_AGE * 1000
+  ) {
+    return false;
+  }
   return safeEqual(sig, await sign(exp, secret));
 }
 
@@ -84,7 +97,10 @@ function isBasicAuthOk(request: NextRequest, creds: Credential[]): boolean {
   }
 }
 
-export async function commandAccess(request: NextRequest) {
+export async function commandAccess(
+  request: NextRequest,
+  allowCredentials = false
+) {
     const creds = getGhCredentials();
 
     if (creds.length === 0) {
@@ -103,7 +119,7 @@ export async function commandAccess(request: NextRequest) {
       return NextResponse.next();
     }
 
-    if (isBasicAuthOk(request, creds)) {
+    if (allowCredentials && isBasicAuthOk(request, creds)) {
       const exp = String(Date.now() + MAX_AGE * 1000);
       const res = NextResponse.next();
       res.cookies.set(COOKIE, `${exp}.${await sign(exp, secret)}`, {
@@ -118,6 +134,6 @@ export async function commandAccess(request: NextRequest) {
 
     return new NextResponse("Authentication required", {
       status: 401,
-      headers: { "WWW-Authenticate": 'Basic realm="GH Command"' },
+      headers: { "Cache-Control": "private, no-store" },
     });
 }

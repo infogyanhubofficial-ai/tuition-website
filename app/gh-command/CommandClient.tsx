@@ -1,5 +1,7 @@
 "use client";
 
+import { logoutCommand } from "@/lib/command-session";
+
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -4938,6 +4940,26 @@ export default function AdminDashboard() {
     { key: "CRM", label: "CRM", icon: <Users size={17} />, route: "/gh-command/crm" },
   ];
 
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+
+    try {
+      const success = await logoutCommand();
+
+      if (!success) {
+        window.alert("Unable to sign out. Please try again.");
+      }
+    } catch {
+      window.alert("Unable to sign out. Please try again.");
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
   const handleNavClick = (route?: string) => {
     setIsSidebarOpen(false);
     if (route) {
@@ -5012,6 +5034,17 @@ export default function AdminDashboard() {
             />
           ))}
         </nav>
+
+        <div className="px-3 sm:px-4 pb-5 mt-auto">
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#B8862E]/30 px-4 py-3 text-sm font-semibold text-[#B4AF9F] transition hover:bg-white/5 hover:text-white disabled:opacity-50"
+          >
+            {loggingOut ? "Signing out..." : "Sign out"}
+          </button>
+        </div>
       </aside>
 
       <main className="flex-1 p-2 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-gradient-to-b from-[#EEF3FC]/70 via-[#F4F7FC] to-[#FFF9F4]/60">

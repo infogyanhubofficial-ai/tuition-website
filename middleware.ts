@@ -57,14 +57,64 @@ export async function middleware(request: NextRequest) {
 
   /* ---------- Admin Authentication ---------- */
 
+  if (pathname === "/gh-command/login") {
+    const access = await commandAccess(request);
+
+    if (access.ok) {
+      const response = NextResponse.redirect(
+        new URL("/gh-command", request.url)
+      );
+      response.headers.set("Cache-Control", "private, no-store");
+      return response;
+    }
+
+    const response = NextResponse.next();
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
+
+  const commandPagePaths = new Set([
+    "/gh-command",
+    "/gh-command/batches",
+    "/gh-command/bookings",
+    "/gh-command/certificate",
+    "/gh-command/certificate/bulk-upload",
+    "/gh-command/crm",
+    "/gh-command/orders",
+    "/gh-command/review",
+    "/gh-command/tax",
+    "/priya-mam",
+  ]);
+
   if (
     pathname.startsWith("/gh-command/") ||
     pathname === "/gh-command" ||
     pathname === "/priya-mam" ||
     pathname === "/api/certificate"
   ) {
-    return commandAccess(request);
+    const access = await commandAccess(request);
+
+    if (
+      access.status === 401 &&
+      commandPagePaths.has(pathname) &&
+      ["GET", "HEAD"].includes(request.method)
+    ) {
+      const response = NextResponse.redirect(
+        new URL("/gh-command/login", request.url)
+      );
+
+      response.headers.set(
+        "Cache-Control",
+        "private, no-store"
+      );
+
+      return response;
+    }
+
+    access.headers.set("Cache-Control", "private, no-store");
+    return access;
   }
+
 
   /* ---------- Protected Student Pages ---------- */
 

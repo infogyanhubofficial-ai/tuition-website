@@ -1,5 +1,7 @@
 "use client";
 
+import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
+
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -3569,15 +3571,15 @@ function TaxManager({ supabase }: { supabase: any }) {
 }
 
 /* ============================================================================
-   ROOT PAGE (/gh-command/tax) — SUPABASE AUTH (AUTHENTICATED ROLE FOR RLS)
+   ROOT PAGE (/gh-command/tax) — ENV AUTH (SHARED REGISTRAR SESSION)
 ============================================================================ */
 
 export default function TaxPage() {
   const supabase = useSupabase();
   const router = useRouter();
 
-  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loadingAuth, setLoadingAuth] = useState(true);
@@ -3585,32 +3587,65 @@ export default function TaxPage() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSessionEmail(data.session?.user?.email ?? null);
-      setLoadingAuth(false);
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange((_e, session) => {
-      setSessionEmail(session?.user?.email ?? null);
-    });
-    return () => listener.subscription.unsubscribe();
-  }, [supabase]);
+    let active = true;
+
+    checkCommandSession()
+      .then((authenticated) => {
+        if (active) setIsUnlocked(authenticated);
+      })
+      .catch(() => {
+        if (active) setIsUnlocked(false);
+      })
+      .finally(() => {
+        if (active) setLoadingAuth(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (signingIn) return;
+
     setSigningIn(true);
     setLoginError("");
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    setSigningIn(false);
-    if (error) setLoginError(error.message);
+
+    try {
+      const success = await unlockCommand(username, password);
+
+      if (success) {
+        setIsUnlocked(true);
+        setPassword("");
+      } else {
+        setLoginError("Invalid username or password.");
+      }
+    } catch {
+      setLoginError("Unable to sign in. Please try again.");
+    } finally {
+      setSigningIn(false);
+    }
   };
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    setSessionEmail(null);
-    setPassword("");
+    try {
+      const success = await logoutCommand();
+
+      if (!success) {
+        window.alert("Unable to sign out. Please try again.");
+        return;
+      }
+
+      setIsUnlocked(false);
+      setUsername("");
+      setPassword("");
+      setLoginError("");
+      setIsSidebarOpen(false);
+    } catch {
+      window.alert("Unable to sign out. Please try again.");
+    }
   };
 
   if (loadingAuth) {
@@ -3621,7 +3656,7 @@ export default function TaxPage() {
     );
   }
 
-  if (!sessionEmail) {
+  if (!isUnlocked) {
     return (
       <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4 overflow-hidden">
         <div
@@ -3644,15 +3679,15 @@ export default function TaxPage() {
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
               <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-2">
-                Admin Email
+                Username
               </label>
               <input
-                type="email"
+                type="text" autoComplete="username"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F]"
-                placeholder="admin@gyanhub.com.np"
+                placeholder="Username"
               />
             </div>
             <div>
@@ -3660,7 +3695,7 @@ export default function TaxPage() {
                 Password
               </label>
               <input
-                type="password"
+                type="password" autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

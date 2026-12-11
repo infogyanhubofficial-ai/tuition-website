@@ -11,7 +11,8 @@ export type CheckoutRateScope =
   | 'booking'
   | 'recording_checkout'
   | 'payment_proof'
-  | 'order_lookup';
+  | 'order_lookup'
+  | 'registrar_login';
 
 function hashKey(value: string): string {
   const secret = process.env.GUEST_CHECKOUT_SECRET;
@@ -110,7 +111,7 @@ if (identity) {
   } catch {
     return NextResponse.json(
       {
-        error: 'Checkout temporarily unavailable',
+        error: 'Service temporarily unavailable',
       },
       {
         status: 503,

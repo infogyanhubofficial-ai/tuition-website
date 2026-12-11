@@ -1,5 +1,9 @@
 "use client";
 
+import { useCommandRefresh } from "@/lib/use-command-refresh";
+
+import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
+
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -336,26 +340,7 @@ function useOrdersAndEnrollments(supabase: any, enabled: boolean) {
     }
   }, [supabase]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    fetchData();
-    const channel = supabase
-      .channel("bookings_orders_enrollments")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "orders_v2" },
-        fetchData
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "enrollments_v2" },
-        fetchData
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [enabled, fetchData, supabase]);
+  useCommandRefresh(enabled, fetchData);
 
   return { orders, enrollments, refresh: fetchData };
 }
@@ -401,26 +386,7 @@ function useCoursesAndBatches(supabase: any, enabled: boolean) {
     else setSyllabi(sylRes.data);
   }, [supabase]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    fetchData();
-    const channel = supabase
-      .channel("bookings_courses_batches")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "online_courses_v2" },
-        fetchData
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "course_batches_v2" },
-        fetchData
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [enabled, fetchData, supabase]);
+  useCommandRefresh(enabled, fetchData);
 
   return { courses, batches, syllabi, refresh: fetchData };
 }
@@ -451,26 +417,7 @@ function usePhysical(supabase: any, enabled: boolean) {
     else setPhysicalLeads(leadsRes.data);
   }, [supabase]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    fetchData();
-    const channel = supabase
-      .channel("bookings_physical")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "physicalcourses" },
-        fetchData
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "physical_leads" },
-        fetchData
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [enabled, fetchData, supabase]);
+  useCommandRefresh(enabled, fetchData);
 
   return { physicalCourses, physicalLeads, refresh: fetchData };
 }
@@ -3578,12 +3525,26 @@ export default function BookingsPage() {
   const [loginPass, setLoginPass] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loadingAuth, setLoadingAuth] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
-    const unlocked = localStorage.getItem("admin_unlocked");
-    if (unlocked === "true") setIsLocked(false);
-    setLoadingAuth(false);
+    let active = true;
+
+    checkCommandSession()
+      .then((authenticated) => {
+        if (active) setIsLocked(!authenticated);
+      })
+      .catch(() => {
+        if (active) setIsLocked(true);
+      })
+      .finally(() => {
+        if (active) setLoadingAuth(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const isUnlocked = !isLocked && !loadingAuth;
@@ -3603,21 +3564,45 @@ export default function BookingsPage() {
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const response = await fetch("/api/gh-command/unlock", { method: "POST", headers: { Authorization: "Basic " + btoa(String.fromCharCode(...new TextEncoder().encode(loginUser + ":" + loginPass))) } });
-    if (response.ok) {
-      setIsLocked(false);
-      setLoginError("");
-      localStorage.setItem("admin_unlocked", "true");
-    } else {
-      setLoginError("Invalid username or password");
+
+    if (signingIn) return;
+
+    setSigningIn(true);
+    setLoginError("");
+
+    try {
+      const success = await unlockCommand(loginUser, loginPass);
+
+      if (success) {
+        setIsLocked(false);
+        setLoginPass("");
+      } else {
+        setLoginError("Invalid username or password.");
+      }
+    } catch {
+      setLoginError("Unable to sign in. Please try again.");
+    } finally {
+      setSigningIn(false);
     }
   };
 
-  const handleLogout = () => {
-    setIsLocked(true);
-    setLoginPass("");
-    setLoginUser("");
-    localStorage.removeItem("admin_unlocked");
+  const handleLogout = async () => {
+    try {
+      const success = await logoutCommand();
+
+      if (!success) {
+        window.alert("Unable to sign out. Please try again.");
+        return;
+      }
+
+      setIsLocked(true);
+      setLoginPass("");
+      setLoginUser("");
+      setLoginError("");
+      setIsSidebarOpen(false);
+    } catch {
+      window.alert("Unable to sign out. Please try again.");
+    }
   };
 
   if (loadingAuth) {
@@ -3654,7 +3639,7 @@ export default function BookingsPage() {
                 Username
               </label>
               <input
-                type="text"
+                type="text" required autoComplete="username"
                 value={loginUser}
                 onChange={(e) => setLoginUser(e.target.value)}
                 className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
@@ -3666,7 +3651,7 @@ export default function BookingsPage() {
                 Password
               </label>
               <input
-                type="password"
+                type="password" required autoComplete="current-password"
                 value={loginPass}
                 onChange={(e) => setLoginPass(e.target.value)}
                 className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
@@ -3679,7 +3664,7 @@ export default function BookingsPage() {
               </p>
             )}
             <button
-              type="submit"
+              type="submit" disabled={signingIn}
               className="w-full bg-[#14161F] hover:bg-[#22242F] text-white font-bold py-3.5 rounded-lg shadow-lg transition-all mt-4 tracking-wide"
             >
               Unlock Dashboard

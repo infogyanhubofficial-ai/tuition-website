@@ -1,5 +1,9 @@
 "use client";
 
+import { useCommandRefresh } from "@/lib/use-command-refresh";
+
+import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
+
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -130,21 +134,7 @@ function useOrders(supabase: any, enabled: boolean) {
     setLoading(false);
   }, [supabase]);
 
-  useEffect(() => {
-    if (!enabled) return;
-    fetchOrders();
-    const channel = supabase
-      .channel("gh-command_orders_realtime")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "orders_v2" },
-        fetchOrders
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [enabled, fetchOrders, supabase]);
+  useCommandRefresh(enabled, fetchOrders);
 
   return { orders, loading, refresh: fetchOrders };
 }
@@ -1093,12 +1083,26 @@ export default function OrdersPage() {
   const [loginPass, setLoginPass] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loadingAuth, setLoadingAuth] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
-    const unlocked = localStorage.getItem("admin_unlocked");
-    if (unlocked === "true") setIsLocked(false);
-    setLoadingAuth(false);
+    let active = true;
+
+    checkCommandSession()
+      .then((authenticated) => {
+        if (active) setIsLocked(!authenticated);
+      })
+      .catch(() => {
+        if (active) setIsLocked(true);
+      })
+      .finally(() => {
+        if (active) setLoadingAuth(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const isUnlocked = !isLocked && !loadingAuth;
@@ -1106,21 +1110,45 @@ export default function OrdersPage() {
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const response = await fetch("/api/gh-command/unlock", { method: "POST", headers: { Authorization: "Basic " + btoa(String.fromCharCode(...new TextEncoder().encode(loginUser + ":" + loginPass))) } });
-    if (response.ok) {
-      setIsLocked(false);
-      setLoginError("");
-      localStorage.setItem("admin_unlocked", "true");
-    } else {
-      setLoginError("Invalid username or password");
+
+    if (signingIn) return;
+
+    setSigningIn(true);
+    setLoginError("");
+
+    try {
+      const success = await unlockCommand(loginUser, loginPass);
+
+      if (success) {
+        setIsLocked(false);
+        setLoginPass("");
+      } else {
+        setLoginError("Invalid username or password.");
+      }
+    } catch {
+      setLoginError("Unable to sign in. Please try again.");
+    } finally {
+      setSigningIn(false);
     }
   };
 
-  const handleLogout = () => {
-    setIsLocked(true);
-    setLoginPass("");
-    setLoginUser("");
-    localStorage.removeItem("admin_unlocked");
+  const handleLogout = async () => {
+    try {
+      const success = await logoutCommand();
+
+      if (!success) {
+        window.alert("Unable to sign out. Please try again.");
+        return;
+      }
+
+      setIsLocked(true);
+      setLoginPass("");
+      setLoginUser("");
+      setLoginError("");
+      setIsSidebarOpen(false);
+    } catch {
+      window.alert("Unable to sign out. Please try again.");
+    }
   };
 
   if (loadingAuth) {
@@ -1157,7 +1185,7 @@ export default function OrdersPage() {
                 Username
               </label>
               <input
-                type="text"
+                type="text" required autoComplete="username"
                 value={loginUser}
                 onChange={(e) => setLoginUser(e.target.value)}
                 className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
@@ -1169,7 +1197,7 @@ export default function OrdersPage() {
                 Password
               </label>
               <input
-                type="password"
+                type="password" required autoComplete="current-password"
                 value={loginPass}
                 onChange={(e) => setLoginPass(e.target.value)}
                 className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
@@ -1182,7 +1210,7 @@ export default function OrdersPage() {
               </p>
             )}
             <button
-              type="submit"
+              type="submit" disabled={signingIn}
               className="w-full bg-[#14161F] hover:bg-[#22242F] text-white font-bold py-3.5 rounded-lg shadow-lg transition-all mt-4 tracking-wide"
             >
               Unlock Dashboard

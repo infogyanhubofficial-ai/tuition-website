@@ -1,6 +1,11 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import {
+  checkCommandSession,
+  unlockCommand,
+  logoutCommand,
+} from "@/lib/command-session";
 import { useRouter } from "next/navigation";
 import {
   ArrowDown,
@@ -2391,42 +2396,82 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
    ROOT PAGE (/gh-command/crm) — REGISTRAR SHELL + SUPABASE AUTH
 ============================================================================ */
 
+
 export default function CeoCrmPage() {
   const supabase = useSupabase();
   const router = useRouter();
 
-  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
+  const [isUnlocked, setIsUnlocked] = useState(false);
   const [loadingAuth, setLoadingAuth] = useState(true);
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [signingIn, setSigningIn] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSessionEmail(data.session?.user?.email ?? null);
-      setLoadingAuth(false);
-    });
-    const { data: listener } = supabase.auth.onAuthStateChange(
-      (_e, session) => {
-        setSessionEmail(session?.user?.email ?? null);
-      }
-    );
-    return () => listener.subscription.unsubscribe();
-  }, [supabase]);
+    let active = true;
+
+    checkCommandSession()
+      .then((authenticated) => {
+        if (active) setIsUnlocked(authenticated);
+      })
+      .catch(() => {
+        if (active) setIsUnlocked(false);
+      })
+      .finally(() => {
+        if (active) setLoadingAuth(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (signingIn) return;
+
     setSigningIn(true);
     setAuthError("");
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-    setSigningIn(false);
-    if (error) setAuthError(error.message);
+
+    try {
+      const success = await unlockCommand(username, password);
+
+      if (success) {
+        setIsUnlocked(true);
+        setPassword("");
+      } else {
+        setAuthError("Invalid username or password.");
+      }
+    } catch {
+      setAuthError("Unable to sign in. Please try again.");
+    } finally {
+      setSigningIn(false);
+    }
   };
+
+  const handleLogout = async () => {
+    try {
+      const success = await logoutCommand();
+
+      if (!success) {
+        window.alert("Unable to sign out. Please try again.");
+        return;
+      }
+
+      setIsUnlocked(false);
+      setUsername("");
+      setPassword("");
+      setAuthError("");
+      setIsSidebarOpen(false);
+    } catch {
+      window.alert("Unable to sign out. Please try again.");
+    }
+  };
+
+
 
   if (loadingAuth) {
     return (
@@ -2436,7 +2481,7 @@ export default function CeoCrmPage() {
     );
   }
 
-  if (!sessionEmail) {
+  if (!isUnlocked) {
     return (
       <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4">
         <div className="bg-[#F6F3EC] p-6 sm:p-8 rounded-2xl shadow-2xl max-w-sm w-full relative border border-[#E6E0D2]">
@@ -2451,11 +2496,12 @@ export default function CeoCrmPage() {
           </h2>
           <form onSubmit={handleLogin} className="space-y-3.5">
             <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@gyanhub.com.np"
+              type="text"
+required
+autoComplete="username"
+value={username}
+onChange={(e) => setUsername(e.target.value)}
+placeholder="Username"
               className="w-full bg-white p-3 rounded-lg border border-[#E6E0D2] font-bold text-xs sm:text-sm"
             />
             <input
@@ -2593,7 +2639,7 @@ export default function CeoCrmPage() {
             icon={<LogOut size={16} />}
             label="Sign Out"
             color="text-[#C97B6B] hover:bg-[#B23B3B]/10"
-            onClick={() => supabase.auth.signOut()}
+            onClick={handleLogout}
           />
         </div>
       </aside>
