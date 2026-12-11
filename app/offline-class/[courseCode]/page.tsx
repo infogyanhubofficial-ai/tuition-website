@@ -1,5 +1,6 @@
 "use client";
 import { publicCertificateCount } from "@/lib/public-certificate-count";
+import { ensureGuestSession } from "@/lib/ensure-guest-session";
 
 /**
  * GyanHub — Physical Course Detail Page
@@ -17,7 +18,7 @@ import { publicCertificateCount } from "@/lib/public-certificate-count";
  * - Full Modal Implementation for Reserve Seat
  */
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, useRef, type FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -457,16 +458,18 @@ function InstantBookingModal({
   const [phone, setPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [redirecting, setRedirecting] = useState(false);
+  const submissionLock = useRef(false);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (submissionLock.current) return;
     setError(null);
 
     if (name.trim().length < 3) {
       setError("Please enter your full name.");
       return;
     }
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || ["unknown@gmail.com", "student@example.com"].includes(email.trim().toLowerCase())) {
       setError("Please enter a valid email address.");
       return;
     }
@@ -475,11 +478,13 @@ function InstantBookingModal({
       return;
     }
 
+    submissionLock.current = true;
     setRedirecting(true);
     try {
       await onSubmit({ name: name.trim(), email: email.trim(), phone: phone.trim() });
     } catch (err) {
-      setError("Something went wrong processing your request. Please try again.");
+      setError(err instanceof Error ? err.message : "Something went wrong processing your request. Please try again.");
+      submissionLock.current = false;
       setRedirecting(false);
     }
   }
@@ -489,6 +494,7 @@ function InstantBookingModal({
       <div className="bg-white p-7 max-w-sm w-full shadow-2xl relative border border-[#0B1B3A]/10">
         <button
           onClick={onClose}
+          disabled={redirecting}
           aria-label="Close"
           className="absolute top-4 right-4 w-7 h-7 rounded bg-[#0B1B3A]/5 flex items-center justify-center text-[#0B1B3A]/40 hover:bg-[#0B1B3A]/10 hover:text-[#0B1B3A]/70 transition-colors"
         >
@@ -515,13 +521,15 @@ function InstantBookingModal({
             />
           </div>
           <div>
-            <label className="block text-[11px] font-mono uppercase tracking-widest text-[#0B1B3A]/60 mb-1.5">Email</label>
+            <label className="block text-[11px] font-mono uppercase tracking-widest text-[#0B1B3A]/60 mb-1.5">Email *</label>
             <input
               type="email"
+              required
+              maxLength={254}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full border border-[#0B1B3A]/15 px-3 py-2.5 text-sm text-[#0B1B3A] focus:outline-none focus:border-[#1E3A8A]"
-              placeholder="you@example.com (Optional)"
+              placeholder="you@example.com"
             />
           </div>
           <div>
@@ -701,22 +709,32 @@ export default function OfflineCourseDetailPage() {
   const bookingAmount = Math.round(websitePrice * 0.1);
 
   async function handleInstantBookingSubmit(details: { name: string; email: string; phone: string }) {
-    const response = await fetch("/api/booking", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:"physical",item:course!.id,learner:details.name,address:details.email,phone:details.phone})});
-    if (!response.ok) throw new Error("Your reservation could not be completed.");
-    const { orderId } = await response.json();
-    const redirectParams = new URLSearchParams({
-      type: "course",
-      order_type: "Physical Class",
-      courseName: course!.title,
-      price: String(bookingAmount), 
-      locked_price: String(websitePrice),
-      name: details.name,
-      email: details.email || "",
-      phone: details.phone,
-      order_id: orderId,
-    });
-    
+    if (!course?.id) throw new Error("Course information unavailable.");
 
+    await ensureGuestSession();
+
+    const response = await fetch("/api/booking", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind: "physical",
+        item: course.id,
+        learner: details.name.trim(),
+        address: details.email.trim().toLowerCase(),
+        phone: details.phone.trim(),
+      }),
+    });
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok || typeof data?.orderId !== "string" || !data.orderId) {
+      throw new Error("Your reservation could not be completed. Please try again or contact support.");
+    }
+
+    const redirectParams = new URLSearchParams({
+      order_id: data.orderId,
+      payment_mode: "deposit",
+    });
 
     router.push(`/order?${redirectParams.toString()}`);
   }

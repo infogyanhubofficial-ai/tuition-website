@@ -142,7 +142,7 @@ export default async function RecordingDetailPage(props: PageProps) {
   const activeDiscount = course.discount || 0;
   const salePrice = calculateSalePrice(course.standard_fee, activeDiscount);
   
-  const orderUrl = `/order?type=recording&courseId=${course.id}&courseName=${encodeURIComponent(course.course_name)}&price=${salePrice}&cover=${encodeURIComponent(course.cover_pic_url || '')}`;
+  const orderUrl = `/order?type=recording&courseName=${encodeURIComponent(course.course_name)}`;
 
   return (
     // Note the `pb-28 md:pb-24` ensuring mobile users can scroll completely past the fixed bottom bar

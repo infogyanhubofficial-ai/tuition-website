@@ -520,7 +520,7 @@ useEffect(() => {
                   <div className="text-emerald-400 font-bold text-sm mt-1">You Save {savePercent}% ({formatCurrency(savings)})</div>
                 </div>
                 <Link
-                  href={`/order?type=recording&courseName=${encodeURIComponent(selectedBundle.title + " Bundle")}&price=${selectedBundle.price}`}
+                  href={`/order?type=recording&courseName=${encodeURIComponent(selectedBundle.title + " Bundle")}`}
                   onClick={() => setSelectedBundle(null)}
                   className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 text-white font-bold py-3.5 px-8 rounded-xl flex items-center justify-center gap-2 transition-colors shadow-md hover:shadow-lg hover:-translate-y-0.5"
                 >
@@ -602,7 +602,7 @@ useEffect(() => {
               </div>
             </div>
             <Link
-              href={`/order?type=recording&courseName=${encodeURIComponent(selectedBundle.title + " Bundle")}&price=${selectedBundle.price}`}
+              href={`/order?type=recording&courseName=${encodeURIComponent(selectedBundle.title + " Bundle")}`}
               onClick={() => { document.body.style.overflow = "unset"; }}
               className="w-full sm:w-auto bg-blue-900 hover:bg-blue-950 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors flex items-center justify-center gap-2 text-sm"
               style={{ textDecoration: "none", color: "#ffffff" }}

@@ -1,42 +1,212 @@
-import { NextRequest } from 'next/server';
+
+import { NextRequest, NextResponse } from 'next/server';
+import { checkoutPaymentPolicy } from '@/lib/checkout-payment-policy';
+import { randomUUID } from 'node:crypto';
 import { studentSession } from '@/lib/student-session';
 import { studentOrder } from '@/lib/student-order';
+import { guestOrder } from '@/lib/guest-order';
+import { getGuestSessionHash } from '@/lib/guest-checkout';
+import { checkoutRateLimit } from '@/lib/checkout-rate-limit';
 import { registryDatabase } from '@/lib/certificate-registry';
 
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const headers = {
+  'Cache-Control': 'private, no-store',
+};
+
+function failure(error: string, status: number) {
+  return NextResponse.json(
+    { error },
+    { status, headers }
+  );
+}
+
 export async function POST(req: NextRequest) {
-  const origin = req.headers.get('origin');
-  if (origin !== req.nextUrl.origin) return new Response(null,{status:403});
-  const user = await studentSession();
-  if (!user) return new Response(null,{status:401});
-  const query = req.nextUrl.searchParams;
-  const field = query.has('id') ? 'id' : query.has('enrollment_id') ? 'enrollment_id' : 'leads_id';
-  const order = await studentOrder(user,query.get(field) || '',field);
-  if (!order) return new Response(null,{status:404});
-  const due = Number(order.remaining_amount);
-  const deposit = Math.min(due, Math.round(Number(order.locked_price) * 0.1));
-  const quoted = Number(query.get('quoted'));
-  const amount = quoted === due ? due : order.order_type?.toLowerCase() !== "recording" && quoted === deposit ? deposit : 0;
-  if (!(amount > 0) || !Number.isFinite(amount) || Number(order.pending_amount) > 0) return new Response(null,{status:409});
-  const length = Number(req.headers.get('content-length'));
-  if (!(length > 0 && length <= 4_000_000) || req.headers.get('content-type') !== 'image/webp') return new Response(null,{status:415});
-  const bytes = Buffer.from(await req.arrayBuffer());
-  if (bytes.length !== length || bytes.toString('ascii',0,4) !== 'RIFF' || bytes.toString('ascii',8,12) !== 'WEBP') return new Response(null,{status:415});
-  const file = crypto.randomUUID();
-  const key = order.id+'/'+file+'.webp';
-  const db = registryDatabase();
-  const storage = db.storage.from('order-proofs');
-  const uploaded = await storage.upload(key,bytes,{contentType:'image/webp',upsert:false});
-  if (uploaded.error) return new Response(null,{status:503});
-  const proof = '/api/payment-proof/'+order.id+'/'+file;
-  let update = db.from('orders_v2').update({pending_amount:amount,payment_screenshots:[...(order.payment_screenshots || []),proof],status:'pending',updated_at:new Date().toISOString()})
-    .eq('id',order.id).eq('deleted',false).eq('remaining_amount',due);
-  update = order.user_id ? update.eq('user_id',user.id) : update.is('user_id',null).eq('email',order.email);
-  update = order.pending_amount === null ? update.is('pending_amount',null) : update.eq('pending_amount',order.pending_amount);
-  const result = await update.select('id').maybeSingle();
-  if (result.error || !result.data) {
-    // Only discard on a confirmed conflict. A transport error can follow a committed update.
-    if (!result.error) await storage.remove([key]);
-    return new Response(null,{status:result.error ? 503 : 409});
+  if (req.headers.get('origin') !== req.nextUrl.origin) {
+    return failure('Invalid request origin.', 403);
   }
-  return Response.json({amount},{headers:{'Cache-Control':'private, no-store'}});
+
+  try {
+    const user = await studentSession();
+    const guestHash = await getGuestSessionHash();
+
+    const identity = user
+      ? `user:${user.id}`
+      : guestHash
+        ? `guest:${guestHash}`
+        : null;
+
+    const limited = await checkoutRateLimit(
+      req,
+      'payment_proof',
+      identity
+    );
+
+    if (limited) return limited;
+
+    if (!user && !guestHash) {
+      return failure('Order unavailable.', 404);
+    }
+
+    const query = req.nextUrl.searchParams;
+
+    const field = query.has('id')
+      ? 'id'
+      : query.has('enrollment_id')
+        ? 'enrollment_id'
+        : 'leads_id';
+
+    const id = query.get(field) || '';
+
+    if (!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id)) {
+      return failure('Invalid order reference.', 400);
+    }
+
+    const accountOrder = user
+      ? await studentOrder(user, id, field)
+      : null;
+
+    const guest = !accountOrder && guestHash && field === 'id'
+      ? await guestOrder(id, guestHash)
+      : null;
+
+    const order = accountOrder || guest;
+
+    if (!order) {
+      return failure('Order unavailable.', 404);
+    }
+
+        // Preliminary payment validation.
+
+    const paymentPolicy = await checkoutPaymentPolicy(
+      order.id
+    );
+
+    if (!paymentPolicy) {
+      return failure('Order unavailable.', 404);
+    }
+
+    const quoted = Number(query.get('quoted'));
+
+    if (
+      !paymentPolicy.can_pay
+      || !Number.isFinite(quoted)
+      || quoted <= 0
+      || !paymentPolicy.allowed_amounts.includes(quoted)
+    ) {
+      return failure(
+        'Payment amount unavailable or already submitted.',
+        409
+      );
+    }
+
+    const amount = quoted;
+
+    // Validate screenshot size and format.
+
+    const length = Number(
+      req.headers.get('content-length')
+    );
+
+    if (
+      !Number.isInteger(length)
+      || length <= 0
+      || length > 4_000_000
+      || req.headers.get('content-type') !== 'image/webp'
+    ) {
+      return failure(
+        'Invalid screenshot format or size.',
+        415
+      );
+    }
+
+    const bytes = Buffer.from(await req.arrayBuffer());
+
+    if (
+      bytes.length !== length
+      || bytes.length < 12
+      || bytes.toString('ascii', 0, 4) !== 'RIFF'
+      || bytes.toString('ascii', 8, 12) !== 'WEBP'
+    ) {
+      return failure('Invalid screenshot.', 415);
+    }
+
+    // Upload screenshot to private storage.
+
+    const file = randomUUID();
+    const key = `${order.id}/${file}.webp`;
+
+    const db = registryDatabase();
+    const storage = db.storage.from('order-proofs');
+
+    const uploaded = await storage.upload(
+      key,
+      bytes,
+      {
+        contentType: 'image/webp',
+        upsert: false,
+      }
+    );
+
+    if (uploaded.error) {
+      return failure(
+        'Screenshot upload failed.',
+        503
+      );
+    }
+
+    // Atomically recheck authorization and payment amount.
+
+    const { data, error } = await db.rpc(
+      'submit_checkout_payment_proof',
+      {
+        target_order: order.id,
+        account_id: accountOrder ? user?.id : null,
+        checkout_hash: accountOrder ? null : guestHash,
+        quoted_amount: amount,
+        proof_file: file,
+      }
+    );
+
+    if (error) {
+      // Do not delete a proof when commit status is uncertain.
+      console.error(
+        'Payment proof RPC failed:',
+        error.code
+      );
+
+      return failure(
+        'Payment submission could not be confirmed. Check your order before retrying.',
+        503
+      );
+    }
+
+    if (data === null) {
+      // Confirmed rejection: remove the unused upload.
+
+      const cleanup = await storage.remove([key]);
+
+      if (cleanup.error) {
+        console.error('Payment proof cleanup failed.');
+      }
+
+      return failure(
+        'Payment submission unavailable or already submitted.',
+        409
+      );
+    }
+
+    return NextResponse.json(
+      { amount: Number(data) },
+      { headers }
+    );
+
+  } catch {
+    return failure(
+      'Payment submission temporarily unavailable.',
+      503
+    );
+  }
 }

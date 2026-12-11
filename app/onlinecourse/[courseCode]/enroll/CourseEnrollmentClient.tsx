@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
 import NepaliDate from 'nepali-date-converter';
 import { createClient } from '@/lib/supabase/client';
+import { ensureGuestSession } from '@/lib/ensure-guest-session';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -141,7 +142,7 @@ export default function CourseEnrollmentClient() {
 
         if (decodedCourseName) {
           const res = await fetch(`/api/online_courses/${encodeURIComponent(decodedCourseName)}`);
-          
+
           if (!res.ok) {
             const rawText = await res.text();
             let errorMessage = "Course not found";
@@ -149,7 +150,7 @@ export default function CourseEnrollmentClient() {
                const parsed = JSON.parse(rawText);
                if (parsed.error) errorMessage = parsed.error;
             } catch(e) {}
-            
+
             throw new Error(errorMessage);
           }
 
@@ -257,37 +258,51 @@ export default function CourseEnrollmentClient() {
       setErrors({ general: 'Course details or batch information missing.' });
       return;
     }
-    if (!validateForm()) return;
+    if (submitting || !validateForm()) return;
 
     setSubmitting(true);
     setErrors({});
     const formattedWhatsapp = `+977${form.whatsapp.replace(/\D/g, '')}`;
 
     try {
-      const response = await fetch("/api/booking", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({kind:"online",item:course.batch_id,learner:form.full_name,address:form.email,phone:formattedWhatsapp,note:form.remarks.trim() || null}) });
-      if (!response.ok) throw new Error("Your reservation could not be completed.");
-      setCreatedOrderId((await response.json()).orderId);
-
+      await ensureGuestSession();
+      const response = await fetch('/api/booking', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'online',
+          item: course.batch_id,
+          learner: form.full_name.trim(),
+          address: form.email.trim(),
+          phone: formattedWhatsapp,
+          note: form.remarks.trim() || null,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || typeof data.orderId !== 'string' || !data.orderId) {
+        throw new Error(data.error || 'Your reservation could not be completed.');
+      }
+      setCreatedOrderId(data.orderId);
       triggerConfetti();
       setShowSuccessModal(true);
-    } catch (error: any) {
-      setErrors({ general: error?.message || 'Failed to enroll. Please try again.' });
+    } catch (error: unknown) {
+      setErrors({ general: error instanceof Error ? error.message : 'Failed to enroll. Please try again.' });
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleProceedToPayment = () => {
+    if (!createdOrderId) {
+      setShowSuccessModal(false);
+      setErrors({ general: 'Order unavailable. Please try again.' });
+      return;
+    }
     const queryParams = new URLSearchParams({
-      name: form.full_name,
-      email: form.email,
-      phone: form.whatsapp.replace(/\D/g, ''),
-      order_type: 'Online Course', // FIX: Specifically pass 'Online Course' here instead of 'Course'
-      order_name: course?.title || '',
-      course_name: course?.title || '',
-      price: String(amountToPay ?? 0),
+      order_id: createdOrderId,
+      payment_mode: hasCourseStarted ? 'full' : 'deposit',
     });
-    if (createdOrderId) queryParams.append('order_id', createdOrderId);
     router.push(`/order?${queryParams.toString()}`);
   };
 
@@ -304,7 +319,7 @@ export default function CourseEnrollmentClient() {
   return (
     // 1. Soft Educational Background Base
     <div className="fixed inset-0 z-[100] bg-gradient-to-br from-[#F5F8FF] to-white overflow-y-auto flex flex-col font-sans text-slate-900">
-      
+
       {/* Background Micro-Polish: Abstract Light Shapes */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
         <div className="absolute top-[-15%] left-[-10%] w-[50%] h-[50%] rounded-full bg-[#1E3A8A]/5 blur-[100px]" />
@@ -356,8 +371,8 @@ export default function CourseEnrollmentClient() {
                 <CheckCircle2 strokeWidth={1.5} className="w-14 h-14 text-emerald-500 mx-auto mb-4" />
                 <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Seat Reserved!</h2>
                 <p className="text-slate-600 mt-2 text-sm leading-relaxed">
-                  {hasCourseStarted 
-                    ? "Complete full payment to secure admission and unlock immediate access to class links." 
+                  {hasCourseStarted
+                    ? "Complete full payment to secure admission. Class links become available after payment verification."
                     : "Complete the 10% deposit to lock in your discounted seat."}
                 </p>
               </div>
@@ -367,7 +382,7 @@ export default function CourseEnrollmentClient() {
                   <span className="text-slate-500 text-sm font-medium">{hasCourseStarted ? 'Full Amount' : 'Deposit Amount'}</span>
                   <span className="text-2xl font-bold text-slate-900 tracking-tight">Rs. {amountToPay.toLocaleString()}</span>
                 </div>
-                
+
                 <button
                   onClick={handleProceedToPayment}
                   className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-[#FF7A18] to-orange-400 text-white font-bold py-4 rounded-2xl shadow-[0_8px_20px_-6px_rgba(255,122,24,0.5)] hover:-translate-y-0.5 transition-all duration-300"
@@ -375,10 +390,10 @@ export default function CourseEnrollmentClient() {
                   <CreditCard strokeWidth={2} className="w-5 h-5" /> Proceed to Payment
                 </button>
                 <button
-                  onClick={() => router.push('/dashboard')}
+                  onClick={() => router.push('/')}
                   className="w-full text-slate-500 font-medium py-3 rounded-2xl hover:bg-slate-50 transition-colors"
                 >
-                  Pay Later via Dashboard
+                  Pay Later · Return to Home
                 </button>
               </div>
             </motion.div>
@@ -416,7 +431,7 @@ export default function CourseEnrollmentClient() {
 
       {/* MAIN LAYOUT - Balanced 2-Column Grid */}
       <main className="relative z-10 flex-1 w-full max-w-[1100px] mx-auto px-4 sm:px-6 py-8 lg:py-12 pb-32 lg:pb-12">
-        
+
         {/* HERO STRIP */}
         <div className="mb-10 text-center lg:text-left max-w-2xl mx-auto lg:mx-0">
           <p className="text-xs sm:text-sm font-bold text-[#FF7A18] mb-3 uppercase tracking-widest">
@@ -439,10 +454,10 @@ export default function CourseEnrollmentClient() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
-          
+
           {/* LEFT COLUMN - Form Fields in Soft Cards */}
           <div className="lg:col-span-7 flex flex-col gap-6">
-            
+
             {/* Soft Info Card */}
             {course?.description && (
               <div className="bg-white/60 backdrop-blur-md p-6 rounded-3xl border border-white shadow-sm">
@@ -462,7 +477,7 @@ export default function CourseEnrollmentClient() {
                   </motion.span>
                 )}
               </div>
-              
+
               <div className="space-y-5">
                 <div className="relative group">
                   <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 block transition-colors group-focus-within:text-[#1E3A8A]">Full Name</label>
@@ -548,7 +563,7 @@ export default function CourseEnrollmentClient() {
           {/* RIGHT COLUMN - Sticky Glass Pricing Panel */}
           <div className="lg:col-span-5 relative">
             <div className="sticky top-24 space-y-6">
-              
+
               {/* Educational Trust Block */}
               <div className="bg-white/70 backdrop-blur-md p-6 rounded-3xl border border-white shadow-sm">
                 <h4 className="text-[11px] font-bold uppercase text-slate-400 tracking-widest mb-4">Upcoming Batch Schedule</h4>
@@ -572,10 +587,10 @@ export default function CourseEnrollmentClient() {
 
               {/* MODERN GLASS PRICING CARD */}
               <div className="bg-[#0B1B3A]/90 backdrop-blur-xl rounded-3xl p-8 shadow-[0_20px_60px_-15px_rgba(11,27,58,0.3)] border border-white/10 hover:shadow-[0_20px_60px_-15px_rgba(30,58,138,0.5)] hover:border-white/20 transition-all duration-500 relative overflow-hidden group">
-                
+
                 {/* Subtle Inner Glow */}
                 <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-white/5 to-transparent pointer-events-none opacity-50" />
-                
+
                 <div className="relative z-10 space-y-4 mb-8 border-b border-white/10 pb-6">
                   <div className="flex justify-between items-center">
                     <span className="text-slate-400 text-sm font-medium">Standard Fee</span>
@@ -588,8 +603,8 @@ export default function CourseEnrollmentClient() {
                     <div className="flex justify-between items-center">
                       <span className="text-white text-sm font-medium">Discount</span>
                       {/* Animated Discount Pill */}
-                      <motion.span 
-                        animate={{ scale: [1, 1.05, 1] }} 
+                      <motion.span
+                        animate={{ scale: [1, 1.05, 1] }}
                         transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
                         className="bg-[#FF7A18]/20 text-[#FF7A18] text-xs font-bold px-2.5 py-1 rounded-full border border-[#FF7A18]/30 flex items-center gap-1.5"
                       >

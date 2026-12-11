@@ -1,16 +1,149 @@
-import { NextRequest } from 'next/server';
+
+import { NextRequest, NextResponse } from 'next/server';
 import { registryDatabase } from '@/lib/certificate-registry';
 import { studentSession } from '@/lib/student-session';
+import { getGuestSessionHash } from '@/lib/guest-checkout';
+import { checkoutRateLimit } from '@/lib/checkout-rate-limit';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const headers = {
+  'Cache-Control': 'private, no-store',
+};
+
+function failure(error: string, status: number) {
+  return NextResponse.json(
+    { error },
+    { status, headers }
+  );
+}
 
 export async function POST(request: NextRequest) {
-  if (request.headers.get('origin') !== request.nextUrl.origin) return new Response(null,{status:403});
-  const body = await request.json().catch(() => null);
-  if (!body || !['online','physical'].includes(body.kind) || !/^[a-f\d-]{36}$/i.test(body.item || '') ||
-    ![body.learner,body.phone,body.address].every(v => typeof v === 'string' && v.trim().length && v.length <= 254) ||
-    (body.note != null && (typeof body.note !== 'string' || body.note.length > 2000))) return new Response(null,{status:400});
-  const user = await studentSession();
-  const address = user?.email_confirmed_at ? user.email : body.address;
-  const result = await registryDatabase().rpc('reserve_learning_order',{kind:body.kind,item:body.item,learner:body.learner,phone:body.phone,address,subject:user?.id ?? null,note:body.note ?? null});
-  if (result.error) {console.error('Reservation failed',result.error.code);return Response.json({error:'The reservation could not be completed.'},{status:503});}
-  return Response.json({orderId:result.data},{headers:{'Cache-Control':'private, no-store'}});
+
+  if (request.headers.get('origin') !== request.nextUrl.origin) {
+    return failure('Forbidden', 403);
+  }
+
+  try {
+    const user = await studentSession();
+
+    const verifiedUser =
+      user?.email_confirmed_at && user.email
+        ? user
+        : null;
+
+    const guestHash = verifiedUser
+      ? null
+      : await getGuestSessionHash();
+
+    const identity = verifiedUser
+      ? `user:${verifiedUser.id}`
+      : guestHash
+        ? `guest:${guestHash}`
+        : null;
+
+    const limited = await checkoutRateLimit(
+      request,
+      'booking',
+      identity
+    );
+
+    if (limited) {
+      return limited;
+    }
+
+    if (!verifiedUser && !guestHash) {
+      return failure(
+        'Please initialize your checkout session.',
+        409
+      );
+    }
+
+    const body = await request.json().catch(() => null);
+
+    if (
+      !body ||
+      !['online', 'physical'].includes(body.kind) ||
+      typeof body.item !== 'string' ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(body.item) ||
+      ![body.learner, body.phone, body.address].every(
+        v =>
+          typeof v === 'string' &&
+          v.trim().length > 0 &&
+          v.length <= 254
+      ) ||
+      (
+        body.note != null &&
+        (
+          typeof body.note !== 'string' ||
+          body.note.length > 2000
+        )
+      )
+    ) {
+      return failure('Invalid booking details.', 400);
+    }
+
+    const address = (
+      verifiedUser?.email || body.address
+    ).trim().toLowerCase();
+
+    if (
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ||
+      ['unknown@gmail.com', 'student@example.com'].includes(address)
+    ) {
+      return failure('Please enter a valid email address.', 400);
+    }
+
+    const details = {
+      kind: body.kind,
+      item: body.item,
+      learner: body.learner.trim(),
+      phone: body.phone.trim(),
+      address,
+      note: body.note?.trim() || null,
+    };
+
+    const db = registryDatabase();
+
+    const result = verifiedUser
+      ? await db.rpc('reserve_learning_order', {
+          ...details,
+          subject: verifiedUser.id,
+        })
+      : await db.rpc('reserve_guest_learning_order', {
+          ...details,
+          checkout_hash: guestHash,
+        });
+
+    if (result.error || !result.data) {
+      console.error(
+        'Reservation failed',
+        result.error?.code
+      );
+
+      if (result.error?.message === 'Reservation unavailable') {
+        return failure(
+          'Reservation unavailable. Please contact support.',
+          409
+        );
+      }
+
+      return failure(
+        'The reservation could not be completed.',
+        503
+      );
+    }
+
+    return NextResponse.json(
+      { orderId: result.data },
+      { headers }
+    );
+
+  } catch {
+    return failure(
+      'Checkout temporarily unavailable.',
+      503
+    );
+  }
 }

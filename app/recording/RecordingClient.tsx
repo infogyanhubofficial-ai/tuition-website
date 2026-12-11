@@ -356,7 +356,7 @@ export default function RecordingClient() {
                 </div>
                 
                 <Link
-                  href={`/order?type=recording&courseName=${encodeURIComponent(selectedBundle.title + " Bundle")}&price=${selectedBundle.price}`}
+                  href={`/order?type=recording&courseName=${encodeURIComponent(selectedBundle.title + " Bundle")}`}
                   onClick={() => document.body.style.overflow = "unset"}
                   className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors flex items-center justify-center gap-2"
                   style={{ textDecoration: 'none' }}
@@ -503,7 +503,7 @@ export default function RecordingClient() {
               </div>
             </div>
             <Link
-                href={`/order?type=recording&courseName=${encodeURIComponent(selectedBundle.title + " Bundle")}&price=${selectedBundle.price}`}
+                href={`/order?type=recording&courseName=${encodeURIComponent(selectedBundle.title + " Bundle")}`}
                 onClick={() => document.body.style.overflow = "unset"}
                 className="w-full sm:w-auto bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors flex items-center justify-center gap-2 text-sm"
                 style={{ textDecoration: 'none', color: '#ffffff' }} /* Add color: '#ffffff' here */
