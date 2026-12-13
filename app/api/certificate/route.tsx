@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { commandAccess } from '@/lib/command-auth';
 import { verificationUrl as buildVerificationUrl } from '@/lib/certificate';
-import { ImageResponse } from "@vercel/og";
+import { ImageResponse } from "next/og";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import QRCode from "qrcode";
 import sharp from "sharp";

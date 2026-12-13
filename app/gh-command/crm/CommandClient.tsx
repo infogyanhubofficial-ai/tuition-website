@@ -484,7 +484,7 @@ function parsePendingChangeRequest(order: OrderRow): ParsedChangeRequest | null 
     }
 
     const emailMatch = changePart.match(/Email:\s*"([^"]*)"\s*→\s*"([^"]*)"/i);
-    if (emailMatch && !isPlaceholderValue(emailMatch[2])) {
+    if (emailMatch && (emailMatch[2].trim() === "" || !isPlaceholderValue(emailMatch[2]))) {
       const nextEmail = emailMatch[2].trim();
       changes.push({
         field: "Email",
@@ -1168,24 +1168,31 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     []
   );
 
-  const fetchAllLeads = useCallback(async (): Promise<CrmLead[]> => {
-    const all: CrmLead[] = [];
-    const PAGE = 1000;
-    let from = 0;
+  const fetchPages = useCallback(async (makeQuery: () => any) => {
+    const rows: any[] = [];
+    const seen = new Set<string>();
+    const pageSize = 500;
+    let offset = 0;
     while (true) {
-      const { data, error } = await supabase
-        .from("crm_leads")
-        .select("*")
-        .order("id", { ascending: false })
-        .range(from, from + PAGE - 1);
+      const { data, error } = await makeQuery().range(offset, offset + pageSize - 1);
       if (error) throw error;
-      const batch = (data || []) as CrmLead[];
-      all.push(...batch);
-      if (batch.length < PAGE || from >= 10000) break;
-      from += PAGE;
+      if (!Array.isArray(data)) throw new Error("Invalid CRM page response");
+      if (data.length === 0) break;
+      for (const row of data) {
+        const id = String(row.id ?? "");
+        if (!id || seen.has(id)) throw new Error("CRM records changed during loading. Refresh again.");
+        seen.add(id);
+        rows.push(row);
+      }
+      offset += data.length;
     }
-    return all;
-  }, [supabase]);
+    return { data: rows };
+  }, []);
+
+  const fetchAllLeads = useCallback(async (): Promise<CrmLead[]> => {
+    const result = await fetchPages(() => supabase.from("crm_leads").select("*").order("id", { ascending: false }));
+    return result.data as CrmLead[];
+  }, [supabase, fetchPages]);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -1193,32 +1200,12 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
       const [allLeads, coursesRes, batchesRes, enrRes, physRes, ordRes] =
         await Promise.all([
           fetchAllLeads(),
-          supabase
-            .from("syllabi_v2")
-            .select("id, name")
-            .order("name", { ascending: true }),
-          supabase
-            .from("course_batches_v2")
-            .select("id, syllabus_id, batch_no"),
-          supabase
-            .from("enrollments_v2")
-            .select("id, whatsapp_number, is_confirmed, batch_id, course_batches_v2(*)")
-            .eq("deleted", false),
-          supabase.from("physical_leads").select("*").eq("deleted", false),
-          supabase
-            .from("orders_v2")
-            .select(
-              "id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, notes, created_at, updated_at, enrollment_id, leads_id"
-            )
-            .or("notes.ilike.%Update Request%,notes.ilike.%Added by Priya Mam%")
-            .order("created_at", { ascending: false })
-            .limit(750),
+          fetchPages(() => supabase.from("syllabi_v2").select("id, name").order("name", { ascending: true }).order("id")),
+          fetchPages(() => supabase.from("course_batches_v2").select("id, syllabus_id, batch_no").order("id")),
+          fetchPages(() => supabase.from("enrollments_v2").select("id, whatsapp_number, is_confirmed, batch_id, course_batches_v2(*)").eq("deleted", false).order("id")),
+          fetchPages(() => supabase.from("physical_leads").select("*").eq("deleted", false).order("id")),
+          fetchPages(() => supabase.from("orders_v2").select("id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, notes, created_at, updated_at, enrollment_id, leads_id").eq("deleted", false).or("notes.ilike.%Update Request%,notes.ilike.%Added by Priya Mam%").order("created_at", { ascending: false }).order("id")),
         ]);
-
-      if (ordRes.error) {
-        console.error("orders_v2 fetch error:", ordRes.error);
-        pushToast("error", "Orders load failed", ordRes.error.message);
-      }
 
       const courseList = (coursesRes.data || []) as SyllabusRef[];
       const cMap = new Map<number, string>();
@@ -1357,7 +1344,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     } finally {
       setLoading(false);
     }
-  }, [supabase, fetchAllLeads, pushToast]);
+  }, [supabase, fetchAllLeads, fetchPages, pushToast]);
 
   useEffect(() => {
     fetchAll();
@@ -1602,155 +1589,149 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     approve: boolean,
     edited: EditableOrderFields
   ) => {
-    const nowIso = new Date().toISOString();
-    const stamp = formatBsDateTime(nowIso);
-    const resolutionLine = approve
-      ? `[Approved by Admin · ${stamp}]`
-      : `[Declined by Admin · ${stamp}]`;
-    const nextNotes = `${req.order.notes || ""}\n${resolutionLine}`.trim();
+    try {
+      const reviewedAt =
+        req.order.updated_at || req.order.created_at;
 
-    const orderPayload: Record<string, any> = {
-      notes: nextNotes,
-      updated_at: nowIso,
-    };
-
-    if (approve) {
-      const nextLocked = Number(edited.locked_price);
-      const nextPaid = Number(edited.paid_amount);
-      if (
-        !Number.isFinite(nextLocked) ||
-        !Number.isFinite(nextPaid) ||
-        nextLocked < 0 ||
-        nextPaid < 0
-      ) {
-        pushToast(
-          "error",
-          "Invalid amount",
-          "Locked Fee and Paid must be valid non-negative numbers."
-        );
-        return;
+      if (!reviewedAt) {
+        throw new Error("Order version unavailable. Refresh first.");
       }
 
-      const trimmedName = edited.full_name.trim();
-      const trimmedPhone = edited.whatsapp_number.trim();
-      const trimmedEmail = edited.email.trim();
-      const trimmedOrderName = edited.order_name.trim();
-      const trimmedBatch = edited.batch_no.trim();
+      let fee: number | null = null;
+      let received: number | null = null;
+      let learner: string | null = null;
+      let address: string | null = null;
+      let phone: string | null = null;
+      let orderName: string | null = null;
+      let onlineBatch: string | null = null;
+      let physicalBatch: number | null = null;
 
-      // 1. Sync linked Online Enrollment (enrollments_v2)
-      if (req.order.enrollment_id) {
-        const enrPayload: Record<string, any> = {
-          full_name: trimmedName || null,
-          email: trimmedEmail || null,
-          whatsapp_number: trimmedPhone || null,
-        };
-
-        // Only set is_confirmed = true if not already confirmed
-        if (!req.order.linked_is_confirmed) {
-          enrPayload.is_confirmed = true;
+      if (approve) {
+        if (
+          !edited.locked_price.trim() ||
+          !edited.paid_amount.trim()
+        ) {
+          throw new Error("Enter both payment amounts.");
         }
 
-        // Update batch_id only when batch_no was changed
-        if (trimmedBatch !== "") {
-          const targetBatchNum = Number(trimmedBatch);
+        fee = Number(edited.locked_price);
+        received = Number(edited.paid_amount);
+
+        if (
+          !Number.isFinite(fee) ||
+          !Number.isFinite(received) ||
+          fee < 0 ||
+          fee > 99999999.99 ||
+          received < 0 ||
+          received > fee ||
+          Number(fee.toFixed(2)) !== fee ||
+          Number(received.toFixed(2)) !== received
+        ) {
+          throw new Error("Invalid payment amounts.");
+        }
+
+        learner = edited.full_name.trim();
+        address = edited.email.trim();
+        phone = edited.whatsapp_number.trim();
+        orderName = edited.order_name.trim();
+
+        if (!learner || !phone || !orderName) {
+          throw new Error("Name, phone and order name are required.");
+        }
+
+        if (req.order.enrollment_id && !address) {
+          throw new Error("Email is required for online enrollment.");
+        }
+
+        if (req.order.enrollment_id && req.order.leads_id) {
+          throw new Error("Conflicting order links. Review this order first.");
+        }
+
+        const batchText = edited.batch_no.trim();
+
+        if (batchText !== "") {
+          const batchNumber = Number(batchText);
+
           if (
-            Number.isFinite(targetBatchNum) &&
-            targetBatchNum !== req.order.linked_batch_no &&
-            req.order.linked_syllabus_id != null
+            !Number.isInteger(batchNumber) ||
+            batchNumber < 1 ||
+            batchNumber > 2147483647
           ) {
-            const matchedBatch = courseBatches.find(
-              (b) =>
-                b.syllabus_id === req.order.linked_syllabus_id &&
-                b.batch_no === targetBatchNum
-            );
-            if (!matchedBatch) {
-              pushToast(
-                "error",
-                `Batch ${targetBatchNum} not found`,
-                "Create this batch for the course first before assigning it."
+            throw new Error("Invalid batch number.");
+          }
+
+          if (req.order.enrollment_id) {
+            if (batchNumber !== req.order.linked_batch_no) {
+              const matchedBatch = courseBatches.find(
+                (b) =>
+                  b.syllabus_id === req.order.linked_syllabus_id &&
+                  b.batch_no === batchNumber
               );
-              return;
+
+              if (!matchedBatch) {
+                throw new Error("Selected online batch does not exist.");
+              }
+
+              onlineBatch = matchedBatch.id;
             }
-            enrPayload.batch_id = matchedBatch.id;
+          } else if (req.order.leads_id) {
+            physicalBatch = batchNumber;
           }
         }
-
-        const { error: enrErr } = await supabase
-          .from("enrollments_v2")
-          .update(enrPayload)
-          .eq("id", req.order.enrollment_id);
-
-        if (enrErr) {
-          pushToast("error", "Enrollment update failed", enrErr.message);
-          return;
-        }
       }
 
-      // 2. Sync linked Physical Lead (physical_leads)
-      if (req.order.leads_id) {
-        const parsedBatch =
-          trimmedBatch !== "" && Number.isFinite(Number(trimmedBatch))
-            ? Number(trimmedBatch)
-            : null;
-        const leadPayload: Record<string, any> = {
-          full_name: trimmedName || null,
-          phone: trimmedPhone || null,
-          email: trimmedEmail || null,
-          batch_no: parsedBatch,
-          updated_at: nowIso,
-        };
+      const response = await fetch("/gh-command/resolve-change", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          target: req.order.id,
+          reviewed_at: reviewedAt,
+          approve,
+          fee,
+          received,
+          learner,
+          address,
+          phone,
+          online_batch: onlineBatch,
+          physical_batch: physicalBatch,
+          new_order_name: orderName,
+        }),
+      });
 
-        // Only set is_confirmed = true if not already confirmed
-        if (!req.order.linked_is_confirmed) {
-          leadPayload.is_confirmed = true;
-        }
-
-        const { error: leadErr } = await supabase
-          .from("physical_leads")
-          .update(leadPayload)
-          .eq("id", req.order.leads_id);
-
-        if (leadErr) {
-          pushToast("error", "Physical lead update failed", leadErr.message);
-          return;
-        }
+      if (!response.ok) {
+        throw new Error(
+          response.status === 409
+            ? "Order changed or requires payment review. Refresh first."
+            : response.status === 401 || response.status === 403
+              ? "Session expired or access denied."
+              : "Change request could not be saved."
+        );
       }
 
-      // 3. Update orders_v2
-      orderPayload.full_name = trimmedName || null;
-      orderPayload.whatsapp_number = trimmedPhone || null;
-      orderPayload.email = trimmedEmail || null;
-      orderPayload.order_name = trimmedOrderName || null;
-      orderPayload.locked_price = nextLocked;
-      orderPayload.paid_amount = nextPaid;
-      orderPayload.pending_amount = 0;
+      const newlyConfirmed =
+        approve &&
+        !!(req.order.enrollment_id || req.order.leads_id) &&
+        !req.order.linked_is_confirmed;
+
+      pushToast(
+        "success",
+        approve
+          ? newlyConfirmed
+            ? "Approved, saved & confirmed"
+            : "Approved & saved to database"
+          : "Change request declined",
+        edited.full_name.trim() || req.order.full_name || "Order"
+      );
+
+      await fetchAll();
+    } catch (err) {
+      pushToast(
+        "error",
+        "Change resolution failed",
+        err instanceof Error ? err.message : "Please refresh and try again."
+      );
     }
-
-    const { error } = await supabase
-      .from("orders_v2")
-      .update(orderPayload)
-      .eq("id", req.order.id);
-
-    if (error) {
-      pushToast("error", "Order update failed", error.message);
-      return;
-    }
-
-    const newlyConfirmed =
-      approve &&
-      !!(req.order.enrollment_id || req.order.leads_id) &&
-      !req.order.linked_is_confirmed;
-
-    pushToast(
-      "success",
-      approve
-        ? newlyConfirmed
-          ? "Approved, saved & confirmed"
-          : "Approved & saved to database"
-        : "Change request declined",
-      edited.full_name.trim() || req.order.full_name || "Order"
-    );
-    await fetchAll();
   };
 
   const handleDeleteAllDuplicates = async () => {

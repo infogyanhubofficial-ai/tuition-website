@@ -15,13 +15,6 @@ export async function middleware(request: NextRequest) {
   /* ---------- Maintenance Mode ---------- */
 
   if (maintenanceMode) {
-    if (
-      pathname === "/maintenance" &&
-      ["GET", "HEAD"].includes(request.method)
-    ) {
-      return NextResponse.next();
-    }
-
     const headers = {
       "Cache-Control": "no-store",
       "Retry-After": "300",
@@ -45,12 +38,29 @@ export async function middleware(request: NextRequest) {
       );
     }
 
-    // Display maintenance page
-    return NextResponse.rewrite(
-      new URL("/maintenance", request.url),
+    // A rewrite to a static page can replace the 503 and no-store headers.
+    // Serve a standalone response so no application scripts run during cutover.
+    return new NextResponse(
+      request.method === "HEAD" ? null : `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GyanHub | Under Maintenance</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f9fafb;color:#111827;font:1rem/1.6 system-ui,sans-serif}
+main{margin:1rem;max-width:28rem;padding:2rem;text-align:center;background:white;border-radius:1rem;border-top:4px solid #2563eb;box-shadow:0 12px 32px #0f172a12}
+h1{line-height:1.2;letter-spacing:-.03em}p{color:#475569}a,strong{color:#1d4ed8}
+</style></head><body><main><strong>GyanHub</strong><h1>We're upgrading things.</h1>
+<p>Scheduled maintenance is in progress. Please try again in a few minutes.</p>
+<p>Need assistance? Call 9763695665 or email
+<a href="mailto:admin@gyanhub.com.np">admin@gyanhub.com.np</a>.</p>
+</main></body></html>`,
       {
         status: 503,
-        headers,
+        headers: {
+          ...headers,
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+        },
       }
     );
   }
@@ -83,13 +93,11 @@ export async function middleware(request: NextRequest) {
     "/gh-command/orders",
     "/gh-command/review",
     "/gh-command/tax",
-    "/priya-mam",
   ]);
 
   if (
     pathname.startsWith("/gh-command/") ||
     pathname === "/gh-command" ||
-    pathname === "/priya-mam" ||
     pathname === "/api/certificate"
   ) {
     const access = await commandAccess(request);

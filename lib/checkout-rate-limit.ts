@@ -12,7 +12,7 @@ export type CheckoutRateScope =
   | 'recording_checkout'
   | 'payment_proof'
   | 'order_lookup'
-  | 'registrar_login';
+  | 'registrar_login' | "admissions_login";
 
 function hashKey(value: string): string {
   const secret = process.env.GUEST_CHECKOUT_SECRET;

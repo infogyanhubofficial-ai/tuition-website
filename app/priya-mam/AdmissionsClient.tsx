@@ -7,7 +7,8 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { createClient } from '@/lib/command-client';
+import { createClient, saveEntry } from '@/lib/admissions-client';
+import { deskFields } from '@/lib/admissions-fields';
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Phone,
@@ -85,6 +86,19 @@ const MOTION = { duration: 0.15, ease: [0.16, 1, 0.3, 1] as const };
 // ---------------------------------------------------------------------------
 
 const supabase = createClient();
+
+async function loadDeskRows(table: Exclude<keyof typeof deskFields, "crm_leads" | "syllabi_v2">) {
+  const rows: unknown[] = [];
+  for (;;) {
+    const query = supabase.from(table).select(deskFields[table], { count: "exact" })
+      .order(table === "course_batches_v2" ? "batch_no" : "created_at", { ascending: false });
+    if (["orders_v2", "enrollments_v2", "physical_leads"].includes(table)) query.eq("deleted", false);
+    const { data, error, count } = await query.range(rows.length, rows.length + 499);
+    if (error) return { data: [], error };
+    rows.push(...data);
+    if (!data.length || rows.length >= (count ?? rows.length)) return { data: rows, error: null };
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Types & Interfaces
@@ -169,7 +183,6 @@ interface AdmissionOrder {
   leads_id?: string | null;
   locked_price: number;
   paid_amount: number;
-  pending_amount: number;
   notes?: string | null;
   created_at: string;
   updated_at?: string | null;
@@ -258,16 +271,6 @@ function toTimestamp(dateStr?: string | null): number {
 
 function isWithinRecentWindow(ts: number, cutoffTs: number): boolean {
   return ts >= cutoffTs;
-}
-
-function appendNoteString(
-  existing: string | null | undefined,
-  addition: string
-): string {
-  const oldVal = (existing ?? "").trim();
-  const newVal = addition.trim();
-  if (!newVal) return oldVal;
-  return oldVal ? `${oldVal} || ${newVal}` : newVal;
 }
 
 // ---------------------------------------------------------------------------
@@ -407,18 +410,6 @@ function cn(...parts: (string | false | null | undefined)[]) {
 }
 
 // Date / Format Helpers
-function normalizePhoneDigits(raw: string | null | undefined): string {
-  if (!raw) return "";
-  let digits = raw.replace(/\D/g, "");
-  if (digits.startsWith("977") && digits.length > 10) {
-    digits = digits.slice(3);
-  }
-  if (digits.length > 10) {
-    digits = digits.slice(-10);
-  }
-  return digits;
-}
-
 function formatRelative(iso: string | null | undefined): string {
   if (!iso) return "Never";
   const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -1644,8 +1635,8 @@ function AdmissionsView({
   const [updName, setUpdName] = useState("");
   const [updEmail, setUpdEmail] = useState("");
   const [updPhone, setUpdPhone] = useState("");
-  const [updLocked, setUpdLocked] = useState<number>(0);
-  const [updPaid, setUpdPaid] = useState<number>(0);
+  const [updLocked, setUpdLocked] = useState<number | string>(0);
+  const [updPaid, setUpdPaid] = useState<number | string>(0);
   const [updReason, setUpdReason] = useState("");
   const [savingUpdate, setSavingUpdate] = useState(false);
 
@@ -1666,33 +1657,12 @@ function AdmissionsView({
     setFetchError(null);
 
     const [ocRes, cbRes, enrRes, ordRes, pcRes, plRes] = await Promise.all([
-      supabase
-        .from("online_courses_v2")
-        .select("*")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("course_batches_v2")
-        .select("*")
-        .order("batch_no", { ascending: false }),
-      supabase
-        .from("enrollments_v2")
-        .select("*, course_batches_v2(syllabus_id, batch_no)")
-        .eq("deleted", false)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("orders_v2")
-        .select("*")
-        .eq("deleted", false)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("physicalcourses")
-        .select("*")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("physical_leads")
-        .select("*")
-        .eq("deleted", false)
-        .order("created_at", { ascending: false }),
+      loadDeskRows("online_courses_v2"),
+      loadDeskRows("course_batches_v2"),
+      loadDeskRows("enrollments_v2"),
+      loadDeskRows("orders_v2"),
+      loadDeskRows("physicalcourses"),
+      loadDeskRows("physical_leads"),
     ]);
 
     const firstErr =
@@ -1753,7 +1723,6 @@ function AdmissionsView({
       leads_id: o.leads_id ? String(o.leads_id) : null,
       locked_price: Number(o.locked_price ?? 0),
       paid_amount: Number(o.paid_amount ?? 0),
-      pending_amount: Number(o.pending_amount ?? 0),
       notes: o.notes ?? "",
       created_at: o.created_at,
       updated_at: o.updated_at || o.created_at,
@@ -1799,7 +1768,7 @@ function AdmissionsView({
           order_updated_at: linkedOrder
             ? linkedOrder.updated_at || linkedOrder.created_at
             : null,
-          notes: linkedOrder?.notes ?? "",
+          notes: linkedOrder ? linkedOrder.notes : e.remarks ?? "",
           created_at: e.created_at,
           updated_at: e.updated_at || e.created_at,
         };
@@ -1850,7 +1819,7 @@ function AdmissionsView({
           order_updated_at: newest
             ? newest.updated_at || newest.created_at
             : null,
-          notes: newest?.notes ?? "",
+          notes: newest ? newest.notes : l.remarks ?? "",
           created_at: l.created_at,
           updated_at: l.updated_at || l.created_at,
         };
@@ -1875,80 +1844,21 @@ function AdmissionsView({
       const trimmed = newNote.trim();
       if (!trimmed) return;
 
-      const nowIso = new Date().toISOString();
-      let finalOrderId = target.order_id;
-      let nextNotes = appendNoteString(target.notes, trimmed);
-
       try {
-        if (target.order_id) {
-          const { data: latestRow } = await supabase
-            .from("orders_v2")
-            .select("notes")
-            .eq("id", target.order_id)
-            .single();
+        await saveEntry("PATCH", {
+          kind: target.desk,
+          admission: target.id,
+          target: target.order_id,
+          addition: trimmed,
+        });
 
-          const currentDbNotes =
-            latestRow && typeof latestRow.notes === "string"
-              ? latestRow.notes
-              : target.notes;
-          nextNotes = appendNoteString(currentDbNotes, trimmed);
-
-          const { error } = await supabase
-            .from("orders_v2")
-            .update({ notes: nextNotes, updated_at: nowIso })
-            .eq("id", target.order_id);
-          if (error) throw error;
-        } else {
-          const insertPayload: Record<string, any> = {
-            full_name: target.full_name,
-            email: target.email === "N/A" ? "" : target.email,
-            whatsapp_number: target.phone === "N/A" ? "" : target.phone,
-            order_type:
-              target.desk === "online" ? "Online Course" : "Physical Class",
-            order_name: target.course_title,
-            locked_price: target.locked_price,
-            paid_amount: target.paid_amount,
-            pending_amount: 0,
-            status: "pending",
-            notes: nextNotes,
-          };
-          if (target.desk === "online") {
-            insertPayload.enrollment_id = target.id;
-          } else {
-            insertPayload.leads_id = target.id;
-          }
-          const { data: inserted, error } = await supabase
-            .from("orders_v2")
-            .insert([insertPayload])
-            .select("id")
-            .single();
-          if (error) throw error;
-          if (inserted?.id) finalOrderId = String(inserted.id);
-        }
-
-        const updater = (list: AdmissionEntry[]) =>
-          list.map((entry) =>
-            entry.id === target.id
-              ? {
-                  ...entry,
-                  notes: nextNotes,
-                  order_id: finalOrderId,
-                  order_updated_at: nowIso,
-                }
-              : entry
-          );
-
-        if (target.desk === "online") {
-          setOnlineEntries(updater);
-        } else {
-          setPhysicalEntries(updater);
-        }
+        await fetchAdmissionData();
       } catch (err: any) {
         alert("Failed to append note: " + (err?.message || "Unknown error"));
         throw err;
       }
     },
-    []
+    [fetchAdmissionData]
   );
 
   // Reset drilldown when switching Online / Physical
@@ -2249,81 +2159,67 @@ function AdmissionsView({
   const handleSaveAuditUpdate = async () => {
     if (!updatingEntry) return;
 
-    const changes: string[] = [];
-    const origName =
-      updatingEntry.full_name === "N/A" ? "" : updatingEntry.full_name;
-    const origEmail =
-      updatingEntry.email === "N/A" ? "" : updatingEntry.email;
-    const origPhone =
-      updatingEntry.phone === "N/A" ? "" : updatingEntry.phone;
-
-    if (updName.trim() !== origName) {
-      changes.push(`Name: "${origName || "—"}" → "${updName.trim() || "—"}"`);
-    }
-    if (updEmail.trim() !== origEmail) {
-      changes.push(
-        `Email: "${origEmail || "—"}" → "${updEmail.trim() || "—"}"`
-      );
-    }
-    if (updPhone.trim() !== origPhone) {
-      changes.push(
-        `Contact: "${origPhone || "—"}" → "${updPhone.trim() || "—"}"`
-      );
-    }
-    if (Number(updLocked) !== updatingEntry.locked_price) {
-      changes.push(
-        `Locked Fee: Rs.${updatingEntry.locked_price} → Rs.${Number(updLocked)}`
-      );
-    }
-    if (Number(updPaid) !== updatingEntry.paid_amount) {
-      changes.push(
-        `Paid Fee: Rs.${updatingEntry.paid_amount} → Rs.${Number(updPaid)}`
-      );
+    if (!updatingEntry.order_id || !updatingEntry.order_updated_at) {
+      alert("An active invoice is required. Contact Admin for recovery.");
+      return;
     }
 
-    if (changes.length === 0 && !updReason.trim()) {
-      alert("Please change at least one field or enter a note/reason.");
+    if (
+      String(updLocked).trim() === "" ||
+      String(updPaid).trim() === ""
+    ) {
+      alert("Enter both payment amounts explicitly.");
+      return;
+    }
+
+    const fee = Number(updLocked);
+    const received = Number(updPaid);
+
+    if (
+      !Number.isFinite(fee) ||
+      !Number.isFinite(received) ||
+      fee < 0 ||
+      received < 0 ||
+      received > fee ||
+      fee > 99999999.99 ||
+      Number(fee.toFixed(2)) !== fee ||
+      Number(received.toFixed(2)) !== received
+    ) {
+      alert("Invalid payment amounts.");
       return;
     }
 
     setSavingUpdate(true);
-    const stamp = new Date().toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-    const parts: string[] = [`[Update Request by Priya Mam · ${stamp}]`];
-    if (changes.length > 0) parts.push(changes.join(" | "));
-    if (updReason.trim()) parts.push(`Note: ${updReason.trim()}`);
-    const auditLine = parts.join(" — ");
 
     try {
-      await appendAdmissionNote(
-        {
-          id: updatingEntry.id,
-          desk: updatingEntry.desk,
-          course_title: updatingEntry.course_title,
-          full_name: updatingEntry.full_name,
-          phone: updatingEntry.phone,
-          email: updatingEntry.email,
-          locked_price: updatingEntry.locked_price,
-          paid_amount: updatingEntry.paid_amount,
-          order_id: updatingEntry.order_id,
-          notes: updatingEntry.notes,
-        },
-        auditLine
-      );
+      await saveEntry("PATCH", {
+        operation: "request",
+        kind: updatingEntry.desk,
+        admission: updatingEntry.id,
+        target: updatingEntry.order_id,
+        reviewed_at: updatingEntry.order_updated_at,
+        learner: updName.trim(),
+        address: updEmail.trim(),
+        phone: updPhone.trim(),
+        fee,
+        received,
+        reason: updReason.trim(),
+      });
+
       setUpdatingEntry(null);
-    } catch {
-      // Alert already shown by appendAdmissionNote
+      await fetchAdmissionData();
+
+    } catch (err: any) {
+      alert(err?.message || "Update request failed. Refresh first.");
     } finally {
       setSavingUpdate(false);
     }
   };
 
   // Open Add Entry Modal
+  const submission = useRef({ id: "", body: "", busy: false });
   const openAddEntryModal = () => {
+    submission.current = { id: "", body: "", busy: false };
     let defaultFee = 0;
     if (desk === "online" && selectedOnlineCourse) {
       const fee = Number(selectedOnlineCourse.fee) || 0;
@@ -2338,7 +2234,7 @@ function AdmissionsView({
     setNewName("");
     setNewPhone("");
     setNewEmail("");
-    setNewLocked(defaultFee);
+    setNewLocked(Number(defaultFee.toFixed(2)));
     setNewPaid(0);
     setNewNote("");
     setAddingEntry(true);
@@ -2352,115 +2248,37 @@ function AdmissionsView({
       return;
     }
 
+    if (submission.current.busy) return;
+    const batch = courseBatches.find(b => b.course_id === selectedCourseId && b.batch_no === selectedBatch);
+    if (selectedBatch === "unassigned" || (desk === "online" && !batch)) {
+      alert("Select a valid batch.");
+      return;
+    }
+    if (![newLocked, newPaid].every(Number.isFinite) || newPaid < 0 || newLocked < newPaid) {
+      alert("Check the fee and reported payment.");
+      return;
+    }
+    const payload = {
+      kind: desk, course: selectedCourseId, batch_no: selectedBatch,
+      batch_id: desk === "online" ? batch?.id : null,
+      learner: newName.trim(), phone: newPhone.trim(), address: newEmail.trim(),
+      fee: newLocked, reported: newPaid, note: newNote.trim(),
+    };
+    const body = JSON.stringify(payload);
+    if (submission.current.body !== body) {
+      submission.current = { id: crypto.randomUUID(), body, busy: false };
+    }
+    submission.current.busy = true;
     setSavingAdd(true);
     try {
-      const locked = Math.max(0, Number(newLocked) || 0);
-      const paid = Math.max(0, Number(newPaid) || 0);
-      const trimmedNote = newNote.trim();
-      const finalNote = trimmedNote
-        ? `Added by Priya Mam — ${trimmedNote}`
-        : "Added by Priya Mam";
-
-      if (desk === "online" && selectedOnlineCourse) {
-        const matchedBatch =
-          selectedBatch !== "unassigned"
-            ? courseBatches.find(
-                (b) =>
-                  b.course_id === selectedOnlineCourse.id &&
-                  b.batch_no === selectedBatch
-              )
-            : null;
-        if (!matchedBatch) {
-          alert("A valid batch is required to add an online admission.");
-          setSavingAdd(false);
-          return;
-        }
-
-        const { data: enrData, error: enrErr } = await supabase
-          .from("enrollments_v2")
-          .insert([
-            {
-              batch_id: matchedBatch.id,
-              full_name: newName.trim(),
-              email: newEmail.trim() || null,
-              whatsapp_number: newPhone.trim(),
-              is_confirmed: false,
-            },
-          ])
-          .select()
-          .single();
-        if (enrErr) throw enrErr;
-
-        const { error: ordErr } = await supabase.from("orders_v2").insert([
-          {
-            enrollment_id: enrData.id,
-            full_name: newName.trim(),
-            email: newEmail.trim() || "",
-            whatsapp_number: newPhone.trim(),
-            order_type: "Online Course",
-            order_name: selectedOnlineCourse.title,
-            locked_price: locked,
-            paid_amount: paid,
-            pending_amount: 0,
-            status: "pending",
-            notes: finalNote,
-          },
-        ]);
-        if (ordErr) throw ordErr;
-      } else if (desk === "physical" && selectedPhysicalCourse) {
-        const targetBatch =
-          selectedBatch !== "unassigned" ? selectedBatch : null;
-
-        const { data: leadData, error: leadErr } = await supabase
-          .from("physical_leads")
-          .insert([
-            {
-              course_id: selectedPhysicalCourse.id,
-              course_code: selectedPhysicalCourse.course_code || "",
-              course_title: selectedPhysicalCourse.title,
-              category: selectedPhysicalCourse.category,
-              full_name: newName.trim(),
-              phone: newPhone.trim(),
-              email: newEmail.trim() || null,
-              office_location: selectedPhysicalCourse.location || "Kathmandu",
-              course_price: selectedPhysicalCourse.price,
-              discount_price: locked,
-              booking_amount: paid,
-              source: "Walk-in",
-              status: "booked",
-              batch_no: targetBatch,
-              remarks: finalNote,
-              is_confirmed: false,
-            },
-          ])
-          .select()
-          .single();
-        if (leadErr) throw leadErr;
-
-        const { error: ordErr } = await supabase.from("orders_v2").insert([
-          {
-            leads_id: leadData.id,
-            full_name: newName.trim(),
-            email: newEmail.trim() || "",
-            whatsapp_number: newPhone.trim(),
-            order_type: "Physical Class",
-            order_name: selectedPhysicalCourse.title,
-            locked_price: locked,
-            paid_amount: paid,
-            pending_amount: 0,
-            status: "pending",
-            notes: finalNote,
-          },
-        ]);
-        if (ordErr) throw ordErr;
-      }
-
+      await saveEntry("POST", { ...payload, request_id: submission.current.id });
       setAddingEntry(false);
       await fetchAdmissionData();
       onAfterAdmissionMutation();
     } catch (err: any) {
       alert("Failed to add admission: " + (err?.message || "Unknown error"));
     } finally {
+      submission.current.busy = false;
       setSavingAdd(false);
     }
   };
@@ -3184,7 +3002,7 @@ function AdmissionsView({
                       type="number"
                       min={0}
                       value={updLocked}
-                      onChange={(e) => setUpdLocked(Number(e.target.value))}
+                      onChange={(e) => setUpdLocked(e.target.value)}
                       className={cn(INPUT_CLS, TX.body, "h-9 w-full font-mono")}
                     />
                   </div>
@@ -3201,7 +3019,7 @@ function AdmissionsView({
                       type="number"
                       min={0}
                       value={updPaid}
-                      onChange={(e) => setUpdPaid(Number(e.target.value))}
+                      onChange={(e) => setUpdPaid(e.target.value)}
                       className={cn(INPUT_CLS, TX.body, "h-9 w-full font-mono")}
                     />
                   </div>
@@ -3330,7 +3148,7 @@ function AdmissionsView({
                         "mb-1 block font-semibold uppercase text-slate-500"
                       )}
                     >
-                      Email
+                      Email {desk === "online" ? "(required)" : ""}
                     </label>
                     <input
                       type="email"
@@ -3366,7 +3184,7 @@ function AdmissionsView({
                         "mb-1 block font-semibold uppercase text-slate-500"
                       )}
                     >
-                      Paid Fee (Rs)
+                      Reported (Rs) · Pending review
                     </label>
                     <input
                       type="number"
@@ -3448,6 +3266,114 @@ function AdmissionsView({
 export default function CrmLeadsDashboard() {
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinError, setPinError] = useState("");
+  const pinBusyRef = useRef(false);
+  const deadline = useRef(0);
+
+  const logout = async () => {
+    setIsUnlocked(false);
+    setPinBusy(true);
+    try {
+      const response = await fetch("/api/admissions/logout", { method: "POST", cache: "no-store" });
+      if (!response.ok) throw new Error();
+      window.location.reload();
+    } catch {
+      setPinBusy(false);
+      setPinError("Locked locally. Logout failed. Reconnect and retry logout.");
+    }
+  };
+
+  const unlockAdmissions = async (pin: string) => {
+    if (pinBusyRef.current || pinBusy || pin.length !== 6) return;
+
+    pinBusyRef.current = true;
+    setPinBusy(true);
+    setPinError("");
+
+    try {
+      const started = Date.now();
+      const response = await fetch("/api/admissions/unlock", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+
+      setPinInput("");
+
+      if (response.ok) {
+        const { lifetime } = await response.json();
+        if (!Number.isFinite(lifetime) || lifetime <= 0) throw new Error();
+        deadline.current = started + lifetime;
+        setIsUnlocked(true);
+      } else if (response.status === 429) {
+        setPinError("Too many attempts. Try again later.");
+      } else if (response.status === 401) {
+        setPinError("Incorrect PIN. Please try again.");
+      } else {
+        setPinError("Service unavailable. Please try again.");
+      }
+    } catch {
+      setPinInput("");
+      setPinError("Connection failed. Please try again.");
+    } finally {
+      pinBusyRef.current = false;
+      setPinBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+
+    const verify = async () => {
+      if (Date.now() >= deadline.current) return lockAdmissions();
+      try {
+        const response = await fetch("/api/admissions/session", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+
+        if (active && response.status === 401 && isUnlocked) {
+          lockAdmissions();
+        }
+      } catch {
+        // Temporary connection failure.
+      }
+    };
+
+    if (!isUnlocked) return;
+
+    const lockAdmissions = () => {
+      if (!active || !isUnlocked) return;
+      active = false;
+      setIsUnlocked(false);
+      window.location.reload();
+    };
+
+    window.addEventListener(
+      "gh-admissions-session-expired",
+      lockAdmissions
+    );
+
+    const expiry = window.setTimeout(lockAdmissions, Math.max(0, deadline.current - Date.now()));
+    window.addEventListener("pageshow", verify);
+    const timer = window.setInterval(verify, 60000);
+    window.addEventListener("focus", verify);
+
+    return () => {
+      active = false;
+      window.clearTimeout(expiry);
+      window.removeEventListener("pageshow", verify);
+      window.clearInterval(timer);
+      window.removeEventListener("focus", verify);
+      window.removeEventListener(
+        "gh-admissions-session-expired",
+        lockAdmissions
+      );
+    };
+  }, [isUnlocked]);
   const [activeView, setActiveView] = useState<"crm" | "admissions">("crm");
   const [admissionDesk, setAdmissionDesk] = useState<"online" | "physical">(
     "online"
@@ -3517,90 +3443,6 @@ export default function CrmLeadsDashboard() {
   }, []);
 
   // Auto-remove duplicate CRM leads already present in enrollments_v2 or physical_leads for the same syllabus/course
-  const deduplicateCrmLeads = useCallback(async (): Promise<number> => {
-    try {
-      const [crmRes, enrRes, physRes] = await Promise.all([
-        supabase
-          .from("crm_leads")
-          .select("id, phone_number, course_id, interested_course_ids"),
-        supabase
-          .from("enrollments_v2")
-          .select("whatsapp_number, course_batches_v2(syllabus_id)")
-          .eq("deleted", false),
-        supabase
-          .from("physical_leads")
-          .select("phone, course_id, course_code")
-          .eq("deleted", false),
-      ]);
-
-      if (crmRes.error || !crmRes.data) return 0;
-
-      const existingKeys = new Set<string>();
-
-      (enrRes.data || []).forEach((e: any) => {
-        const phone = normalizePhoneDigits(e.whatsapp_number);
-        const batchRel = Array.isArray(e.course_batches_v2)
-          ? e.course_batches_v2[0]
-          : e.course_batches_v2;
-        const syllabusId = batchRel?.syllabus_id;
-        if (phone && syllabusId !== null && syllabusId !== undefined) {
-          existingKeys.add(`${phone}::${String(syllabusId)}`);
-        }
-      });
-
-      (physRes.data || []).forEach((l: any) => {
-        const phone = normalizePhoneDigits(l.phone);
-        if (!phone) return;
-        if (l.course_id !== null && l.course_id !== undefined) {
-          existingKeys.add(`${phone}::${String(l.course_id)}`);
-        }
-        if (l.course_code) {
-          existingKeys.add(`${phone}::${String(l.course_code)}`);
-        }
-      });
-
-      if (existingKeys.size === 0) return 0;
-
-      const duplicateIds: number[] = [];
-      (crmRes.data || []).forEach((lead: any) => {
-        const phone = normalizePhoneDigits(lead.phone_number);
-        if (!phone) return;
-        const courseIds = new Set<string>();
-        if (lead.course_id !== null && lead.course_id !== undefined) {
-          courseIds.add(String(lead.course_id));
-        }
-        if (Array.isArray(lead.interested_course_ids)) {
-          lead.interested_course_ids.forEach((cid: any) => {
-            if (cid !== null && cid !== undefined) courseIds.add(String(cid));
-          });
-        }
-
-        for (const cid of courseIds) {
-          if (existingKeys.has(`${phone}::${cid}`)) {
-            duplicateIds.push(lead.id);
-            break;
-          }
-        }
-      });
-
-      if (duplicateIds.length > 0) {
-        const { error: delErr } = await supabase
-          .from("crm_leads")
-          .delete()
-          .in("id", duplicateIds);
-        if (delErr) {
-          console.error("Failed to auto-delete duplicate CRM leads:", delErr);
-          return 0;
-        }
-        return duplicateIds.length;
-      }
-      return 0;
-    } catch (err) {
-      console.error("Deduplication error:", err);
-      return 0;
-    }
-  }, []);
-
   const applySharedFilters = useCallback(
     <
       T extends {
@@ -3680,7 +3522,7 @@ export default function CrmLeadsDashboard() {
 
     let query = supabase
       .from("crm_leads")
-      .select("*, syllabi_v2(id, name, description, online_tutors(name))", {
+      .select(deskFields.crm_leads, {
         count: "exact",
       })
       .order("last_contacted_at", {
@@ -3751,33 +3593,24 @@ export default function CrmLeadsDashboard() {
   }, [buildFilteredCountQuery]);
 
   const refreshAll = useCallback(async () => {
-    await deduplicateCrmLeads();
+    // Automatic CRM deletion disabled.
     await Promise.all([fetchLeads(), fetchStats()]);
-  }, [deduplicateCrmLeads, fetchLeads, fetchStats]);
+  }, [fetchLeads, fetchStats]);
 
-  // Run deduplication on initial unlock / load
+  // Load Admissions data after successful unlock
   useEffect(() => {
     if (!isUnlocked) return;
     let active = true;
     (async () => {
       await fetchCourses();
-      const removed = await deduplicateCrmLeads();
-      if (active && removed > 0) {
+      if (active) {
         await Promise.all([fetchLeads(), fetchStats()]);
       }
     })();
     return () => {
       active = false;
     };
-  }, [isUnlocked, fetchCourses, deduplicateCrmLeads, fetchLeads, fetchStats]);
-
-  useEffect(() => {
-    fetchLeads();
-  }, [fetchLeads]);
-
-  useEffect(() => {
-    fetchStats();
-  }, [fetchStats]);
+  }, [isUnlocked, fetchCourses, fetchLeads, fetchStats]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -3935,7 +3768,7 @@ export default function CrmLeadsDashboard() {
     );
     const { error } = await supabase
       .from("crm_leads")
-      .update({ call_notes: nextNotes })
+      .update({ call_note: newNote, contacted: false })
       .eq("id", id);
     if (error) setLeads(prev);
   };
@@ -3974,10 +3807,7 @@ export default function CrmLeadsDashboard() {
     );
     setCallDrafts((d) => ({ ...d, [id]: "" }));
     markPending(id, true);
-    const updatePayload: Partial<
-      Pick<CrmLead, "call_notes" | "last_contacted_at" | "lead_status">
-    > = { call_notes: nextNotes, last_contacted_at: now };
-    if (shouldMarkContacted) updatePayload.lead_status = "contacted";
+    const updatePayload = { call_note: newNote, contacted: true };
     const { error } = await supabase
       .from("crm_leads")
       .update(updatePayload)
@@ -4160,15 +3990,26 @@ export default function CrmLeadsDashboard() {
             type="password"
             autoFocus
             maxLength={6}
-            value={pinInput}
+            value={pinInput} disabled={pinBusy} inputMode="numeric"
             onChange={(e) => {
               const val = e.target.value.replace(/\D/g, "");
               setPinInput(val);
-              if (val === "112233") setIsUnlocked(true);
+              if (val.length === 6) void unlockAdmissions(val);
             }}
             className="h-12 w-full rounded-[var(--radius-control)] border border-white/20 bg-black/20 px-4 text-center text-2xl tracking-[0.5em] text-white outline-none transition-all placeholder:text-white/20 focus:border-[var(--c-accent)] focus:ring-2 focus:ring-[var(--c-accent)]/50"
             placeholder="••••••"
           />
+          {pinBusy && (
+            <p className="mt-3 text-sm text-slate-400">
+              Verifying...
+            </p>
+          )}
+          {pinError && (
+            <p role="alert" className="mt-3 text-sm text-red-400">
+              {pinError}
+              {pinError.startsWith("Locked locally") && <button className="ml-2 underline" onClick={logout}>Retry logout</button>}
+            </p>
+          )}
         </div>
       </div>
     );
@@ -4348,6 +4189,7 @@ export default function CrmLeadsDashboard() {
               />
             )}
 
+            <button className="text-sm font-semibold text-white" onClick={logout}>Log out</button>
             {/* Admission KPI / Mode Card in Header */}
             <button
               onClick={() =>

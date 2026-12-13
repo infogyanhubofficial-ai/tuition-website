@@ -94,6 +94,7 @@ interface PhysicalCourse {
 }
 
 interface Enrollment {
+  batch_id: string;
   id: string;
   user_id: string;
   course_id: string;
@@ -260,23 +261,61 @@ function useSupabase() {
   return useMemo(() => createClient(), []);
 }
 
+async function fetchAllBookingRows(
+  makeQuery: () => any
+) {
+  const pageSize = 500;
+  const rows: any[] = [];
+
+  for (let offset = 0; ; offset += pageSize) {
+    const result = await makeQuery()
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+
+    if (result.error) {
+      return { data: null, error: result.error };
+    }
+
+    if (!Array.isArray(result.data)) {
+      throw new Error("Invalid booking data response.");
+    }
+
+    rows.push(...result.data);
+
+    if (result.data.length < pageSize) {
+      return { data: rows, error: null };
+    }
+  }
+}
 function useOrdersAndEnrollments(supabase: any, enabled: boolean) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
 
   const fetchData = useCallback(async () => {
     const [ordRes, enrRes] = await Promise.all([
-      supabase
-        .from("orders_v2")
-        .select("*")
-        .eq("deleted", false)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("enrollments_v2")
-        .select("*, course_batches_v2(syllabus_id, batch_no)")
-        .eq("deleted", false)
-        .order("created_at", { ascending: false }),
+      fetchAllBookingRows(() =>
+        supabase
+          .from("orders_v2")
+          .select("*")
+          .eq("deleted", false)
+          .order("created_at", { ascending: false })
+      ),
+      fetchAllBookingRows(() =>
+        supabase
+          .from("enrollments_v2")
+          .select("*, course_batches_v2(syllabus_id, batch_no)")
+          .eq("deleted", false)
+          .order("created_at", { ascending: false })
+      ),
     ]);
+
+    if (ordRes.error || enrRes.error) {
+      console.error(
+        "Booking data refresh failed:",
+        ordRes.error || enrRes.error
+      );
+      return;
+    }
 
     if (ordRes.error) console.error("Orders Fetch Error:", ordRes.error);
     if (enrRes.error) console.error("Enrollments Fetch Error:", enrRes.error);
@@ -343,6 +382,30 @@ function useOrdersAndEnrollments(supabase: any, enabled: boolean) {
   useCommandRefresh(enabled, fetchData);
 
   return { orders, enrollments, refresh: fetchData };
+}
+
+function useManualBooking() {
+  const attempt = useRef({ body: "", id: "" });
+  return async (details: object) => {
+    const body = JSON.stringify(details);
+    if (body !== attempt.current.body) attempt.current = { body, id: crypto.randomUUID() };
+    try {
+      const response = await fetch("/gh-command/booking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...details, request_id: attempt.current.id, note: "" }),
+      });
+      const result = await response.json();
+      if (response.ok && result.ok) {
+        attempt.current.body = "";
+        return true;
+      }
+      alert(result.error || "Could not save booking.");
+    } catch {
+      alert("Could not confirm booking. Retry or refresh to review.");
+    }
+    return false;
+  };
 }
 
 function useCoursesAndBatches(supabase: any, enabled: boolean) {
@@ -840,8 +903,8 @@ function OnlineBookingsView({
   const [showDueModal, setShowDueModal] = useState(false);
 
   const [editingPayment, setEditingPayment] = useState<Enrollment | null>(null);
-  const [editLocked, setEditLocked] = useState<number>(0);
-  const [editPaid, setEditPaid] = useState<number>(0);
+  const [editLocked, setEditLocked] = useState<number | string>(0);
+  const [editPaid, setEditPaid] = useState<number | string>(0);
   const [editBatchNo, setEditBatchNo] = useState<string>("");
   const [editName, setEditName] = useState("");
   const [editEmail, setEditEmail] = useState("");
@@ -950,87 +1013,100 @@ function OnlineBookingsView({
     enrollmentId: string,
     currentStatus: boolean
   ) => {
+    const row = enrollments.find((e) => e.id === enrollmentId);
+
+    if (!row?.order_id || !row.order_updated_at) {
+      alert("Order unavailable. Refresh and review this booking first.");
+      return;
+    }
+
     try {
-      const { error } = await supabase
-        .from("enrollments_v2")
-        .update({ is_confirmed: !currentStatus })
-        .eq("id", enrollmentId);
-      if (error) {
-        alert(`Could not update booking: ${error.message}`);
+      const response = await fetch("/gh-command/set-confirmation", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "online",
+          admission: enrollmentId,
+          target: row.order_id,
+          reviewed_at: row.order_updated_at,
+          expected_confirmed: currentStatus,
+          desired_confirmed: !currentStatus,
+        }),
+      });
+
+      if (!response.ok) {
+        alert("Confirmation blocked. Refresh and review order or payment details.");
+        await refresh();
         return;
       }
-      refresh();
+
+      await refresh();
     } catch {
-      alert("An unexpected error occurred while updating.");
+      alert("Could not update confirmation. Refresh before retrying.");
     }
   };
 
-  const deleteEnrollment = async (enrollmentId: string) => {
-    if (
-      confirm(
-        "Are you sure you want to delete this enrollment? This action will set it to archived."
-      )
-    ) {
-      try {
-        const { error } = await supabase
-          .from("enrollments_v2")
-          .update({ deleted: true })
-          .eq("id", enrollmentId);
-        if (error) {
-          alert(`Failed to delete: ${error.message}`);
-          return;
-        }
-        refresh();
-      } catch {
-        alert("An unexpected error occurred.");
-      }
+const deleteEnrollment = async (enrollmentId: string) => {
+    const row = enrollments.find(e => e.id === enrollmentId);
+    if (!row || !row.order_id || !row.order_updated_at) {
+      alert("Invoice or reviewed version missing. Refresh and review before archiving.");
+      return;
     }
+    if (!confirm("Archive this record and its linked booking or invoice? Financial history is retained.")) return;
+    try {
+      const response = await fetch("/gh-command/archive", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "online", admission: row.id, target: row.order_id, reviewed_at: row.order_updated_at }),
+      });
+      if (!response.ok || (await response.json()).ok !== true) throw new Error();
+    } catch { alert("Archive blocked or unavailable. Refresh and review before retrying."); }
+    await refresh();
   };
 
   const handleNotesUpdate = async (enr: Enrollment, newNotes: string) => {
-    if (newNotes === (enr.notes || "")) return;
+    const previousNotes = enr.order_id
+      ? enr.notes || ""
+      : enr.remarks || "";
+
+    if (newNotes === previousNotes) return;
+
     try {
-      if (enr.order_id) {
-        const { error } = await supabase
-          .from("orders_v2")
-          .update({ notes: newNotes, updated_at: new Date().toISOString() })
-          .eq("id", enr.order_id);
-        if (error) {
-          alert("Failed to save notes: " + error.message);
-          return;
-        }
-      } else {
-        const course = courses.find((c) => c.id === enr.course_id);
-        const { error } = await supabase.from("orders_v2").insert([
-          {
-            enrollment_id: enr.id,
-            full_name: enr.full_name,
-            email: enr.email,
-            whatsapp_number: enr.whatsapp_number,
-            order_type: "Online Course",
-            order_name: enr.course_name || course?.title || "Course Enrollment",
-            paid_amount: enr.paid_amount || 0,
-            pending_amount: enr.pending_amount || 0,
-            locked_price: enr.locked_price || 0,
-            status: "pending",
-            notes: newNotes,
-          },
-        ]);
-        if (error) {
-          alert("Failed to save notes: " + error.message);
-          return;
-        }
+      if (enr.order_id && !enr.order_updated_at) {
+        throw new Error("Notes version unavailable. Refresh first.");
       }
+
+      const response = await fetch("/gh-command/save-notes", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "online",
+          admission: enr.id,
+          target: enr.order_id || null,
+          reviewed_at: enr.order_id
+            ? enr.order_updated_at
+            : null,
+          previous_notes: previousNotes,
+          new_notes: newNotes,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Notes not saved. Refresh and review before retrying.");
+      }
+
       refresh();
     } catch (err) {
-      console.error(err);
+      alert(err instanceof Error ? err.message : "Notes save failed.");
     }
   };
 
   const openPaymentEdit = (enr: Enrollment) => {
     setEditingPayment(enr);
-    setEditLocked(enr.locked_price || 0);
-    setEditPaid(enr.paid_amount || 0);
+    setEditLocked(enr.order_id ? enr.locked_price ?? 0 : "");
+    setEditPaid(enr.order_id ? enr.paid_amount ?? 0 : "");
     setEditBatchNo(enr.batch_no !== null ? String(enr.batch_no) : "");
     setEditName(enr.full_name || "");
     setEditEmail(enr.email || "");
@@ -1046,91 +1122,189 @@ function OnlineBookingsView({
     if (!editingPayment) return;
     setIsSubmittingBooking(true);
 
-    const parsedLocked = Math.max(0, Number(editLocked) || 0);
-    const parsedPaid = Math.max(0, Number(editPaid) || 0);
-    const autoRemaining = Math.max(0, parsedLocked - parsedPaid);
+    if (editingPayment.order_id) {
+      try {
+        if (!editingPayment.order_updated_at) {
+          throw new Error("Order version unavailable. Refresh first.");
+        }
 
-    const enrUpdatePayload: Record<string, any> = {
-      full_name: editName,
-      email: editEmail,
-      whatsapp_number: editWa,
-    };
+        if (
+          String(editLocked).trim() === "" ||
+          String(editPaid).trim() === ""
+        ) {
+          throw new Error("Enter both fee and received payment explicitly.");
+        }
 
-    if (editBatchNo.trim() !== "") {
-      const targetBatchNum = Number(editBatchNo);
-      const matchedBatch = batches.find(
-        (b) =>
-          b.course_id === editingPayment.course_id &&
-          b.batch_no === targetBatchNum
-      );
-      if (matchedBatch) {
-        enrUpdatePayload.batch_id = matchedBatch.id;
-      } else {
-        alert(
-          `Batch ${targetBatchNum} does not exist for this course. Please create the batch first.`
-        );
+        if (
+          String(editLocked).trim() === "" ||
+          String(editPaid).trim() === ""
+        ) {
+          throw new Error("Enter both payment amounts explicitly.");
+        }
+
+        const fee = Number(editLocked);
+        const received = Number(editPaid);
+
+        if (
+          !Number.isFinite(fee) ||
+          !Number.isFinite(received) ||
+          fee < 0 ||
+          received < 0 ||
+          received > fee
+        ) {
+          throw new Error("Invalid payment amounts.");
+        }
+
+        let onlineBatch: string | null = null;
+
+        if (editBatchNo.trim() !== "") {
+          const matchedBatch = batches.find(
+            (b) =>
+              b.course_id === editingPayment.course_id &&
+              b.batch_no === Number(editBatchNo)
+          );
+
+          if (!matchedBatch) {
+            throw new Error("Selected batch does not exist.");
+          }
+
+          onlineBatch = matchedBatch.id;
+        }
+
+        const response = await fetch("/gh-command/edit-booking", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            target: editingPayment.order_id,
+            reviewed_at: editingPayment.order_updated_at,
+            fee,
+            received,
+            learner: editName,
+            address: editEmail,
+            phone: editWa,
+            online_batch: onlineBatch,
+            physical_batch: null,
+            confirm_admission: false,
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            "Booking could not be saved. Refresh and review pending payments."
+          );
+        }
+
+        refresh();
+        setEditingPayment(null);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : "Booking edit failed.");
+      } finally {
         setIsSubmittingBooking(false);
-        return;
       }
-    }
 
-    const { error: enrUpdateErr } = await supabase
-      .from("enrollments_v2")
-      .update(enrUpdatePayload)
-      .eq("id", editingPayment.id);
-
-    if (enrUpdateErr) {
-      alert("Failed to update enrollment details: " + enrUpdateErr.message);
-      setIsSubmittingBooking(false);
       return;
     }
 
-    if (!editingPayment.order_id) {
-      const course = courses.find((c) => c.id === editingPayment.course_id);
-      const { error: insErr } = await supabase.from("orders_v2").insert([
-        {
-          enrollment_id: editingPayment.id,
-          full_name: editName,
-          email: editEmail,
-          whatsapp_number: editWa,
-          order_type: "Online Course",
-          order_name:
-            editingPayment.course_name || course?.title || "Course Enrollment",
-          paid_amount: parsedPaid,
-          pending_amount: 0,
-          locked_price: parsedLocked,
-          status: autoRemaining === 0 ? "verified" : "pending",
-        },
-      ]);
-      if (insErr) {
-        alert("Failed to auto-create missing order: " + insErr.message);
-        setIsSubmittingBooking(false);
-        return;
-      }
-    } else {
-      const { error } = await supabase
-        .from("orders_v2")
-        .update({
-          full_name: editName,
-          email: editEmail,
-          whatsapp_number: editWa,
-          paid_amount: parsedPaid,
-          pending_amount: 0,
-          locked_price: parsedLocked,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", editingPayment.order_id);
+    try {
+      if (
+          String(editLocked).trim() === "" ||
+          String(editPaid).trim() === ""
+        ) {
+          throw new Error("Enter both fee and received payment explicitly.");
+        }
 
-      if (error) {
-        alert("Failed to update payment: " + error.message);
-        setIsSubmittingBooking(false);
-        return;
+        if (
+          String(editLocked).trim() === "" ||
+          String(editPaid).trim() === ""
+        ) {
+          throw new Error("Enter both payment amounts explicitly.");
+        }
+
+        const fee = Number(editLocked);
+      const received = Number(editPaid);
+
+      if (
+        !Number.isFinite(fee) ||
+        !Number.isFinite(received) ||
+        fee < 0 ||
+        received < 0 ||
+        received > fee
+      ) {
+        throw new Error("Invalid payment amounts.");
       }
+
+      let onlineBatch: string | null = null;
+
+      if (editBatchNo.trim() !== "") {
+        const matchedBatch = batches.find(
+          (b) =>
+            b.course_id === editingPayment.course_id &&
+            b.batch_no === Number(editBatchNo)
+        );
+
+        if (!matchedBatch) {
+          throw new Error("Selected batch does not exist.");
+        }
+
+        onlineBatch = matchedBatch.id;
+      }
+
+      if (fee <= 0) {
+        throw new Error("Recovered invoice fee must be greater than zero.");
+      }
+
+      if (!confirm(
+        `Recover missing invoice?
+
+Fee: Rs. ${fee}
+Received: Rs. ${received}
+Remaining: Rs. ${fee - received}
+Status: ${received === fee ? "Verified" : "Pending"}
+
+Confirm only after checking the actual payment records.`
+      )) return;
+
+      const response = await fetch("/gh-command/recover-booking", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "online",
+          admission: editingPayment.id,
+          expected: {
+            name: editingPayment.full_name,
+            email: editingPayment.email,
+            phone: editingPayment.whatsapp_number,
+            batch: editingPayment.batch_no,
+            batch_id: editingPayment.batch_id,
+            user_id: editingPayment.user_id,
+            remarks: editingPayment.remarks ?? null,
+            confirmed: editingPayment.is_confirmed ?? false,
+          },
+          fee,
+          received,
+          learner: editName,
+          address: editEmail,
+          phone: editWa,
+          online_batch: onlineBatch,
+          physical_batch: null,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          "Recovery blocked. Refresh and review existing order history."
+        );
+      }
+
+      setEditingPayment(null);
+      await refresh();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Recovery failed.");
+    } finally {
+      setIsSubmittingBooking(false);
     }
-
-    refresh();
-    setEditingPayment(null);
-    setIsSubmittingBooking(false);
   };
 
   const openAddBookingModal = () => {
@@ -1140,12 +1314,13 @@ function OnlineBookingsView({
       name: "",
       email: "",
       wa: "",
-      locked_price: fee - (fee * discount) / 100,
+      locked_price: Number((fee - (fee * discount) / 100).toFixed(2)),
       paid_amount: 0,
     });
     setIsAddingBooking(true);
   };
 
+  const submitBooking = useManualBooking();
   const saveManualBooking = async () => {
     if (!selectedCourse) return;
     if (!newBooking.name || !newBooking.email || !newBooking.wa) {
@@ -1170,43 +1345,14 @@ function OnlineBookingsView({
       return;
     }
 
-    const enrPayload = {
-      batch_id: resolvedBatchId,
-      full_name: newBooking.name,
-      email: newBooking.email,
-      whatsapp_number: newBooking.wa,
-      is_confirmed: true,
-    };
-    const { data: enrData, error: enrErr } = await supabase
-      .from("enrollments_v2")
-      .insert([enrPayload])
-      .select()
-      .single();
-    if (enrErr) {
-      alert("Error adding enrollment: " + enrErr.message);
+    const saved = await submitBooking({
+      kind: "online", batch_id: resolvedBatchId, batch_no: selectedBatch, course: selectedCourse.id,
+      learner: newBooking.name.trim(), phone: newBooking.wa.trim(), address: newBooking.email.trim(),
+      fee: newBooking.locked_price, reported: newBooking.paid_amount,
+    });
+    if (!saved) {
       setIsSubmittingBooking(false);
       return;
-    }
-
-    const ordPayload = {
-      enrollment_id: enrData.id,
-      full_name: newBooking.name,
-      email: newBooking.email,
-      whatsapp_number: newBooking.wa,
-      order_type: "Online Course",
-      order_name: selectedCourse.title,
-      paid_amount: newBooking.paid_amount,
-      pending_amount: 0,
-      locked_price: newBooking.locked_price,
-      status: "verified",
-    };
-    const { error: ordErr } = await supabase
-      .from("orders_v2")
-      .insert([ordPayload]);
-    if (ordErr) {
-      alert(
-        `Enrollment added, but auto-order creation failed: ${ordErr.message}. Please check manually.`
-      );
     }
 
     setIsAddingBooking(false);
@@ -1291,7 +1437,7 @@ function OnlineBookingsView({
                 min={0}
                 className="w-full bg-[#FAFBFD] p-2.5 rounded-xl outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] font-bold text-[#1B3B8B] text-xs sm:text-sm font-mono"
                 value={editLocked}
-                onChange={(e) => setEditLocked(Number(e.target.value))}
+                onChange={(e) => setEditLocked(e.target.value)}
               />
             </div>
             <div>
@@ -1303,7 +1449,7 @@ function OnlineBookingsView({
                 min={0}
                 className="w-full bg-[#FAFBFD] p-2.5 rounded-xl outline-none border border-[#DCE5F7] focus:border-[#1E8F6F] font-bold text-[#1E8F6F] text-xs sm:text-sm font-mono"
                 value={editPaid}
-                onChange={(e) => setEditPaid(Number(e.target.value))}
+                onChange={(e) => setEditPaid(e.target.value)}
               />
             </div>
           </div>
@@ -1892,11 +2038,11 @@ function OnlineBookingsView({
                     </td>
                     <td className="px-3 py-1.5 border-r border-[#EBF0FA] align-middle">
                       <textarea
-                        key={`${enr.id}-note-${enr.notes ?? ""}`}
+                        key={`${enr.id}-note-${enr.order_id ? enr.notes ?? "" : enr.remarks ?? ""}`}
                         rows={1}
                         className="w-full bg-[#FAFBFD] px-2 py-1.5 rounded outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] text-[11px] font-medium text-[#334155] resize-y min-h-[32px] leading-tight"
                         placeholder="Add notes..."
-                        defaultValue={enr.notes || ""}
+                        defaultValue={enr.order_id ? enr.notes || "" : enr.remarks || ""}
                         onBlur={(e) => handleNotesUpdate(enr, e.target.value)}
                       />
                     </td>
@@ -2141,8 +2287,8 @@ function PhysicalLeadsView({
   const [editName, setEditName] = useState("");
   const [editPhone, setEditPhone] = useState("");
   const [editEmail, setEditEmail] = useState("");
-  const [editLocked, setEditLocked] = useState<number>(0);
-  const [editPaid, setEditPaid] = useState<number>(0);
+  const [editLocked, setEditLocked] = useState<number | string>(0);
+  const [editPaid, setEditPaid] = useState<number | string>(0);
   const [editBatchNo, setEditBatchNo] = useState<string>("");
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
@@ -2275,81 +2421,97 @@ function PhysicalLeadsView({
     }
   };
 
-  const toggleConfirmation = async (leadId: string, currentStatus: boolean) => {
+  const toggleConfirmation = async (
+    leadId: string,
+    currentStatus: boolean
+  ) => {
+    const row = leadsWithOrders.find((l) => l.id === leadId);
+
+    if (!row?.order_id || !row.order_updated_at) {
+      alert("Order unavailable. Refresh and review this booking first.");
+      return;
+    }
+
     try {
-      const { error } = await supabase
-        .from("physical_leads")
-        .update({ is_confirmed: !currentStatus })
-        .eq("id", leadId);
-      if (error) {
-        alert(`Could not update lead: ${error.message}`);
+      const response = await fetch("/gh-command/set-confirmation", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "physical",
+          admission: leadId,
+          target: row.order_id,
+          reviewed_at: row.order_updated_at,
+          expected_confirmed: currentStatus,
+          desired_confirmed: !currentStatus,
+        }),
+      });
+
+      if (!response.ok) {
+        alert("Confirmation blocked. Refresh and review order or payment details.");
+        await refresh();
         return;
       }
-      refresh();
+
+      await refresh();
     } catch {
-      alert("An unexpected error occurred while updating.");
+      alert("Could not update confirmation. Refresh before retrying.");
     }
   };
 
-  const deleteLead = async (leadId: string) => {
-    if (
-      confirm(
-        "Are you sure you want to delete this lead? This action will set it to archived."
-      )
-    ) {
-      try {
-        const { error } = await supabase
-          .from("physical_leads")
-          .update({ deleted: true })
-          .eq("id", leadId);
-        if (error) {
-          alert(`Failed to delete: ${error.message}`);
-          return;
-        }
-        refresh();
-      } catch {
-        alert("An unexpected error occurred.");
-      }
+const deleteLead = async (leadId: string) => {
+    const row = leadsWithOrders.find(l => l.id === leadId);
+    if (!row || !row.order_id || !row.order_updated_at) {
+      alert("Invoice or reviewed version missing. Refresh and review before archiving.");
+      return;
     }
+    if (!confirm("Archive this record and its linked booking or invoice? Financial history is retained.")) return;
+    try {
+      const response = await fetch("/gh-command/archive", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "physical", admission: row.id, target: row.order_id, reviewed_at: row.order_updated_at }),
+      });
+      if (!response.ok || (await response.json()).ok !== true) throw new Error();
+    } catch { alert("Archive blocked or unavailable. Refresh and review before retrying."); }
+    await refresh();
   };
 
   const handleNotesUpdate = async (lead: PhysicalLead, newNotes: string) => {
-    if (newNotes === (lead.notes || "")) return;
+    const previousNotes = lead.order_id
+      ? lead.notes || ""
+      : lead.remarks || "";
+
+    if (newNotes === previousNotes) return;
+
     try {
-      if (lead.order_id) {
-        const { error } = await supabase
-          .from("orders_v2")
-          .update({ notes: newNotes, updated_at: new Date().toISOString() })
-          .eq("id", lead.order_id);
-        if (error) {
-          alert("Failed to save notes: " + error.message);
-          return;
-        }
-      } else {
-        const { error } = await supabase.from("orders_v2").insert([
-          {
-            leads_id: lead.id,
-            full_name: lead.full_name,
-            email: lead.email || "",
-            whatsapp_number: lead.phone,
-            order_type: "Physical Class",
-            order_name:
-              lead.course_title || selectedCourse?.title || "Physical Class",
-            paid_amount: lead.paid_amount || 0,
-            pending_amount: lead.pending_amount || 0,
-            locked_price: lead.locked_price || lead.course_price || 0,
-            status: "pending",
-            notes: newNotes,
-          },
-        ]);
-        if (error) {
-          alert("Failed to save notes: " + error.message);
-          return;
-        }
+      if (lead.order_id && !lead.order_updated_at) {
+        throw new Error("Notes version unavailable. Refresh first.");
       }
+
+      const response = await fetch("/gh-command/save-notes", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "physical",
+          admission: lead.id,
+          target: lead.order_id || null,
+          reviewed_at: lead.order_id
+            ? lead.order_updated_at
+            : null,
+          previous_notes: previousNotes,
+          new_notes: newNotes,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Notes not saved. Refresh and review before retrying.");
+      }
+
       refresh();
     } catch (err) {
-      console.error(err);
+      alert(err instanceof Error ? err.message : "Notes save failed.");
     }
   };
 
@@ -2358,8 +2520,8 @@ function PhysicalLeadsView({
     setEditName(lead.full_name || "");
     setEditPhone(lead.phone || "");
     setEditEmail(lead.email || "");
-    setEditLocked(lead.locked_price ?? 0);
-    setEditPaid(lead.paid_amount ?? 0);
+    setEditLocked(lead.order_id ? lead.locked_price ?? 0 : "");
+    setEditPaid(lead.order_id ? lead.paid_amount ?? 0 : "");
     setEditBatchNo(lead.batch_no !== null ? String(lead.batch_no) : "");
   };
 
@@ -2372,74 +2534,185 @@ function PhysicalLeadsView({
     if (!editingLead) return;
     setIsSavingEdit(true);
 
-    const parsedLocked = Math.max(0, Number(editLocked) || 0);
-    const parsedPaid = Math.max(0, Number(editPaid) || 0);
-    const autoRemaining = Math.max(0, parsedLocked - parsedPaid);
-    const parsedBatch = editBatchNo.trim() !== "" ? Number(editBatchNo) : null;
+    if (editingLead.order_id) {
+      try {
+        if (!editingLead.order_updated_at) {
+          throw new Error("Order version unavailable. Refresh first.");
+        }
 
-    const { error: leadErr } = await supabase
-      .from("physical_leads")
-      .update({
-        full_name: editName,
-        phone: editPhone,
-        email: editEmail || null,
-        batch_no: parsedBatch,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", editingLead.id);
+        if (
+          String(editLocked).trim() === "" ||
+          String(editPaid).trim() === ""
+        ) {
+          throw new Error("Enter both fee and received payment explicitly.");
+        }
 
-    if (leadErr) {
-      alert("Failed to update lead details: " + leadErr.message);
-      setIsSavingEdit(false);
+        if (
+          String(editLocked).trim() === "" ||
+          String(editPaid).trim() === ""
+        ) {
+          throw new Error("Enter both payment amounts explicitly.");
+        }
+
+        const fee = Number(editLocked);
+        const received = Number(editPaid);
+
+        if (
+          !Number.isFinite(fee) ||
+          !Number.isFinite(received) ||
+          fee < 0 ||
+          received < 0 ||
+          received > fee
+        ) {
+          throw new Error("Invalid payment amounts.");
+        }
+
+        const physicalBatch =
+          editBatchNo.trim() === ""
+            ? null
+            : Number(editBatchNo);
+
+        if (
+          physicalBatch !== null &&
+          (!Number.isInteger(physicalBatch) || physicalBatch < 1)
+        ) {
+          throw new Error("Invalid batch number.");
+        }
+
+        const response = await fetch("/gh-command/edit-booking", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            target: editingLead.order_id,
+            reviewed_at: editingLead.order_updated_at,
+            fee,
+            received,
+            learner: editName,
+            address: editEmail || "",
+            phone: editPhone,
+            online_batch: null,
+            physical_batch: physicalBatch,
+            confirm_admission: false,
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error(
+            "Booking could not be saved. Refresh and review pending payments."
+          );
+        }
+
+        setEditingLead(null);
+        refresh();
+      } catch (err) {
+        alert(err instanceof Error ? err.message : "Booking edit failed.");
+      } finally {
+        setIsSavingEdit(false);
+      }
+
       return;
     }
 
-    if (editingLead.order_id) {
-      const { error: ordErr } = await supabase
-        .from("orders_v2")
-        .update({
-          full_name: editName,
-          email: editEmail || "",
-          whatsapp_number: editPhone,
-          locked_price: parsedLocked,
-          paid_amount: parsedPaid,
-          pending_amount: 0,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", editingLead.order_id);
-      if (ordErr) {
-        alert("Failed to update payment: " + ordErr.message);
-        setIsSavingEdit(false);
-        return;
-      }
-    } else if (parsedLocked > 0 || parsedPaid > 0) {
-      const { error: insErr } = await supabase.from("orders_v2").insert([
-        {
-          leads_id: editingLead.id,
-          full_name: editName,
-          email: editEmail || "",
-          whatsapp_number: editPhone,
-          order_type: "Physical Class",
-          order_name:
-            editingLead.course_title || selectedCourse?.title || "Physical Class",
-          locked_price: parsedLocked,
-          paid_amount: parsedPaid,
-          pending_amount: 0,
-          status: autoRemaining === 0 ? "verified" : "pending",
-        },
-      ]);
-      if (insErr) {
-        alert("Failed to create payment record: " + insErr.message);
-        setIsSavingEdit(false);
-        return;
-      }
-    }
+    try {
+      if (
+          String(editLocked).trim() === "" ||
+          String(editPaid).trim() === ""
+        ) {
+          throw new Error("Enter both fee and received payment explicitly.");
+        }
 
-    setEditingLead(null);
-    setIsSavingEdit(false);
-    refresh();
+        if (
+          String(editLocked).trim() === "" ||
+          String(editPaid).trim() === ""
+        ) {
+          throw new Error("Enter both payment amounts explicitly.");
+        }
+
+        const fee = Number(editLocked);
+      const received = Number(editPaid);
+
+      if (
+        !Number.isFinite(fee) ||
+        !Number.isFinite(received) ||
+        fee < 0 ||
+        received < 0 ||
+        received > fee
+      ) {
+        throw new Error("Invalid payment amounts.");
+      }
+
+      const physicalBatch =
+        editBatchNo.trim() === ""
+          ? null
+          : Number(editBatchNo);
+
+      if (
+        physicalBatch !== null &&
+        (!Number.isInteger(physicalBatch) || physicalBatch < 1)
+      ) {
+        throw new Error("Invalid batch number.");
+      }
+
+      if (fee <= 0) {
+        throw new Error("Recovered invoice fee must be greater than zero.");
+      }
+
+      if (!confirm(
+        `Recover missing invoice?
+
+Fee: Rs. ${fee}
+Received: Rs. ${received}
+Remaining: Rs. ${fee - received}
+Status: ${received === fee ? "Verified" : "Pending"}
+
+Confirm only after checking the actual payment records.`
+      )) return;
+
+      const response = await fetch("/gh-command/recover-booking", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "physical",
+          admission: editingLead.id,
+          expected: {
+            name: editingLead.full_name,
+            email: editingLead.email ?? null,
+            phone: editingLead.phone,
+            batch: editingLead.batch_no,
+            course_id: editingLead.course_id,
+            remarks: editingLead.remarks ?? null,
+            confirmed: editingLead.is_confirmed ?? false,
+            status: editingLead.status,
+            updated_at: editingLead.updated_at,
+          },
+          fee,
+          received,
+          learner: editName,
+          address: editEmail || "",
+          phone: editPhone,
+          online_batch: null,
+          physical_batch: physicalBatch,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          "Recovery blocked. Refresh and review existing order history."
+        );
+      }
+
+      setEditingLead(null);
+      await refresh();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Recovery failed.");
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
 
+  const submitLead = useManualBooking();
   const saveManualLead = async () => {
     if (!selectedCourse) return;
     if (!newLead.full_name || !newLead.phone) {
@@ -2455,52 +2728,14 @@ function PhysicalLeadsView({
         ? selectedBatch
         : null;
 
-    const payload = {
-      course_id: selectedCourse.id,
-      course_code: selectedCourse.course_code || "",
-      course_title: selectedCourse.title,
-      category: selectedCourse.category,
-      full_name: newLead.full_name,
-      phone: newLead.phone,
-      email: newLead.email || null,
-      office_location: selectedCourse.location || "Kathmandu",
-      course_price: selectedCourse.price,
-      discount_price: newLead.locked_price,
-      booking_amount: newLead.paid_amount,
-      source: "Walk-in",
-      status: "booked",
-      batch_no: targetBatch,
-      current_education: null,
-      institution_name: null,
-      remarks: "Manually added by Admin",
-      counselor_notes: null,
-      assigned_to: null,
-      follow_up_date: null,
-      is_confirmed: true,
-    };
-
-    const { data: leadData, error: leadErr } = await supabase
-      .from("physical_leads")
-      .insert([payload])
-      .select()
-      .single();
-
-    if (leadErr) {
-      alert("Failed to add lead: " + leadErr.message);
+    const saved = await submitLead({
+      kind: "physical", batch_id: null, batch_no: targetBatch, course: selectedCourse.id,
+      learner: newLead.full_name.trim(), phone: newLead.phone.trim(), address: newLead.email.trim(),
+      fee: newLead.locked_price, reported: newLead.paid_amount,
+    });
+    if (!saved) {
       setIsSubmittingLead(false);
       return;
-    }
-
-    if (leadData) {
-      await supabase
-        .from("orders_v2")
-        .update({
-          status: "verified",
-          paid_amount: newLead.paid_amount,
-          locked_price: newLead.locked_price,
-          pending_amount: 0,
-        })
-        .eq("leads_id", leadData.id);
     }
 
     setIsAddingLead(false);
@@ -2585,7 +2820,7 @@ function PhysicalLeadsView({
                 type="number"
                 min={0}
                 value={editLocked}
-                onChange={(e) => setEditLocked(Number(e.target.value))}
+                onChange={(e) => setEditLocked(e.target.value)}
                 className="w-full bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#FFD8BA] focus:border-[#F37021] font-bold text-[#F37021] text-xs sm:text-sm font-mono"
               />
             </div>
@@ -2597,7 +2832,7 @@ function PhysicalLeadsView({
                 type="number"
                 min={0}
                 value={editPaid}
-                onChange={(e) => setEditPaid(Number(e.target.value))}
+                onChange={(e) => setEditPaid(e.target.value)}
                 className="w-full bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#FFD8BA] focus:border-[#1E8F6F] font-bold text-[#1E8F6F] text-xs sm:text-sm font-mono"
               />
             </div>
@@ -3195,11 +3430,11 @@ function PhysicalLeadsView({
                     </td>
                     <td className="px-3 py-1.5 border-r border-[#FFE9D6] align-middle">
                       <textarea
-                        key={`${lead.id}-note-${lead.notes ?? ""}`}
+                        key={`${lead.id}-note-${lead.order_id ? lead.notes ?? "" : lead.remarks ?? ""}`}
                         rows={1}
                         className="w-full bg-[#FFFBF7] px-2 py-1.5 rounded outline-none border border-[#FFD8BA] focus:border-[#F37021] text-[11px] font-medium text-[#334155] resize-y min-h-[32px] leading-tight"
                         placeholder="Add notes..."
-                        defaultValue={lead.notes || ""}
+                        defaultValue={lead.order_id ? lead.notes || "" : lead.remarks || ""}
                         onBlur={(e) => handleNotesUpdate(lead, e.target.value)}
                       />
                     </td>

@@ -440,7 +440,18 @@ function OrdersManager({
 
   const filteredData = useMemo(() => {
     return data.filter((o: Order) => {
-      if (o.paid_amount === 0 && o.pending_amount === 0) return false;
+      if (
+        o.paid_amount === 0 &&
+        o.pending_amount === 0 &&
+        !(
+          (["enrollment", "Online Course"].includes(o.order_type) &&
+            o.enrollment_id &&
+            !o.leads_id) ||
+          (o.order_type === "Physical Class" &&
+            o.leads_id &&
+            !o.enrollment_id)
+        )
+      ) return false;
 
       const s = searchQuery.toLowerCase();
       const matchesSearch =
@@ -490,115 +501,80 @@ function OrdersManager({
     });
   }, [data, searchQuery, statusFilter, orderTypeFilter, showAllOrders]);
 
-  const confirmRelatedEntities = async (enrollmentId: string) => {
-    await supabase
-      .from("enrollments_v2")
-      .update({ is_confirmed: true })
-      .eq("id", enrollmentId);
-    await supabase
-      .from("physical_leads")
-      .update({ is_confirmed: true } as any)
-      .eq("id", enrollmentId);
-  };
-
-  const handleStatusChange = async (
-    orderId: string,
-    newStatus: string,
-    enrollmentId?: string
-  ) => {
-    const { error } = await supabase
-      .from("orders_v2")
-      .update({ status: newStatus, updated_at: new Date().toISOString() })
-      .eq("id", orderId);
-
-    if (!error && newStatus === "verified" && enrollmentId) {
-      await confirmRelatedEntities(enrollmentId);
-    }
-    if (error) alert("Status update failed: " + error.message);
-    else refresh();
-  };
-
-  const handleVerifyPayment = async (order: Order) => {
-    if (order.pending_amount <= 0) return;
-    if (!confirm(`Verify Rs. ${order.pending_amount} for ${order.full_name}?`)) return;
-
-    const newPaid = order.paid_amount + order.pending_amount;
-
-    const { error: orderError } = await supabase
-      .from("orders_v2")
-      .update({
-        paid_amount: newPaid,
-        pending_amount: 0,
-        status: "verified",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", order.id);
-
-    if (orderError) {
-      alert("Verification failed: " + orderError.message);
+  const handleManualConfirmation = async (order: Order) => {
+    if (order.pending_amount !== 0) {
+      alert("Review the pending payment first.");
       return;
     }
 
-    if (order.enrollment_id) {
-      if (order.order_type === "Online Course") {
-        await supabase
-          .from("enrollments_v2")
-          .update({ is_confirmed: true })
-          .eq("id", order.enrollment_id);
-      } else if (order.order_type === "Physical Class") {
-        await supabase
-          .from("physical_leads")
-          .update({
-            is_confirmed: true,
-            status: "deposit_paid",
-          })
-          .eq("id", order.enrollment_id);
+    if (!confirm(
+      `Confirm admission for ${order.full_name}? Payment amounts and payment status will remain unchanged.`
+    )) return;
+
+    try {
+      const response = await fetch("/gh-command/confirm-admission", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target: order.id,
+          reviewed_at: order.updated_at || order.created_at,
+        }),
+      });
+
+      if (!response.ok || (await response.json()).ok !== true) {
+        throw new Error();
       }
+
+      alert("Admission confirmed. Payment details unchanged.");
+    } catch {
+      alert("Confirmation failed. Refresh and review the admission.");
     }
 
     refresh();
     setSelectedOrder(null);
   };
 
-  const handleRejectPayment = async (order: Order) => {
+  const reviewPayment = async (order: Order, decision: "verify" | "reject") => {
     if (order.pending_amount <= 0) return;
-    if (
-      !confirm(
-        `Reject pending payment of Rs. ${order.pending_amount} for ${order.full_name}?`
-      )
-    )
-      return;
-
-    const newStatus = order.paid_amount > 0 ? "verified" : "rejected";
-    const { error } = await supabase
-      .from("orders_v2")
-      .update({
-        pending_amount: 0,
-        status: newStatus,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", order.id);
-
-    if (error) alert("Rejection failed: " + error.message);
-    else {
-      refresh();
-      setSelectedOrder(null);
+    const action = decision === "verify" ? "Verify" : "Reject";
+    if (!confirm(`${action} Rs. ${order.pending_amount} for ${order.full_name}?`)) return;
+    try {
+      const response = await fetch("/gh-command/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target: order.id,
+          expected: order.pending_amount,
+          reviewed_at: order.updated_at || order.created_at,
+          decision,
+        }),
+      });
+      if (!response.ok || (await response.json()).ok !== true) throw new Error();
+    } catch {
+      alert("Could not confirm the decision. Refresh and review this payment again.");
     }
+    refresh();
+    setSelectedOrder(null);
   };
 
+  const handleVerifyPayment = (order: Order) => reviewPayment(order, "verify");
+  const handleRejectPayment = (order: Order) => reviewPayment(order, "reject");
   const handleDelete = async (id: string) => {
-    if (
-      confirm(
-        "Remove this order from the ledger? (It will be archived, not permanently erased.)"
-      )
-    ) {
-      const { error } = await supabase
-        .from("orders_v2")
-        .update({ deleted: true, updated_at: new Date().toISOString() })
-        .eq("id", id);
-      if (error) alert("Archive failed: " + error.message);
-      else refresh();
+    const row = data.find((o: Order) => o.id === id);
+    if (!row || !row.id || !row.updated_at) {
+      alert("Invoice or reviewed version missing. Refresh and review before archiving.");
+      return;
     }
+    if (!confirm("Archive this record and its linked booking or invoice? Financial history is retained.")) return;
+    try {
+      const response = await fetch("/gh-command/archive", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "order", admission: null, target: row.id, reviewed_at: row.updated_at }),
+      });
+      if (!response.ok || (await response.json()).ok !== true) throw new Error();
+    } catch { alert("Archive blocked or unavailable. Refresh and review before retrying."); }
+    await refresh();
   };
 
   const statusColors: Record<string, string> = {
@@ -792,28 +768,37 @@ function OrdersManager({
                   >
                     <div className="flex flex-col gap-2 md:gap-3 w-[120px]">
                       <div className="relative w-full">
-                        <select
-                          value={order.status}
-                          onChange={(e) =>
-                            handleStatusChange(
-                              order.id,
-                              e.target.value,
-                              order.enrollment_id
-                            )
-                          }
-                          className={`appearance-none w-full px-3 py-2 rounded-lg text-[10px] md:text-xs font-bold uppercase tracking-wider outline-none cursor-pointer border shadow-sm transition-all hover:opacity-80 ${
-                            statusColors[order.status] ||
-                            "bg-[#EFEBE1] text-[#4A4638] border-[#E6E0D2]"
-                          }`}
-                        >
-                          <option value="pending">PENDING</option>
-                          <option value="verified">VERIFIED</option>
-                          <option value="rejected">REJECTED</option>
-                        </select>
-                        <ChevronDown
-                          size={13}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none opacity-50"
-                        />
+                        <div
+  className={`w-full px-3 py-2 rounded-lg text-[10px] md:text-xs font-bold uppercase tracking-wider border ${
+    statusColors[order.status] ||
+    "bg-[#EFEBE1] text-[#4A4638] border-[#E6E0D2]"
+  }`}
+>
+  {order.status}
+</div>
+
+{order.pending_amount === 0 &&
+  ["pending", "verified"].includes(order.status) &&
+  (
+    (
+      ["enrollment", "Online Course"].includes(order.order_type) &&
+      order.enrollment_id &&
+      !order.leads_id
+    ) ||
+    (
+      order.order_type === "Physical Class" &&
+      order.leads_id &&
+      !order.enrollment_id
+    )
+  ) && (
+    <button
+      type="button"
+      onClick={() => handleManualConfirmation(order)}
+      className="mt-2 w-full rounded-lg border border-teal-600 px-2 py-2 text-[10px] font-bold text-teal-700 hover:bg-teal-50"
+    >
+      Confirm Admission
+    </button>
+  )}
                       </div>
                       {order.pending_amount > 0 && (
                         <div className="flex flex-col gap-1 mt-1 border-t border-[#E6E0D2] pt-2">

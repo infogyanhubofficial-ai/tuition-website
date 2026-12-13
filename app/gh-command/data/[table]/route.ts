@@ -10,6 +10,17 @@ async function handle(req:NextRequest,{params}:{params:Promise<{table:string}>})
   if (!['GET','HEAD'].includes(req.method) && req.headers.get('origin')!==req.nextUrl.origin) return new Response(null,{status:403});
   const {table}=await params;
   if(!tables.has(table)) return new Response(null,{status:404});
+  const protectedTables = new Set([
+    'orders_v2',
+    'enrollments_v2',
+    'physical_leads',
+  ]);
+
+  if (protectedTables.has(table) && !['GET', 'HEAD'].includes(req.method)) {
+    return new Response(JSON.stringify({ error: 'Use the dedicated secure operation.' }), {
+      status: 403, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
+    });
+  }
   const url=new URL('/rest/v1/'+table,process.env.NEXT_PUBLIC_SUPABASE_URL);
   url.search=req.nextUrl.search;
   const headers=new Headers({apikey:process.env.SUPABASE_SERVICE_ROLE_KEY!,Authorization:'Bearer '+process.env.SUPABASE_SERVICE_ROLE_KEY!});
@@ -17,7 +28,7 @@ async function handle(req:NextRequest,{params}:{params:Promise<{table:string}>})
     const value=req.headers.get(key);
     if(value) headers.set(key,value);
   }
-  const response=await fetch(url,{method:req.method,headers,body:['POST','PATCH'].includes(req.method)?await req.text():undefined,cache:'no-store',redirect:'error'});
+  const response=await fetch(url,{method:req.method,headers,body:(['POST','PATCH'].includes(req.method)?await req.text():undefined),cache:'no-store',redirect:'error'});
   const out=new Headers({'Cache-Control':'private, no-store'});
   for(const key of ['content-type','content-range','range-unit','preference-applied']){
     const value=response.headers.get(key);
