@@ -230,7 +230,23 @@ interface CourseBatchRef {
   batch_no: number | null;
 }
 
+interface ReviewedBooking {
+  id: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  batch: number | string | null;
+  confirmed: boolean;
+  course?: string;
+  status?: string;
+  fee?: number | null;
+  deposit?: number | null;
+}
+
 interface OrderRow {
+  pending_amount: number;
+  booking?: ReviewedBooking;
+  batches?: number[];
   id: string;
   full_name: string | null;
   email: string | null;
@@ -260,6 +276,8 @@ interface ParsedChangeRequest {
 }
 
 interface EditableOrderFields {
+  decision: "retain" | "verify" | "reject" | "correct";
+  confirmation: "keep" | "confirm" | "unconfirm";
   full_name: string;
   whatsapp_number: string;
   email: string;
@@ -439,7 +457,7 @@ function parsePendingChangeRequest(order: OrderRow): ParsedChangeRequest | null 
     ? rawLine.match(/^\[?Update Request by\s+([^·\]]+?)\s*[·\]]/i)?.[1]?.trim() ??
       null
     : null;
-  const reason = rawLine.match(/—\s*Note:\s*(.*)$/i)?.[1]?.trim() || null;
+  const reason = !isUpdateRequest ? rawLine.split(" — ").slice(1).join(" — ") : rawLine.match(/—\s*Note:\s*(.*)$/i)?.[1]?.trim() || null;
   const changePart = rawLine.split(/\s—\s*Note:/i)[0];
 
   const changes: { field: string; oldVal: string; newVal: string }[] = [];
@@ -539,13 +557,17 @@ function ModerationRequestCard({
     locked_price: String(
       req.patch.locked_price ?? req.order.locked_price ?? 0
     ),
-    paid_amount: String(req.patch.paid_amount ?? req.order.paid_amount ?? 0),
+    paid_amount: "",
+    decision: "retain",
+    confirmation: "keep",
   }));
   const [saving, setSaving] = useState<"approve" | "decline" | null>(null);
 
   const lockedNum = Math.max(0, Number(form.locked_price) || 0);
-  const paidNum = Math.max(0, Number(form.paid_amount) || 0);
-  const remaining = Math.max(0, lockedNum - paidNum);
+  const { paid_amount: verified, pending_amount: pending, booking } = req.order;
+  const paidNum = form.decision === "correct" ? Number(form.paid_amount)
+    : form.decision === "verify" ? Math.round((verified + pending) * 100) / 100 : verified;
+  const remaining = Math.max(0, Math.round((lockedNum - paidNum) * 100) / 100);
   const isAlreadyConfirmed = !!req.order.linked_is_confirmed;
   const hasLinkedRecord = !!(req.order.enrollment_id || req.order.leads_id);
 
@@ -587,7 +609,7 @@ function ModerationRequestCard({
               >
                 {isAlreadyConfirmed
                   ? "Confirmed"
-                  : "Unconfirmed · Confirms on Approve"}
+                  : "Unconfirmed"}
               </span>
             )}
           </div>
@@ -620,9 +642,8 @@ function ModerationRequestCard({
             {saving === "approve" && (
               <Loader2 size={11} className="animate-spin" />
             )}
-            {hasLinkedRecord && !isAlreadyConfirmed
-              ? "Approve & Confirm"
-              : "Approve & Save"}
+            {form.confirmation === "confirm" ? "Approve & Confirm"
+              : form.confirmation === "unconfirm" ? "Approve & Unconfirm" : "Approve & Save"}
           </button>
           <button
             type="button"
@@ -638,7 +659,37 @@ function ModerationRequestCard({
         </div>
       </div>
 
-      {/* Inline Editable Grid */}
+      <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700 space-y-1 break-words">
+        <p><strong>Original invoice</strong> · {req.order.full_name} · {req.order.email || "No email"} · {req.order.whatsapp_number} · {req.order.order_name} · Rs. {req.order.locked_price}</p>
+        {booking && <p><strong>Booking</strong> · {booking.name} · {booking.email || "No email"} · {booking.phone} · Batch {req.order.linked_batch_no ?? "unassigned"}</p>}
+        <p className="font-semibold">Verified Rs. {verified} · Pending Rs. {pending}</p>
+        <details>
+          <summary className="cursor-pointer text-blue-900">Reception notes and review history</summary>
+          <p className="whitespace-pre-wrap mt-2">{req.order.notes}</p>
+        </details>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        <label className="font-semibold">Payment decision
+          <select className="ml-2 border rounded-lg p-2 bg-white" value={form.decision}
+            onChange={e => setForm(f => ({ ...f, decision: e.target.value as EditableOrderFields["decision"] }))}>
+            <option value="retain">Keep verified and pending amounts</option>
+            <option value="verify" disabled={!(pending > 0)}>Verify pending Rs. {pending}</option>
+            <option value="reject" disabled={!(pending > 0)}>Reject pending Rs. {pending}</option>
+            <option value="correct">Correct and verify total · clear pending</option>
+          </select>
+        </label>
+        {booking && <label className="font-semibold">Admission confirmation
+          <select className="ml-2 border rounded-lg p-2 bg-white" value={form.confirmation}
+            onChange={e => setForm(f => ({ ...f, confirmation: e.target.value as EditableOrderFields["confirmation"] }))}>
+            <option value="keep">Keep {isAlreadyConfirmed ? "confirmed" : "unconfirmed"}</option>
+            {isAlreadyConfirmed
+              ? <option value="unconfirm">Unconfirm admission</option>
+              : <option value="confirm">Confirm admission</option>}
+          </select>
+        </label>}
+        {req.patch.paid_amount != null && <p>Requested total Rs. {req.patch.paid_amount}. To accept it, choose correction and enter the final total.</p>}
+        <p>Decline preserves the booking and all payments.</p>
+      </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 bg-[#F8FAFF] border border-[#DCE5F7] rounded-xl p-2.5">
         <label className="space-y-0.5 min-w-0">
           <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
@@ -698,15 +749,12 @@ function ModerationRequestCard({
           <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
             Batch No
           </span>
-          <input
-            type="number"
-            value={form.batch_no}
-            placeholder="—"
-            onChange={(e) =>
-              setForm((f) => ({ ...f, batch_no: e.target.value }))
-            }
-            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-mono font-bold text-[#1B3B8B] outline-none focus:border-[#1B3B8B]"
-          />
+          <select value={form.batch_no}
+            onChange={e => setForm(f => ({ ...f, batch_no: e.target.value }))}
+            className="w-full rounded-lg border bg-white px-2 py-1.5 text-xs">
+            <option value="" disabled>Select batch</option>
+            {req.order.batches?.map(n => <option key={n} value={n}>{n}</option>)}
+          </select>
         </label>
 
         <label className="space-y-0.5 min-w-0">
@@ -726,12 +774,14 @@ function ModerationRequestCard({
 
         <label className="space-y-0.5 min-w-0">
           <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
-            Paid (Rs.)
+            Verified total (Rs.)
           </span>
           <input
             type="number"
             min={0}
-            value={form.paid_amount}
+            step="0.01"
+            disabled={form.decision !== "correct"}
+            value={form.decision === "correct" ? form.paid_amount : paidNum}
             onChange={(e) =>
               setForm((f) => ({ ...f, paid_amount: e.target.value }))
             }
@@ -1197,14 +1247,15 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [allLeads, coursesRes, batchesRes, enrRes, physRes, ordRes] =
+      const [allLeads, coursesRes, batchesRes, enrRes, physRes, ordRes, physicalCourses] =
         await Promise.all([
           fetchAllLeads(),
           fetchPages(() => supabase.from("syllabi_v2").select("id, name").order("name", { ascending: true }).order("id")),
           fetchPages(() => supabase.from("course_batches_v2").select("id, syllabus_id, batch_no").order("id")),
-          fetchPages(() => supabase.from("enrollments_v2").select("id, whatsapp_number, is_confirmed, batch_id, course_batches_v2(*)").eq("deleted", false).order("id")),
+          fetchPages(() => supabase.from("enrollments_v2").select("id, full_name, email, whatsapp_number, is_confirmed, batch_id, course_batches_v2(*)").eq("deleted", false).order("id")),
           fetchPages(() => supabase.from("physical_leads").select("*").eq("deleted", false).order("id")),
-          fetchPages(() => supabase.from("orders_v2").select("id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, notes, created_at, updated_at, enrollment_id, leads_id").eq("deleted", false).or("notes.ilike.%Update Request%,notes.ilike.%Added by Priya Mam%").order("created_at", { ascending: false }).order("id")),
+          fetchPages(() => supabase.from("orders_v2").select("id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, pending_amount, notes, created_at, updated_at, enrollment_id, leads_id").eq("deleted", false).or("notes.ilike.%Update Request%,notes.ilike.%Added by Priya Mam%").order("created_at", { ascending: false }).order("id")),
+          fetchPages(() => supabase.from("physicalcourses").select("id,batch_no").order("id")),
         ]);
 
       const courseList = (coursesRes.data || []) as SyllabusRef[];
@@ -1213,7 +1264,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
 
       const enrById = new Map<
         string,
-        { is_confirmed: boolean; batch_no: number | null; syllabus_id: number | null }
+        { booking: ReviewedBooking; is_confirmed: boolean; batch_no: number | null; syllabus_id: number | null }
       >();
       const enrBatchMap = new Map<string, string>();
       (enrRes.data || []).forEach((e: any) => {
@@ -1222,6 +1273,8 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           : e.course_batches_v2;
         if (e.id) {
           enrById.set(String(e.id), {
+            booking: { id: e.id, name: e.full_name, email: e.email, phone: e.whatsapp_number,
+              batch: e.batch_id, confirmed: !!e.is_confirmed },
             is_confirmed: !!e.is_confirmed,
             batch_no: rel?.batch_no ?? null,
             syllabus_id: rel?.syllabus_id ?? null,
@@ -1242,12 +1295,15 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
 
       const physById = new Map<
         string,
-        { is_confirmed: boolean; batch_no: number | null }
+        { booking: ReviewedBooking; is_confirmed: boolean; batch_no: number | null }
       >();
       const physBatchMap = new Map<string, string>();
       (physRes.data || []).forEach((p: any) => {
         if (p.id) {
           physById.set(String(p.id), {
+            booking: { id: p.id, name: p.full_name, email: p.email, phone: p.phone,
+              batch: p.batch_no, course: p.course_id, confirmed: !!p.is_confirmed,
+              status: p.status, fee: p.discount_price, deposit: p.booking_amount },
             is_confirmed: !!p.is_confirmed,
             batch_no: p.batch_no ?? null,
           });
@@ -1269,12 +1325,23 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         }
       });
 
+      const physicalBatches = new Map<string, Set<number>>();
+      for (const row of [...physicalCourses.data, ...physRes.data]) {
+        const course = row.course_id ?? row.id;
+        if (!row.batch_no) continue;
+        if (!physicalBatches.has(course)) physicalBatches.set(course, new Set());
+        physicalBatches.get(course)!.add(row.batch_no);
+      }
       const enrichedOrders: OrderRow[] = ((ordRes.data || []) as OrderRow[]).map(
         (o) => {
           if (o.enrollment_id && enrById.has(String(o.enrollment_id))) {
             const linked = enrById.get(String(o.enrollment_id))!;
             return {
               ...o,
+              booking: linked.booking,
+              batches: (batchesRes.data as CourseBatchRef[])
+                .filter(b => b.syllabus_id === linked.syllabus_id && b.batch_no)
+                .map(b => b.batch_no!).sort((a,b) => a-b),
               linked_type: "online",
               linked_is_confirmed: linked.is_confirmed,
               linked_batch_no: linked.batch_no,
@@ -1285,6 +1352,8 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
             const linked = physById.get(String(o.leads_id))!;
             return {
               ...o,
+              booking: linked.booking,
+              batches: Array.from(physicalBatches.get(linked.booking.course!) ?? []).sort((a,b) => a-b),
               linked_type: "physical",
               linked_is_confirmed: linked.is_confirmed,
               linked_batch_no: linked.batch_no,
@@ -1593,6 +1662,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
       const reviewedAt =
         req.order.updated_at || req.order.created_at;
 
+      if (!req.order.booking) throw new Error("Active booking missing. Check the invoice link.");
       if (!reviewedAt) {
         throw new Error("Order version unavailable. Refresh first.");
       }
@@ -1609,13 +1679,13 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
       if (approve) {
         if (
           !edited.locked_price.trim() ||
-          !edited.paid_amount.trim()
+          (edited.decision === "correct" && !edited.paid_amount.trim())
         ) {
-          throw new Error("Enter both payment amounts.");
+          throw new Error("Enter the fee and, for corrections, the final verified total.");
         }
 
         fee = Number(edited.locked_price);
-        received = Number(edited.paid_amount);
+        received = edited.decision === "correct" ? Number(edited.paid_amount) : 0;
 
         if (
           !Number.isFinite(fee) ||
@@ -1630,6 +1700,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           throw new Error("Invalid payment amounts.");
         }
 
+        if (edited.decision !== "correct") received = null;
         learner = edited.full_name.trim();
         address = edited.email.trim();
         phone = edited.whatsapp_number.trim();
@@ -1687,6 +1758,11 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         body: JSON.stringify({
           target: req.order.id,
           reviewed_at: reviewedAt,
+          expected_booking: req.order.booking,
+          expected_paid: req.order.paid_amount,
+          expected_pending: req.order.pending_amount,
+          confirmation_action: approve ? edited.confirmation : "keep",
+          payment_decision: approve ? edited.decision : "retain",
           approve,
           fee,
           received,
@@ -1700,17 +1776,13 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
       });
 
       if (!response.ok) {
-        throw new Error(
-          response.status === 409
-            ? "Order changed or requires payment review. Refresh first."
-            : response.status === 401 || response.status === 403
-              ? "Session expired or access denied."
-              : "Change request could not be saved."
-        );
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.error || (response.status === 401 || response.status === 403
+          ? "Session expired or access denied." : "Refresh the queue and retry the review."));
       }
 
       const newlyConfirmed =
-        approve &&
+        approve && edited.confirmation === "confirm" &&
         !!(req.order.enrollment_id || req.order.leads_id) &&
         !req.order.linked_is_confirmed;
 
@@ -1719,7 +1791,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         approve
           ? newlyConfirmed
             ? "Approved, saved & confirmed"
-            : "Approved & saved to database"
+            : edited.confirmation === "unconfirm" ? "Approved & unconfirmed" : "Approved & saved to database"
           : "Change request declined",
         edited.full_name.trim() || req.order.full_name || "Order"
       );
@@ -2112,11 +2184,10 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B]">
-                  Parsed Change Requests ({changeRequests.length})
+                  Admissions and update requests ({changeRequests.length})
                 </h3>
                 <p className="text-[11px] sm:text-xs text-[#5A6A85]">
-                  Edit any field directly before approving to sync changes with{" "}
-                  <code>orders_v2</code> and confirm unconfirmed bookings.
+                  Review admission details, payment and confirmation separately.
                 </p>
               </div>
             </div>

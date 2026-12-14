@@ -2248,14 +2248,18 @@ function AdmissionsView({
       return;
     }
 
+    if (desk === "online" && !newEmail.trim()) {
+      alert("Email is required for an online admission.");
+      return;
+    }
     if (submission.current.busy) return;
     const batch = courseBatches.find(b => b.course_id === selectedCourseId && b.batch_no === selectedBatch);
     if (selectedBatch === "unassigned" || (desk === "online" && !batch)) {
       alert("Select a valid batch.");
       return;
     }
-    if (![newLocked, newPaid].every(Number.isFinite) || newPaid < 0 || newLocked < newPaid) {
-      alert("Check the fee and reported payment.");
+    if (![newLocked, newPaid].every(v => Number.isFinite(v) && Number(v.toFixed(2)) === v) || newPaid < 0 || newLocked < newPaid || newLocked > 99999999.99) {
+      alert("Use up to two decimals. Report between zero and the locked fee.");
       return;
     }
     const payload = {
@@ -3013,7 +3017,7 @@ function AdmissionsView({
                         "mb-1 block font-semibold uppercase text-slate-500"
                       )}
                     >
-                      Paid Fee (Rs)
+                      Requested paid total (Rs)
                     </label>
                     <input
                       type="number"
@@ -3037,7 +3041,7 @@ function AdmissionsView({
                     rows={2}
                     value={updReason}
                     onChange={(e) => setUpdReason(e.target.value)}
-                    placeholder="Reason for requested change…"
+                    placeholder="Explain any payment change. Only Registrar can verify it."
                     className={cn(
                       INPUT_CLS,
                       TX.body,
@@ -3094,7 +3098,7 @@ function AdmissionsView({
                     Add {desk === "online" ? "Online" : "Physical"} Admission
                   </h3>
                   <p className={cn(TX.micro, "text-slate-300")}>
-                    Saved as unconfirmed with note prefixed &ldquo;Added by Priya Mam&rdquo;
+                    Saved unconfirmed. Report zero if unknown, or enter the partial payment for Registrar review.
                   </p>
                 </div>
                 <button
@@ -3148,7 +3152,7 @@ function AdmissionsView({
                         "mb-1 block font-semibold uppercase text-slate-500"
                       )}
                     >
-                      Email {desk === "online" ? "(required)" : ""}
+                      Email {desk === "online" ? "(required)" : "(optional)"}
                     </label>
                     <input
                       type="email"

@@ -39,12 +39,16 @@ export async function POST(req: NextRequest) {
     return fail(403, "Invalid origin");
   }
 
-  const input = await jsonObject(req, 4096);
+  const input = await jsonObject(req, 8192);
 
   if (
     !input ||
-    Object.keys(input).length !== 11 ||
+    Object.keys(input).length !== 16 ||
     !uuid(input.target) ||
+    !input.expected_booking || !uuid(input.expected_booking.id) ||
+    !validMoney(input.expected_paid) || !validMoney(input.expected_pending) ||
+    !["keep", "confirm", "unconfirm"].includes(input.confirmation_action) ||
+    !["verify", "retain", "reject", "correct"].includes(input.payment_decision) ||
     typeof input.reviewed_at !== "string" ||
     !Number.isFinite(Date.parse(input.reviewed_at)) ||
     typeof input.approve !== "boolean"
@@ -55,8 +59,9 @@ export async function POST(req: NextRequest) {
   if (input.approve) {
     if (
       !validMoney(input.fee) ||
-      !validMoney(input.received) ||
-      input.received > input.fee ||
+      (input.payment_decision === "correct"
+        ? !validMoney(input.received) || input.received > input.fee
+        : input.received !== null) ||
       !validText(input.learner, 254) ||
       !validText(input.address, 254, false) ||
       !validText(input.phone, 40) ||
@@ -72,10 +77,11 @@ export async function POST(req: NextRequest) {
         )
       )
     ) {
-      return fail(400, "Invalid approval details");
+      return fail(400, "Check the student, batch and invoice fields. Only a correction accepts a verified total within the fee.");
     }
   } else {
     if (
+      input.confirmation_action !== "keep" || input.payment_decision !== "retain" ||
       input.fee !== null ||
       input.received !== null ||
       input.learner !== null ||
@@ -89,17 +95,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const stamp = new Date().toLocaleString("en-GB", {
-    timeZone: "Asia/Kathmandu",
-    hour12: false,
-  });
-
-  const resolution =
-    `[${input.approve ? "Approved" : "Declined"} by Admin · ${stamp}]`;
-
   try {
     const { data, error } = await registryDatabase().rpc(
-      "resolve_desk_change",
+      "moderate_desk_admission",
       {
         target: input.target,
         reviewed_at: input.reviewed_at,
@@ -112,16 +110,23 @@ export async function POST(req: NextRequest) {
         online_batch: input.online_batch,
         physical_batch: input.physical_batch,
         new_order_name: input.new_order_name,
-        resolution,
+        expected_booking: input.expected_booking,
+        expected_paid: input.expected_paid,
+        expected_pending: input.expected_pending,
+        payment_decision: input.payment_decision,
+        confirmation_action: input.confirmation_action,
       }
     );
 
-    if (error || data !== true) {
-      return fail(
-        409,
-        "Request changed or requires payment review. Refresh first."
-      );
-    }
+    // Only expose controlled validation messages from the moderation function.
+    if (error?.code === "23505")
+      return fail(409, "Another booking matches this student and batch. Check for duplicates.");
+    if (error?.code === "40P01" || error?.code === "40001")
+      return fail(409, "The booking, invoice or request changed. Refresh and review again.");
+    if (error?.code === "22023" || error?.code === "P0002")
+      return fail(400, error.message);
+    if (error || data !== true)
+      return fail(503, "Could not save this review. Refresh the queue before retrying.");
 
     return NextResponse.json({ ok: true }, { headers });
   } catch {
