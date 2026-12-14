@@ -68,8 +68,24 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
       );
 
       if (error || data !== true) {
-        return fail(409, "Request rejected. Refresh and review the details.");
-      }
+  console.warn("Admissions update rejected", {
+    code: error?.code ?? "UNKNOWN",
+  });
+
+  if (error?.code === "40001") {
+    return fail(409, "Order changed. Refresh and reopen the booking.");
+  }
+
+  if (error?.code === "P0002") {
+    return fail(409, "Active booking or invoice unavailable.");
+  }
+
+  if (error?.code === "22023") {
+    return fail(409, "Booking validation failed. Contact Registrar for review.");
+  }
+
+  return fail(409, "Update request could not be saved.");
+}
 
       return NextResponse.json({ ok: true }, { headers });
     } catch {
