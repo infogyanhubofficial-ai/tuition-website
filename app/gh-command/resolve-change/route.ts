@@ -81,9 +81,9 @@ export async function POST(req: NextRequest) {
     }
   } else {
     if (
-      input.confirmation_action !== "keep" || input.payment_decision !== "retain" ||
+      input.confirmation_action !== "keep" ||
       input.fee !== null ||
-      input.received !== null ||
+      (input.payment_decision === "correct" ? !validMoney(input.received) : input.received !== null) ||
       input.learner !== null ||
       input.address !== null ||
       input.phone !== null ||

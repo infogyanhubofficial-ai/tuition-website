@@ -114,7 +114,7 @@ function DashboardContent() {
         ]);
         const fetchedOrders = notDeleted(rawOrders);
         const mappedOrders = fetchedOrders
-          .filter((o: any) => (o.paid_amount || 0) > 0 || (o.pending_amount || 0) > 0)
+          .filter((o: any) => o.enrollment_id || o.leads_id || (o.paid_amount || 0) > 0 || (o.pending_amount || 0) > 0)
           .map((o: any) => ({
             id: o.id, order_type: o.order_type?.toLowerCase() || "other", order_name: o.order_name,
             paid_amount: o.paid_amount || 0, pending_amount: Number(o.pending_amount) || 0,
@@ -191,7 +191,7 @@ function DashboardContent() {
         const synthesizedOrders = [...mappedOrders];
         
         finalMappedEnrollments.forEach((e: any) => {
-          const hasLinkedOrderRow = mappedOrders.some(o => o.enrollment_id === e.id || (o.order_name?.toLowerCase() === e.course_name?.toLowerCase()));
+          const hasLinkedOrderRow = mappedOrders.some(o => o.enrollment_id === e.id || (!o.enrollment_id && !o.leads_id && o.order_name?.toLowerCase() === e.course_name?.toLowerCase()));
           if (!hasLinkedOrderRow && e.remaining_amount > 0) {
             synthesizedOrders.push({
               id: `synth-${e.id}`, order_type: "online course", order_name: e.course_name,
@@ -205,7 +205,7 @@ function DashboardContent() {
         finalLeads.forEach((l: any) => {
           const hasLinkedOrderRow = mappedOrders.some(o => o.leads_id === l.id || (o.order_name?.toLowerCase() === l.course_title?.toLowerCase() && o.order_type.includes("physical")));
           const total = l.discount_price ?? l.course_price;
-          const paid = l.booking_amount || 0;
+          const paid = 0; // Only a linked invoice establishes verified payment.
           const remaining = Math.max(0, total - paid);
 
           if (!hasLinkedOrderRow && remaining > 0) {
@@ -242,7 +242,7 @@ function DashboardContent() {
 
   const pendingVerificationOrders = useMemo(() => orders.filter((o) => {
     if (o.id?.toString().startsWith("synth-")) return false; 
-    return (Number(o.pending_amount) > 0) || ["pending", "processing"].includes((o.status || "").toLowerCase());
+    return (Number(o.pending_amount) > 0) || (!o.enrollment_id && !o.leads_id && ["pending", "processing"].includes((o.status || "").toLowerCase()));
   }), [orders]);
 
   const learningItems: LearningItem[] = useMemo(() => {
@@ -250,7 +250,7 @@ function DashboardContent() {
       const isFuture = e.starting_date ? new Date(e.starting_date).getTime() > Date.now() : false;
       const locked = e.locked_price || 0;
       const tenPercent = Math.round(locked * 0.1);
-      let dueToPay = Math.round(e.remaining_amount);
+      let dueToPay = e.remaining_amount;
       let bookingFeeDue = false;
 
       if (isFuture) {
@@ -261,7 +261,7 @@ function DashboardContent() {
       return {
         id: e.id, courseType: "online", title: e.course_name, status: e.status,
         batchNo: e.batch_no, startingDate: e.batch?.start_datetime, timing: e.batch?.timing,
-        paidAmount: Math.round(e.paid_amount), remainingAmount: Math.round(e.remaining_amount), lockedPrice: e.locked_price,
+        paidAmount: e.paid_amount, remainingAmount: e.remaining_amount, lockedPrice: e.locked_price,
         currentDueToPay: dueToPay, isBookingFeeDue: bookingFeeDue, isFullyPaid: (e.remaining_amount || 0) <= 0,
         hasUnverifiedPayment: pendingVerificationOrders.some((o) => o.enrollment_id === e.id || (o.order_name?.toLowerCase() === e.course_name?.toLowerCase() && o.order_type !== "recording")),
         meta: { tutorName: e.tutor_name, duration: e.duration, classroomLink: e.batch?.google_classroom_link, whatsappLink: e.batch?.whatsapp_group_link },
@@ -286,14 +286,14 @@ function DashboardContent() {
       const primaryOrder = relatedOrders.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
       
       const total = l.discount_price ?? l.course_price;
-      let paid = l.booking_amount || 0;
+      let paid = 0; // Only a linked invoice establishes verified payment.
       let remaining = Math.max(0, total - paid);
       let hasUnverified = false;
 
       if (primaryOrder) {
         paid = primaryOrder.paid_amount; remaining = primaryOrder.remaining_amount;
         const isSynth = primaryOrder.id?.toString().startsWith("synth-");
-        hasUnverified = !isSynth && (primaryOrder.pending_amount > 0 || ["pending", "processing"].includes((primaryOrder.status || "").toLowerCase()));
+        hasUnverified = !isSynth && primaryOrder.pending_amount > 0;
       }
       
       const isRejected = l.status?.toLowerCase() === "rejected" || primaryOrder?.status === "rejected";
@@ -302,7 +302,7 @@ function DashboardContent() {
       
       const isFuture = actualStartDate ? new Date(actualStartDate).getTime() > Date.now() : false;
       const tenPercent = Math.round(total * 0.1);
-      let dueToPay = Math.round(remaining);
+      let dueToPay = remaining;
       let bookingFeeDue = false;
 
       if (isFuture) {
@@ -315,7 +315,7 @@ function DashboardContent() {
         id: l.id, courseType: "offline", title: l.course_title,
         status: isRejected ? "rejected" : l.is_confirmed ? "confirmed" : "pending",
         batchNo: l.batch_no, startingDate: actualStartDate, location: l.office_location,
-        paidAmount: Math.round(paid), remainingAmount: isRejected ? Math.max(Math.round(paid), Math.round(remaining)) : Math.round(remaining), lockedPrice: total,
+        paidAmount: paid, remainingAmount: remaining, lockedPrice: total,
         currentDueToPay: dueToPay, isBookingFeeDue: bookingFeeDue,
         isFullyPaid: !isRejected && remaining <= 0, hasUnverifiedPayment: hasUnverified,
       };
@@ -949,7 +949,7 @@ function PaymentsView({ orders, enrollments, physicalLeads, setSelectedTransacti
             ? Math.max(
                 0,
                 (relatedLead.discount_price ?? relatedLead.course_price ?? 0) -
-                  (relatedLead.booking_amount ?? 0),
+                  (order.paid_amount ?? 0),
               )
             : 0);
 
@@ -1039,7 +1039,7 @@ function TransactionModal({ order, enrollments, physicalLeads, onClose, router, 
       ? Math.max(
           0,
           (relatedLead.discount_price ?? relatedLead.course_price ?? 0) -
-            (relatedLead.booking_amount ?? 0),
+            (order.paid_amount ?? 0),
         )
       : 0);
 

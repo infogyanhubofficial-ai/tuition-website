@@ -1,4 +1,6 @@
 "use client";
+import { deskSummary } from "@/lib/desk-notes";
+import CommissionDashboard from "@/components/CommissionDashboard";
 
 /**
  * app/admin/crm-leads/page.tsx
@@ -183,6 +185,7 @@ interface AdmissionOrder {
   leads_id?: string | null;
   locked_price: number;
   paid_amount: number;
+  pending_amount: number;
   notes?: string | null;
   created_at: string;
   updated_at?: string | null;
@@ -200,6 +203,7 @@ interface AdmissionEntry {
   email: string;
   locked_price: number;
   paid_amount: number;
+  pending_amount: number;
   remaining_amount: number;
   is_confirmed: boolean;
   is_cancelled?: boolean;
@@ -227,18 +231,7 @@ interface AdmissionDueItem {
   notes: string;
 }
 
-interface AdmissionNoteTarget {
-  id: string;
-  desk: "online" | "physical";
-  course_title: string;
-  full_name: string;
-  phone: string;
-  email: string;
-  locked_price: number;
-  paid_amount: number;
-  order_id: string | null;
-  notes: string;
-}
+
 
 type SortDir = "asc" | "desc";
 type QuickFilter =
@@ -659,77 +652,8 @@ function KpiCard({
   );
 }
 
-function InlineNoteEditor({
-  notes,
-  onSave,
-}: {
-  notes: string;
-  onSave: (newNote: string) => Promise<void>;
-}) {
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const handleSubmit = async () => {
-    const trimmed = draft.trim();
-    if (!trimmed || saving) return;
-    setSaving(true);
-    try {
-      await onSave(trimmed);
-      setDraft("");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="min-w-[220px] max-w-[320px] space-y-1.5">
-      {notes?.trim() ? (
-        <p
-          className={cn(
-            TX.micro,
-            "max-h-20 overflow-y-auto whitespace-pre-wrap break-words rounded border border-slate-200/80 bg-slate-50 px-2 py-1 leading-snug text-slate-600"
-          )}
-          title={notes}
-        >
-          {notes}
-        </p>
-      ) : (
-        <p className={cn(TX.micro, "italic text-slate-400")}>No notes yet</p>
-      )}
-      <div className="flex items-center gap-1">
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              handleSubmit();
-            }
-          }}
-          disabled={saving}
-          placeholder="Append note…"
-          className={cn(INPUT_CLS, TX.micro, "h-7 min-w-0 flex-1 px-2")}
-        />
-        <button
-          type="button"
-          onClick={handleSubmit}
-          disabled={!draft.trim() || saving}
-          title="Append note (keeps old notes)"
-          className={cn(
-            BTN_PRIMARY_CLS,
-            "h-7 w-7 shrink-0 bg-[var(--c-accent)] hover:bg-[var(--c-accent)]/90"
-          )}
-        >
-          {saving ? (
-            <Loader2 size={11} className="animate-spin" />
-          ) : (
-            <MessageSquarePlus size={11} />
-          )}
-        </button>
-      </div>
-    </div>
-  );
+function AdmissionNotes({ notes }: { notes: string }) {
+  return <div className="min-w-44 whitespace-pre-wrap break-words text-xs leading-5 text-slate-600">{deskSummary(notes) || "No notes yet"}</div>;
 }
 
 function CourseMultiSelect({
@@ -1314,14 +1238,12 @@ function AdmissionDueAuditModal({
   records,
   onClose,
   onJumpToBatch,
-  onAppendNote,
 }: {
   title: string;
   desk: "online" | "physical";
   records: AdmissionDueItem[];
   onClose: () => void;
   onJumpToBatch: (courseId: string, batchKey: number | "unassigned") => void;
-  onAppendNote: (target: AdmissionNoteTarget, newNote: string) => Promise<void>;
 }) {
   const totalDue = records.reduce((s, r) => s + r.remainingDue, 0);
 
@@ -1559,26 +1481,7 @@ function AdmissionDueAuditModal({
                                     Rs. {item.remainingDue.toLocaleString()}
                                   </td>
                                   <td className="px-3 py-2 align-top">
-                                    <InlineNoteEditor
-                                      notes={item.notes}
-                                      onSave={(newNote) =>
-                                        onAppendNote(
-                                          {
-                                            id: item.id,
-                                            desk: item.desk,
-                                            course_title: item.courseTitle,
-                                            full_name: item.fullName,
-                                            phone: item.phone,
-                                            email: item.email,
-                                            locked_price: item.lockedPrice,
-                                            paid_amount: item.paidAmount,
-                                            order_id: item.orderId,
-                                            notes: item.notes,
-                                          },
-                                          newNote
-                                        )
-                                      }
-                                    />
+                                    <AdmissionNotes notes={item.notes} />
                                   </td>
                                 </tr>
                               ))}
@@ -1636,8 +1539,6 @@ function AdmissionsView({
   const [updEmail, setUpdEmail] = useState("");
   const [updPhone, setUpdPhone] = useState("");
   const [updLocked, setUpdLocked] = useState<number | string>(0);
-  const [updPaid, setUpdPaid] = useState<number | string>(0);
-  const [updReason, setUpdReason] = useState("");
   const [savingUpdate, setSavingUpdate] = useState(false);
 
   // Add Entry Modal
@@ -1647,7 +1548,6 @@ function AdmissionsView({
   const [newEmail, setNewEmail] = useState("");
   const [newLocked, setNewLocked] = useState<number>(0);
   const [newPaid, setNewPaid] = useState<number>(0);
-  const [newNote, setNewNote] = useState("");
   const [savingAdd, setSavingAdd] = useState(false);
 
   const cutoffTs = useMemo(() => Date.now() - SEVENTY_FIVE_DAYS_MS, []);
@@ -1723,6 +1623,7 @@ function AdmissionsView({
       leads_id: o.leads_id ? String(o.leads_id) : null,
       locked_price: Number(o.locked_price ?? 0),
       paid_amount: Number(o.paid_amount ?? 0),
+      pending_amount: Number(o.pending_amount ?? 0),
       notes: o.notes ?? "",
       created_at: o.created_at,
       updated_at: o.updated_at || o.created_at,
@@ -1762,6 +1663,7 @@ function AdmissionsView({
           email: e.email || "N/A",
           locked_price: locked,
           paid_amount: paid,
+          pending_amount: linkedOrder?.pending_amount ?? 0,
           remaining_amount: Math.max(0, locked - paid),
           is_confirmed: isConf,
           order_id: linkedOrder ? linkedOrder.id : null,
@@ -1819,6 +1721,7 @@ function AdmissionsView({
           order_updated_at: newest
             ? newest.updated_at || newest.created_at
             : null,
+          pending_amount: newest?.pending_amount ?? 0,
           notes: newest ? newest.notes : l.remarks ?? "",
           created_at: l.created_at,
           updated_at: l.updated_at || l.created_at,
@@ -1837,29 +1740,6 @@ function AdmissionsView({
   useEffect(() => {
     fetchAdmissionData();
   }, [fetchAdmissionData]);
-
-  // Append-only note writer (old notes || new notes) for all admissions notes
-  const appendAdmissionNote = useCallback(
-    async (target: AdmissionNoteTarget, newNote: string) => {
-      const trimmed = newNote.trim();
-      if (!trimmed) return;
-
-      try {
-        await saveEntry("PATCH", {
-          kind: target.desk,
-          admission: target.id,
-          target: target.order_id,
-          addition: trimmed,
-        });
-
-        await fetchAdmissionData();
-      } catch (err: any) {
-        alert("Failed to append note: " + (err?.message || "Unknown error"));
-        throw err;
-      }
-    },
-    [fetchAdmissionData]
-  );
 
   // Reset drilldown when switching Online / Physical
   const handleSelectDesk = (nextDesk: "online" | "physical") => {
@@ -2144,6 +2024,40 @@ function AdmissionsView({
     setSearchQuery("");
   };
 
+  useEffect(() => { setNotice(""); }, [selectedBatch, selectedCourseId]);
+  const [payment, setPayment] = useState<AdmissionEntry | null>(null);
+  const [amount, setAmount] = useState("");
+  const [reporting, setReporting] = useState(false);
+  const paymentKey = useRef("");
+  const reportingLock = useRef(false);
+  const [notice, setNotice] = useState("");
+  const available = (row: AdmissionEntry) =>
+    Math.max(0, Math.round((row.locked_price - row.paid_amount - row.pending_amount) * 100) / 100);
+
+  async function reportPayment() {
+    if (!payment || reportingLock.current) return;
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0 || value > available(payment) || Number(value.toFixed(2)) !== value)
+      return alert("Enter a positive amount up to Rs. " + available(payment) + " with at most two decimals.");
+    if (!window.confirm("Report Rs. " + value + " received from " + payment.full_name + " for verification?")) return;
+    reportingLock.current = true;
+    setReporting(true);
+    try {
+      await saveEntry("PATCH", {
+        operation: "payment", kind: payment.desk, admission: payment.id, target: payment.order_id,
+        reviewed_at: payment.order_updated_at, request_id: paymentKey.current, amount: value,
+      });
+      setPayment(null);
+      setNotice("Payment reported. Awaiting Registrar verification.");
+      await fetchAdmissionData();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Check pending payments before retrying.");
+    } finally {
+      reportingLock.current = false;
+      setReporting(false);
+    }
+  }
+
   // Open Update Details Modal
   const openUpdateModal = (entry: AdmissionEntry) => {
     setUpdatingEntry(entry);
@@ -2151,13 +2065,11 @@ function AdmissionsView({
     setUpdEmail(entry.email === "N/A" ? "" : entry.email);
     setUpdPhone(entry.phone === "N/A" ? "" : entry.phone);
     setUpdLocked(entry.locked_price);
-    setUpdPaid(entry.paid_amount);
-    setUpdReason("");
   };
 
-  // Audit-Only Save: appends requested changes as `old notes || new notes` without altering live amounts
+  // Only the Registrar can apply proposed changes.
   const handleSaveAuditUpdate = async () => {
-    if (!updatingEntry) return;
+    if (!updatingEntry || savingUpdate) return;
 
     if (!updatingEntry.order_id || !updatingEntry.order_updated_at) {
       alert("An active invoice is required. Contact Admin for recovery.");
@@ -2165,15 +2077,14 @@ function AdmissionsView({
     }
 
     if (
-      String(updLocked).trim() === "" ||
-      String(updPaid).trim() === ""
+      String(updLocked).trim() === ""
     ) {
-      alert("Enter both payment amounts explicitly.");
+      alert("Enter the locked fee.");
       return;
     }
 
     const fee = Number(updLocked);
-    const received = Number(updPaid);
+    const received = updatingEntry.paid_amount;
 
     if (
       !Number.isFinite(fee) ||
@@ -2185,7 +2096,7 @@ function AdmissionsView({
       Number(fee.toFixed(2)) !== fee ||
       Number(received.toFixed(2)) !== received
     ) {
-      alert("Invalid payment amounts.");
+      alert("Enter a fee at least as large as the verified total, with up to two decimals.");
       return;
     }
 
@@ -2202,10 +2113,9 @@ function AdmissionsView({
         address: updEmail.trim(),
         phone: updPhone.trim(),
         fee,
-        received,
-        reason: updReason.trim(),
       });
 
+      setNotice("Changes submitted for review.");
       setUpdatingEntry(null);
       await fetchAdmissionData();
 
@@ -2236,7 +2146,6 @@ function AdmissionsView({
     setNewEmail("");
     setNewLocked(Number(defaultFee.toFixed(2)));
     setNewPaid(0);
-    setNewNote("");
     setAddingEntry(true);
   };
 
@@ -2266,8 +2175,9 @@ function AdmissionsView({
       kind: desk, course: selectedCourseId, batch_no: selectedBatch,
       batch_id: desk === "online" ? batch?.id : null,
       learner: newName.trim(), phone: newPhone.trim(), address: newEmail.trim(),
-      fee: newLocked, reported: newPaid, note: newNote.trim(),
+      fee: newLocked, reported: newPaid, note: "",
     };
+    if (newPaid > 0 && !window.confirm("Report Rs. " + newPaid + " received from " + payload.learner + " for verification?")) return;
     const body = JSON.stringify(payload);
     if (submission.current.body !== body) {
       submission.current = { id: crypto.randomUUID(), body, busy: false };
@@ -2276,6 +2186,7 @@ function AdmissionsView({
     setSavingAdd(true);
     try {
       await saveEntry("POST", { ...payload, request_id: submission.current.id });
+      setNotice("Admission submitted for review.");
       setAddingEntry(false);
       await fetchAdmissionData();
       onAfterAdmissionMutation();
@@ -2526,7 +2437,6 @@ function AdmissionsView({
                 records={deskDueRecords}
                 onClose={() => setShowDueModal(false)}
                 onJumpToBatch={handleJumpToBatch}
-                onAppendNote={appendAdmissionNote}
               />
             )}
           </AnimatePresence>
@@ -2687,13 +2597,12 @@ function AdmissionsView({
                 records={courseDueRecords}
                 onClose={() => setShowDueModal(false)}
                 onJumpToBatch={handleJumpToBatch}
-                onAppendNote={appendAdmissionNote}
               />
             )}
           </AnimatePresence>
         </div>
       ) : (
-        /* Level 3: Default Confirmed-Due Table + Full Batch Search + Editable Notes */
+        /* Level 3: Confirmed dues, full batch search and activity history */
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -2738,6 +2647,8 @@ function AdmissionsView({
                   {searchQuery.trim()
                     ? "Searching all batch entries"
                     : "Showing confirmed entries with pending due"}
+                  <span className="mt-1 block text-xs">पूरा शुल्क तिरिसकेका विद्यार्थीको विवरण हेर्न विद्यार्थीको नाम सर्च गर्नुहोस्।</span>
+                  {notice && <span role="status" className="block font-semibold text-emerald-700">{notice}</span>}
                 </p>
               </div>
             </div>
@@ -2843,6 +2754,7 @@ function AdmissionsView({
                         )}
                       >
                         Rs. {entry.paid_amount.toLocaleString()}
+                        {entry.pending_amount > 0 && <span className="block text-xs text-amber-700">Pending verification Rs. {entry.pending_amount.toLocaleString()}</span>}
                       </td>
                       <td
                         className={cn(
@@ -2856,26 +2768,7 @@ function AdmissionsView({
                         Rs. {entry.remaining_amount.toLocaleString()}
                       </td>
                       <td className="px-4 py-3 align-top">
-                        <InlineNoteEditor
-                          notes={entry.notes}
-                          onSave={(newNote) =>
-                            appendAdmissionNote(
-                              {
-                                id: entry.id,
-                                desk: entry.desk,
-                                course_title: entry.course_title,
-                                full_name: entry.full_name,
-                                phone: entry.phone,
-                                email: entry.email,
-                                locked_price: entry.locked_price,
-                                paid_amount: entry.paid_amount,
-                                order_id: entry.order_id,
-                                notes: entry.notes,
-                              },
-                              newNote
-                            )
-                          }
-                        />
+                        <AdmissionNotes notes={entry.notes} />
                       </td>
                       <td className="px-4 py-3 align-top text-right">
                         <button
@@ -2884,6 +2777,12 @@ function AdmissionsView({
                         >
                           <Edit2 size={ICON.sm} /> Update Details
                         </button>
+                        {entry.order_id && entry.order_updated_at && !entry.is_cancelled && available(entry)>0 &&
+                          <button className={cn(BTN_PRIMARY_CLS, "mt-1 h-8 px-3 text-xs")} onClick={() => {
+                            paymentKey.current = crypto.randomUUID();
+                            setAmount(String(available(entry)));
+                            setPayment(entry);
+                          }}>Add Payment</button>}
                       </td>
                     </tr>
                   ))}
@@ -2908,7 +2807,28 @@ function AdmissionsView({
         </div>
       )}
 
-      {/* Update Details Modal (Audit-Only Trail) */}
+      {payment && <div className="fixed inset-0 z-[120] grid place-items-center bg-slate-950/50 p-4">
+        <form role="dialog" aria-label="Add Payment" className="max-h-[92vh] w-full max-w-md space-y-4 overflow-auto rounded-2xl bg-white p-5 text-sm text-slate-800 shadow-xl"
+          onSubmit={e => { e.preventDefault(); void reportPayment(); }}>
+          <h3 className="text-lg font-bold text-blue-950">Add Payment · {payment.full_name}</h3>
+          <dl className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3">
+            <dt>Total locked fee</dt><dd>Rs. {payment.locked_price}</dd>
+            <dt>Verified paid</dt><dd>Rs. {payment.paid_amount}</dd>
+            <dt>Remaining</dt><dd>Rs. {payment.remaining_amount.toFixed(2)}</dd>
+            <dt>Pending verification</dt><dd>Rs. {payment.pending_amount}</dd>
+            <dt>Available to report</dt><dd>Rs. {available(payment)}</dd>
+          </dl>
+          <p>यस विद्यार्थीबाट कति रकम प्राप्त भएको हो? प्राप्त रकम यहाँ उल्लेख गर्नुहोस्।</p>
+          <label className="block font-semibold">Payment Received (Rs)
+            <input type="number" required min="0.01" step="0.01" max={available(payment)} className={cn(INPUT_CLS,"mt-1 w-full p-3")} value={amount} onChange={e=>setAmount(e.target.value)} />
+          </label>
+          <div className="flex justify-end gap-3">
+            <button type="button" disabled={reporting} onClick={()=>setPayment(null)}>Cancel</button>
+            <button disabled={reporting} className={cn(BTN_PRIMARY_CLS,"px-4 py-2")}>{reporting ? "Reporting…" : "Report payment"}</button>
+          </div>
+        </form>
+      </div>}
+      {/* Update Details Modal */}
       <AnimatePresence>
         {updatingEntry && (
           <div
@@ -2926,11 +2846,10 @@ function AdmissionsView({
               <div className="flex items-center justify-between border-b border-slate-200 bg-[var(--c-navy)] px-5 py-4 text-white">
                 <div>
                   <h3 className={cn(TX.emph, "font-semibold")}>
-                    Update Details (Audit Note)
+                    Update Details
                   </h3>
                   <p className={cn(TX.micro, "text-slate-300")}>
-                    Appends requested changes to the record&apos;s notes without
-                    altering live amounts.
+                    विद्यार्थीको नाम, इमेल, WhatsApp नम्बर वा तोकिएको शुल्कमा कुनै परिवर्तन भएमा यहाँबाट सच्याउनुहोस्।
                   </p>
                 </div>
                 <button
@@ -3017,37 +2936,15 @@ function AdmissionsView({
                         "mb-1 block font-semibold uppercase text-slate-500"
                       )}
                     >
-                      Requested paid total (Rs)
+                      Verified paid (Rs)
                     </label>
                     <input
                       type="number"
                       min={0}
-                      value={updPaid}
-                      onChange={(e) => setUpdPaid(e.target.value)}
+                      value={updatingEntry.paid_amount} readOnly
                       className={cn(INPUT_CLS, TX.body, "h-9 w-full font-mono")}
                     />
                   </div>
-                </div>
-                <div>
-                  <label
-                    className={cn(
-                      TX.micro,
-                      "mb-1 block font-semibold uppercase text-slate-500"
-                    )}
-                  >
-                    Note / Reason
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={updReason}
-                    onChange={(e) => setUpdReason(e.target.value)}
-                    placeholder="Explain any payment change. Only Registrar can verify it."
-                    className={cn(
-                      INPUT_CLS,
-                      TX.body,
-                      "h-auto w-full resize-none py-2"
-                    )}
-                  />
                 </div>
               </div>
 
@@ -3069,7 +2966,7 @@ function AdmissionsView({
                   ) : (
                     <Check size={ICON.sm} />
                   )}{" "}
-                  Log Audit Note
+                  Submit changes
                 </button>
               </div>
             </motion.div>
@@ -3199,35 +3096,6 @@ function AdmissionsView({
                     />
                   </div>
                 </div>
-                <div>
-                  <label
-                    className={cn(
-                      TX.micro,
-                      "mb-1 block font-semibold uppercase text-slate-500"
-                    )}
-                  >
-                    Note / Remarks
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={newNote}
-                    onChange={(e) => setNewNote(e.target.value)}
-                    placeholder="Optional remarks for moderation (e.g., payment mode, discount reason)…"
-                    className={cn(
-                      INPUT_CLS,
-                      TX.body,
-                      "h-auto w-full resize-none py-2"
-                    )}
-                  />
-                  <p className={cn(TX.micro, "mt-1 text-slate-400")}>
-                    Saved as:{" "}
-                    <span className="font-mono text-slate-600">
-                      {newNote.trim()
-                        ? `Added by Priya Mam — ${newNote.trim()}`
-                        : "Added by Priya Mam"}
-                    </span>
-                  </p>
-                </div>
               </div>
 
               <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5">
@@ -3268,6 +3136,7 @@ function AdmissionsView({
 // ---------------------------------------------------------------------------
 
 export default function CrmLeadsDashboard() {
+  const [commissionOpen, setCommissionOpen] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinBusy, setPinBusy] = useState(false);
@@ -4193,6 +4062,7 @@ export default function CrmLeadsDashboard() {
               />
             )}
 
+            <button className="shrink-0 rounded-xl bg-orange-500 px-3 py-2 text-sm font-bold text-white" onClick={()=>setCommissionOpen(true)}>My Commission</button>
             <button className="text-sm font-semibold text-white" onClick={logout}>Log out</button>
             {/* Admission KPI / Mode Card in Header */}
             <button
@@ -4279,6 +4149,12 @@ export default function CrmLeadsDashboard() {
         </div>
       </header>
 
+      {commissionOpen && <div className="fixed inset-0 z-[130] overflow-auto bg-slate-950/60 p-3 sm:p-8">
+        <section role="dialog" aria-label="My Commission" className="mx-auto max-w-6xl rounded-2xl bg-white p-4 text-slate-800">
+          <button className="float-right rounded-lg border px-3 py-1" onClick={()=>setCommissionOpen(false)}>Close</button>
+          <CommissionDashboard />
+        </section>
+      </div>}
       {/* Main Content */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {activeView === "admissions" ? (

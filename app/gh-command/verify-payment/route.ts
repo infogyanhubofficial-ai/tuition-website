@@ -25,6 +25,7 @@ export async function POST(req: NextRequest) {
       "verify_desk_payment",
       input,
     );
+    if (error?.code === "P3201") return fail(409, "Resolve open activities in CRM Moderation first.");
     if (error || data !== true)
       return fail(409, "Refresh and review this payment.");
     return NextResponse.json({ ok: true }, { headers });

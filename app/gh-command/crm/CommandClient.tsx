@@ -1,4 +1,6 @@
 "use client";
+import CommissionDashboard from "@/components/CommissionDashboard";
+import { deskSummary } from "@/lib/desk-notes";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
@@ -198,7 +200,7 @@ type RangePreset =
   | "last_month"
   | "90d"
   | "all";
-type AdminTab = "overview" | "moderation" | "duplicates";
+type AdminTab = "overview" | "commission" | "moderation" | "duplicates";
 
 interface CallNote {
   id: string;
@@ -244,6 +246,7 @@ interface ReviewedBooking {
 }
 
 interface OrderRow {
+  desk_review_events?: { id: number; activity: string; changes: Record<string,string | number> }[];
   pending_amount: number;
   booking?: ReviewedBooking;
   batches?: number[];
@@ -448,9 +451,10 @@ function parsePendingChangeRequest(order: OrderRow): ParsedChangeRequest | null 
   });
 
   const activeIdx = lastReqIdx !== -1 ? lastReqIdx : lastAddedIdx;
-  if (activeIdx === -1 || lastResolutionIdx > activeIdx) return null;
+  const events = order.desk_review_events ?? [];
+  if (!events.length && (activeIdx === -1 || lastResolutionIdx > activeIdx)) return null;
 
-  const rawLine = lines[activeIdx];
+  const rawLine = lines[activeIdx] || "";
   const isUpdateRequest = lastReqIdx !== -1;
 
   const requestedBy = isUpdateRequest
@@ -458,12 +462,14 @@ function parsePendingChangeRequest(order: OrderRow): ParsedChangeRequest | null 
       null
     : null;
   const reason = !isUpdateRequest ? rawLine.split(" — ").slice(1).join(" — ") : rawLine.match(/—\s*Note:\s*(.*)$/i)?.[1]?.trim() || null;
-  const changePart = rawLine.split(/\s—\s*Note:/i)[0];
+  // Apply each unresolved field in order. A later receipt must not hide earlier edits.
+  const unresolved = lines.slice(lastResolutionIdx + 1).filter(line => /^\[?Update Request/i.test(line));
 
   const changes: { field: string; oldVal: string; newVal: string }[] = [];
   const patch: Record<string, any> = {};
 
-  if (isUpdateRequest) {
+  for (const line of unresolved) {
+    const changePart = line.split(/\s—\s*Note:/i)[0];
     const lockedMatch = changePart.match(
       /Locked Fee:\s*Rs\.?([\d.]+)\s*→\s*Rs\.?([\d.]+)/i
     );
@@ -524,7 +530,15 @@ function parsePendingChangeRequest(order: OrderRow): ParsedChangeRequest | null 
     }
   }
 
-  return { order, rawLine, requestedBy, addedBy, reason, changes, patch };
+  // Structured deltas win over legacy display text. Payment amounts are never copied.
+  for (const event of [...events].sort((a,b) => a.id-b.id)) {
+    if (event.activity !== "details") continue;
+    for (const key of ["full_name","email","whatsapp_number","locked_price"]) {
+      if (key in event.changes) patch[key] = event.changes[key];
+    }
+  }
+  return { order, rawLine, requestedBy, addedBy, reason: isUpdateRequest
+    ? unresolved.map(line => line.match(/—\s*Note:\s*(.*)$/i)?.[1]).filter(Boolean).join(" · ") : reason, changes, patch };
 }
 
 /* ============================================================================
@@ -572,6 +586,11 @@ function ModerationRequestCard({
   const hasLinkedRecord = !!(req.order.enrollment_id || req.order.leads_id);
 
   const handleAction = async (approve: boolean) => {
+    if (form.decision === "correct" && !form.paid_amount.trim()) return alert("Enter the verified total.");
+    if (form.decision !== "retain" && !window.confirm(
+      (approve ? "Approve details" : "Decline details") + " and " +
+      (form.decision === "correct" ? "set verified total to Rs. " + form.paid_amount :
+       form.decision + " all pending payments of Rs. " + pending) + "?")) return;
     setSaving(approve ? "approve" : "decline");
     try {
       await onResolve(req, approve, form);
@@ -654,7 +673,7 @@ function ModerationRequestCard({
             {saving === "decline" && (
               <Loader2 size={11} className="animate-spin" />
             )}
-            Decline
+            Decline details
           </button>
         </div>
       </div>
@@ -663,9 +682,9 @@ function ModerationRequestCard({
         <p><strong>Original invoice</strong> · {req.order.full_name} · {req.order.email || "No email"} · {req.order.whatsapp_number} · {req.order.order_name} · Rs. {req.order.locked_price}</p>
         {booking && <p><strong>Booking</strong> · {booking.name} · {booking.email || "No email"} · {booking.phone} · Batch {req.order.linked_batch_no ?? "unassigned"}</p>}
         <p className="font-semibold">Verified Rs. {verified} · Pending Rs. {pending}</p>
-        <details>
+        <details open>
           <summary className="cursor-pointer text-blue-900">Reception notes and review history</summary>
-          <p className="whitespace-pre-wrap mt-2">{req.order.notes}</p>
+          <p className="whitespace-pre-wrap mt-2">{deskSummary(req.order.notes || "")}</p>
         </details>
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -688,7 +707,7 @@ function ModerationRequestCard({
           </select>
         </label>}
         {req.patch.paid_amount != null && <p>Requested total Rs. {req.patch.paid_amount}. To accept it, choose correction and enter the final total.</p>}
-        <p>Decline preserves the booking and all payments.</p>
+        <p>Declining details keeps confirmation unchanged and applies the selected payment decision.</p>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 bg-[#F8FAFF] border border-[#DCE5F7] rounded-xl p-2.5">
         <label className="space-y-0.5 min-w-0">
@@ -1254,7 +1273,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           fetchPages(() => supabase.from("course_batches_v2").select("id, syllabus_id, batch_no").order("id")),
           fetchPages(() => supabase.from("enrollments_v2").select("id, full_name, email, whatsapp_number, is_confirmed, batch_id, course_batches_v2(*)").eq("deleted", false).order("id")),
           fetchPages(() => supabase.from("physical_leads").select("*").eq("deleted", false).order("id")),
-          fetchPages(() => supabase.from("orders_v2").select("id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, pending_amount, notes, created_at, updated_at, enrollment_id, leads_id").eq("deleted", false).or("notes.ilike.%Update Request%,notes.ilike.%Added by Priya Mam%").order("created_at", { ascending: false }).order("id")),
+          fetchPages(() => supabase.from("orders_v2").select("id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, pending_amount, notes, created_at, updated_at, enrollment_id, leads_id, desk_review_events(id,activity,changes)").eq("deleted", false).is("desk_review_events.resolution", null).or("notes.ilike.%Update Request%,notes.ilike.%Added by Priya Mam%,desk_review_events.not.is.null").order("created_at", { ascending: false }).order("id")),
           fetchPages(() => supabase.from("physicalcourses").select("id,batch_no").order("id")),
         ]);
 
@@ -1751,6 +1770,11 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         }
       }
 
+      if (!approve && edited.decision === "correct") {
+        received = Number(edited.paid_amount);
+        if (!edited.paid_amount.trim() || !Number.isFinite(received) || received < 0 || received > req.order.locked_price)
+          throw new Error("Enter a verified total within the original fee.");
+      }
       const response = await fetch("/gh-command/resolve-change", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1762,7 +1786,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           expected_paid: req.order.paid_amount,
           expected_pending: req.order.pending_amount,
           confirmation_action: approve ? edited.confirmation : "keep",
-          payment_decision: approve ? edited.decision : "retain",
+          payment_decision: edited.decision,
           approve,
           fee,
           received,
@@ -1792,7 +1816,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           ? newlyConfirmed
             ? "Approved, saved & confirmed"
             : edited.confirmation === "unconfirm" ? "Approved & unconfirmed" : "Approved & saved to database"
-          : "Change request declined",
+          : "Details declined · payment decision saved",
         edited.full_name.trim() || req.order.full_name || "Order"
       );
 
@@ -2075,6 +2099,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
               id: "moderation",
               label: `Moderation (${changeRequests.length})`,
             },
+            { id: "commission", label: "Priya Mam Commission" },
             { id: "duplicates", label: `Duplicates (${duplicates.length})` },
           ] as const
         ).map((t) => (
@@ -2093,6 +2118,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
       </div>
 
       {/* TAB 1: INSIGHTS */}
+      {activeTab === "commission" && <CommissionDashboard registrar onSettled={fetchAll} />}
       {activeTab === "overview" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
           <div className="rounded-xl sm:rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#1B3B8B] bg-white p-3.5 sm:p-5 space-y-4 shadow-2xs min-w-0">

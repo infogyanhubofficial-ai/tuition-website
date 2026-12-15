@@ -1,4 +1,5 @@
 "use client";
+import { deskSummary, splitDeskNotes } from "@/lib/desk-notes";
 
 import { useCommandRefresh } from "@/lib/use-command-refresh";
 
@@ -117,6 +118,7 @@ interface Enrollment {
   batch_no: number | null;
   order_id?: string | null;
   order_updated_at?: string | null;
+  duplicateInvoice?: boolean;
   notes?: string;
 }
 
@@ -181,6 +183,7 @@ interface PhysicalLead {
   booking_amount?: number | null;
   order_id?: string | null;
   order_updated_at?: string | null;
+  duplicateInvoice?: boolean;
   bill_no?: string | number | null;
   locked_price?: number;
   paid_amount?: number;
@@ -352,9 +355,10 @@ function useOrdersAndEnrollments(supabase: any, enabled: boolean) {
     if (enrRes.data) {
       setEnrollments(
         enrRes.data.map((e: any) => {
-          const linkedOrder = fetchedOrders.find(
+          const linkedOrders = fetchedOrders.filter(
             (o: Order) => o.enrollment_id === e.id
           );
+          const linkedOrder = linkedOrders[0];
           const locked = linkedOrder ? Number(linkedOrder.locked_price) : 0;
           const paid = linkedOrder ? Number(linkedOrder.paid_amount) : 0;
           return {
@@ -368,6 +372,7 @@ function useOrdersAndEnrollments(supabase: any, enabled: boolean) {
             paid_amount: paid,
             pending_amount: linkedOrder ? Number(linkedOrder.pending_amount) : 0,
             remaining_amount: Math.max(0, locked - paid),
+            duplicateInvoice: linkedOrders.length > 1,
             order_id: linkedOrder ? linkedOrder.id : null,
             order_updated_at: linkedOrder
               ? linkedOrder.updated_at || linkedOrder.created_at
@@ -823,10 +828,10 @@ function DueBreakdownModal({
                                   </td>
                                   <td
                                     className="px-1.5 py-1.5 text-[#4A4638] font-medium"
-                                    title={item.notes || ""}
+                                    title={deskSummary(item.notes || "")}
                                   >
                                     <span className="line-clamp-2 break-words">
-                                      {item.notes?.trim() ? item.notes : "—"}
+                                      {deskSummary(item.notes || "") || "—"}
                                     </span>
                                   </td>
                                   <td className="px-0.5 py-1.5 text-center">
@@ -1070,7 +1075,7 @@ const deleteEnrollment = async (enrollmentId: string) => {
       ? enr.notes || ""
       : enr.remarks || "";
 
-    if (newNotes === previousNotes) return;
+    if (newNotes.trim() === splitDeskNotes(previousNotes).ordinary) return;
 
     try {
       if (enr.order_id && !enr.order_updated_at) {
@@ -1089,12 +1094,13 @@ const deleteEnrollment = async (enrollmentId: string) => {
             ? enr.order_updated_at
             : null,
           previous_notes: previousNotes,
-          new_notes: newNotes,
+          ordinary_notes: newNotes,
         }),
       });
 
       if (!response.ok) {
-        throw new Error("Notes not saved. Refresh and review before retrying.");
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.error || "Notes not saved. Check your Registrar session.");
       }
 
       refresh();
@@ -2020,6 +2026,7 @@ Confirm only after checking the actual payment records.`
                     </td>
                     <td className="px-3 py-2 border-r border-[#EBF0FA] text-[#1E8F6F] font-bold font-mono align-middle whitespace-nowrap">
                       Rs. {paidAmt}
+                      {!!enr.pending_amount && <span className="block text-xs text-amber-700">Pending review Rs. {enr.pending_amount}</span>}
                     </td>
                     <td
                       className={`px-3 py-2 border-r border-[#EBF0FA] font-bold font-mono align-middle whitespace-nowrap ${
@@ -2042,18 +2049,25 @@ Confirm only after checking the actual payment records.`
                         rows={1}
                         className="w-full bg-[#FAFBFD] px-2 py-1.5 rounded outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] text-[11px] font-medium text-[#334155] resize-y min-h-[32px] leading-tight"
                         placeholder="Add notes..."
-                        defaultValue={enr.order_id ? enr.notes || "" : enr.remarks || ""}
+                        aria-label="Ordinary notes"
+                        defaultValue={splitDeskNotes(enr.order_id ? enr.notes || "" : enr.remarks || "").ordinary}
                         onBlur={(e) => handleNotesUpdate(enr, e.target.value)}
                       />
+                      <div className="mt-1 whitespace-pre-wrap break-words text-[11px] leading-4 text-slate-500">{deskSummary(enr.order_id ? enr.notes || "" : enr.remarks || "", true)}</div>
                     </td>
                     <td className="px-3 py-2 text-center align-middle">
                       <div className="flex items-center justify-center gap-1.5">
-                        {enr.order_id && (
+                        {enr.duplicateInvoice ? (
+                          <span className="text-xs text-red-700">Multiple invoices · review links</span>
+                        ) : !enr.order_id ? (
+                          <button className="text-xs font-semibold text-blue-800" onClick={() => openPaymentEdit(enr)}
+                            title="No active invoice. Review the booking before recovery.">Review missing invoice</button>
+                        ) : (
                           <a
-                            href={`/invoice/${enr.order_id}`}
+                            href={`/invoice/${enr.order_id}?desk=online&booking=${enr.id}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title="Generate Bill"
+                            title="Invoice" aria-label="Invoice"
                             className="p-1.5 rounded-lg bg-[#EEF3FC] hover:bg-[#DCE5F7] text-[#1B3B8B] transition-colors"
                           >
                             <FileText size={13} />
@@ -2334,6 +2348,7 @@ function PhysicalLeadsView({
       const paid = newest.paid_amount ?? 0;
       return {
         ...lead,
+        duplicateInvoice: matches.length > 1,
         order_id: newest.id,
         order_updated_at: newest.updated_at || newest.created_at,
         bill_no: newest.bill_no ?? null,
@@ -2482,7 +2497,7 @@ const deleteLead = async (leadId: string) => {
       ? lead.notes || ""
       : lead.remarks || "";
 
-    if (newNotes === previousNotes) return;
+    if (newNotes.trim() === splitDeskNotes(previousNotes).ordinary) return;
 
     try {
       if (lead.order_id && !lead.order_updated_at) {
@@ -2501,12 +2516,13 @@ const deleteLead = async (leadId: string) => {
             ? lead.order_updated_at
             : null,
           previous_notes: previousNotes,
-          new_notes: newNotes,
+          ordinary_notes: newNotes,
         }),
       });
 
       if (!response.ok) {
-        throw new Error("Notes not saved. Refresh and review before retrying.");
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.error || "Notes not saved. Check your Registrar session.");
       }
 
       refresh();
@@ -3410,6 +3426,7 @@ Confirm only after checking the actual payment records.`
                     </td>
                     <td className="px-3 py-2 border-r border-[#FFE9D6] text-[#1E8F6F] font-bold font-mono align-middle whitespace-nowrap">
                       Rs. {paidAmt}
+                      {!!lead.pending_amount && <span className="block text-xs text-amber-700">Pending review Rs. {lead.pending_amount}</span>}
                     </td>
                     <td
                       className={`px-3 py-2 border-r border-[#FFE9D6] font-bold font-mono align-middle whitespace-nowrap ${
@@ -3434,18 +3451,25 @@ Confirm only after checking the actual payment records.`
                         rows={1}
                         className="w-full bg-[#FFFBF7] px-2 py-1.5 rounded outline-none border border-[#FFD8BA] focus:border-[#F37021] text-[11px] font-medium text-[#334155] resize-y min-h-[32px] leading-tight"
                         placeholder="Add notes..."
-                        defaultValue={lead.order_id ? lead.notes || "" : lead.remarks || ""}
+                        aria-label="Ordinary notes"
+                        defaultValue={splitDeskNotes(lead.order_id ? lead.notes || "" : lead.remarks || "").ordinary}
                         onBlur={(e) => handleNotesUpdate(lead, e.target.value)}
                       />
+                      <div className="mt-1 whitespace-pre-wrap break-words text-[11px] leading-4 text-slate-500">{deskSummary(lead.order_id ? lead.notes || "" : lead.remarks || "", true)}</div>
                     </td>
                     <td className="px-3 py-2 text-center align-middle">
                       <div className="flex items-center justify-center gap-1.5">
-                        {lead.order_id && (
+                        {lead.duplicateInvoice ? (
+                          <span className="text-xs text-red-700">Multiple invoices · review links</span>
+                        ) : !lead.order_id ? (
+                          <button className="text-xs font-semibold text-blue-800" onClick={() => openEditLead(lead)}
+                            title="No active invoice. Review the booking before recovery.">Review missing invoice</button>
+                        ) : (
                           <a
-                            href={`/invoice/${lead.order_id}`}
+                            href={`/invoice/${lead.order_id}?desk=physical&booking=${lead.id}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title="Generate Bill"
+                            title="Invoice" aria-label="Invoice"
                             className="p-1.5 rounded-lg bg-[#FFF4EB] hover:bg-[#FFE6D1] text-[#F37021] transition-colors"
                           >
                             <FileText size={13} />

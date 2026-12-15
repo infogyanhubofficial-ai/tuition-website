@@ -28,15 +28,32 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
     return fail(400, "Invalid admission");
   const append = req.method === "PATCH";
 
+  if (append && !registrar && input.operation === "payment") {
+    const { kind, admission, target, reviewed_at, request_id, amount } = input;
+    if (Object.keys(input).length !== 7 || !uuid(admission) || !uuid(target) || !uuid(request_id) ||
+        typeof reviewed_at !== "string" || !Number.isFinite(Date.parse(reviewed_at)) || !money(amount) || amount <= 0)
+      return fail(400, "Enter a positive payment with up to two decimals.");
+    try {
+      const { data, error } = await registryDatabase().rpc("report_desk_payment", {
+        kind, admission, target, reviewed_at, request_id, amount,
+      });
+      if (error?.code === "22023") return fail(400, error.message);
+      if (error && ["23505", "40001", "P0002"].includes(error.code))
+        return fail(409, "Already reported or booking changed. Refresh and check pending payments.");
+      if (!error && data === true) return NextResponse.json({ ok: true }, { headers });
+    } catch { /* Never expose database internals. */ }
+    return fail(503, "Report unavailable. Check pending payments before retrying.");
+  }
+
   if (append && input.operation === "request") {
     const {
       kind, admission, target, reviewed_at,
-      learner, address, phone, fee, received, reason,
+      learner, address, phone, fee,
     } = input;
 
     if (
       registrar ||
-      Object.keys(input).length !== 11 ||
+      Object.keys(input).length !== 9 ||
       !uuid(admission) ||
       !uuid(target) ||
       typeof reviewed_at !== "string" ||
@@ -50,20 +67,17 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
       !/^\d{7,15}$/.test(phone.replace(/\D/g, "")) ||
       ((kind === "online" || address.trim() !== "") &&
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim())) ||
-      !isText(reason, 1000) ||
-      !money(fee) ||
-      !money(received) ||
-      received > fee
+      !money(fee)
     ) {
       return fail(400, "Invalid update request.");
     }
 
     try {
       const { data, error } = await registryDatabase().rpc(
-        "request_desk_update",
+        "submit_desk_details",
         {
           kind, admission, target, reviewed_at,
-          learner, address, phone, fee, received, reason,
+          learner, address, phone, fee,
         }
       );
 
@@ -73,13 +87,14 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
         if (error?.code === "P0002")
           return fail(409, "Active booking or invoice unavailable. Contact Registrar.");
         if (error?.code === "22023") {
+          if (error.message.startsWith("Notes full.")) return fail(400, error.message);
           const messages: Record<string, string> = {
             "Invalid audit text": "Use one line without quotes, pipes, arrows or long dashes.",
-            "No requested changes": "Change a field or add a reason before submitting.",
+            "No requested changes": "Change at least one field before submitting.",
             "Duplicate order history requires review": "Multiple invoices found. Contact Registrar.",
             "Note history exceeds limit": "Note history is full. Contact Registrar.",
           };
-          return fail(400, messages[error.message] ?? "Check the contact details, fee and requested total.");
+          return fail(400, messages[error.message] ?? "Check the contact details and locked fee.");
         }
         return fail(503, "Update request could not be saved. Refresh before retrying.");
       }
@@ -89,6 +104,7 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
       return fail(503, "Update request service unavailable.");
     }
   }
+  if (append && !registrar) return fail(403, "Admission notes are read-only.");
   if (append) {
     if (
       Object.keys(input).length !== 4 ||
@@ -128,6 +144,7 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
       !isText(phone, 40) ||
       !/^\+?[\d ().-]+$/.test(phone) ||
       !/^\d{7,15}$/.test(phone.replace(/\D/g, "")) ||
+      (!registrar && note !== "") ||
       !isText(note, 2000)
     )
       return fail(400, "Check course, batch, name, phone and notes.");

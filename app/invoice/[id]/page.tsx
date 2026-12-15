@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, use } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 // Types matching your PostgreSQL 'orders_v2' table schema
 interface OrderData {
@@ -10,6 +10,7 @@ interface OrderData {
   order_name: string;
   locked_price: number;
   paid_amount: number;
+  pending_amount: number;
   remaining_amount: number;
   status: string;
   created_at: string;
@@ -55,6 +56,12 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
   // Unwrap the params Promise
   const resolvedParams = use(params);
   const orderId = resolvedParams.id;
+  const query = useSearchParams();
+  const registrar = query.has("desk") || query.has("booking");
+  const endpoint = registrar ? "/gh-command/invoice?" + new URLSearchParams({
+    id: orderId, desk: query.get("desk") ?? "", booking: query.get("booking") ?? "",
+  }) : "/api/dashboard/order?id=" + encodeURIComponent(orderId);
+  const [failure, setFailure] = useState("");
 
   const [order, setOrder] = useState<OrderData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -69,26 +76,32 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
 
   // Fetch the specific order based on the URL parameter
   useEffect(() => {
-    const fetchOrder = async () => {
-      if (!orderId) return;
-      
+    const controller = new AbortController();
+    setOrder(null);
+    setFailure("");
+    setIsLoading(true);
+    async function fetchOrder() {
       try {
-        setIsLoading(true);
-        const response = await fetch("/api/dashboard/order?id=" + encodeURIComponent(orderId), { cache: "no-store" });
+        const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
+        const body = await response.json().catch(() => null);
+        if (controller.signal.aborted) return;
         if (response.status === 401) {
-          router.replace("/login?next=" + encodeURIComponent("/invoice/" + orderId));
+          router.replace(registrar ? "/gh-command/login" : "/login?next=" + encodeURIComponent("/invoice/" + orderId));
           return;
         }
-        if (response.ok) setOrder(await response.json());
-      } catch (err) {
-        console.error("Unexpected error:", err);
+        if (response.ok && body?.id === orderId.toLowerCase()) setOrder(body);
+        else if (response.status === 404 && !registrar)
+          setFailure("Check your invoice link and sign in with the booking account, or use the original checkout session.");
+        else setFailure(body?.error || "Invoice service unavailable. Please try again.");
+      } catch {
+        if (!controller.signal.aborted) setFailure("Unable to load the invoice. Check your connection and retry.");
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
-    };
-
-    fetchOrder();
-  }, [orderId, router]);
+    }
+    void fetchOrder();
+    return () => controller.abort();
+  }, [endpoint, orderId, registrar, router]);
 
   // Handle responsive scaling for mobile devices
   useEffect(() => {
@@ -136,6 +149,9 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
       await new Promise(r => setTimeout(r, 100));
 
       const dataUrl = await htmlToImage.toJpeg(element, { 
+        // A failed remote image must not prevent a financial record being saved.
+        filter: node => !(node instanceof HTMLImageElement && node.complete && !node.naturalWidth),
+        imagePlaceholder: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
         quality: 0.9, // Higher quality
         pixelRatio: 2, // Hi-res scaling for sharper text
         backgroundColor: '#ffffff',
@@ -144,7 +160,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
       const pdf = new jsPDF({ format: 'a4', orientation: 'portrait', unit: 'mm' });
       const pdfWidth = pdf.internal.pageSize.getWidth();
       // Calculate dynamic height to maintain document aspect ratio
-      const pdfHeight = (element.offsetHeight * pdfWidth) / element.offsetWidth;
+      const pdfHeight = Math.min(pdf.internal.pageSize.getHeight(), (element.offsetHeight * pdfWidth) / element.offsetWidth);
       
       pdf.addImage(dataUrl, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
       
@@ -217,10 +233,10 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
              </svg>
           </div>
-          <h2 className="text-xl font-bold text-gray-800 mb-2">Invoice Not Found</h2>
-          <p className="text-gray-500 text-sm mb-6">We couldn't find an order with the provided ID.</p>
+          <h2 className="text-xl font-bold text-gray-800 mb-2">Invoice unavailable</h2>
+          <p className="text-gray-500 text-sm mb-6">{failure}</p>
           <button 
-            onClick={() => router.back()} 
+            onClick={() => registrar ? router.push('/gh-command/bookings') : router.back()}
             className="w-full bg-[#0A2A66] hover:bg-blue-800 text-white px-4 py-2 rounded shadow transition-all font-medium"
           >
             Go Back
@@ -235,6 +251,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
   // ==========================================
   
   const isDue = order.remaining_amount > 0;
+  const canPay = !registrar && isDue && !order.pending_amount;
   const amountToConvert = isDue ? order.remaining_amount : order.locked_price;
   const amountWordsLabel = isDue ? "Due Amount (in words):" : "Total Amount (in words):";
   
@@ -247,7 +264,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
       {/* ==========================================
           RUNNING INFO BANNER (Print Hidden)
           ========================================= */}
-      {isDue && (
+      {canPay && (
         <div className="w-full bg-amber-50 border-b border-amber-200 text-amber-800 text-sm py-2.5 px-4 flex items-center justify-between print:hidden z-50 sticky top-0 shadow-sm">
           <div className="flex-1 overflow-hidden flex items-center mr-4 whitespace-nowrap">
             <style>{`
@@ -261,7 +278,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
               }
             `}</style>
             <div className="font-medium tracking-wide animate-scroll">
-              💡 <strong className="uppercase">Sponsorship Tip:</strong> If someone is sponsoring you for this service, you can copy this link and send it to them. They can initiate the payment easily from their side!
+              This private link requires the booking account or the original checkout session.
             </div>
           </div>
           <button 
@@ -283,10 +300,20 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
         </div>
       )}
 
+      <style>{`
+        @media print {
+          @page { size: A4; margin: 0; }
+          body * { visibility: hidden; }
+          #invoice-paper, #invoice-paper * { visibility: visible; }
+          body, body *:has(#invoice-paper) { position: static !important; transform: none !important; margin: 0 !important; padding: 0 !important; height: auto !important; overflow: visible !important; }
+          body *:not(:has(#invoice-paper)):not(#invoice-paper):not(#invoice-paper *) { display: none !important; }
+          #invoice-paper { position: absolute; top: 0; left: 0; width: 800px; min-height: 1131px; zoom: var(--paper-zoom); print-color-adjust: exact; }
+        }
+      `}</style>
       {/* Buttons Controls */}
       <div className="w-full max-w-[800px] mt-6 mb-4 flex flex-col sm:flex-row justify-between items-center gap-4 print:hidden px-4 md:px-0">
         <button
-          onClick={() => router.back()}
+          onClick={() => registrar ? router.push('/gh-command/bookings') : router.back()}
           className="w-full sm:w-auto bg-white sm:bg-transparent border border-gray-200 sm:border-none text-gray-600 sm:text-gray-500 hover:text-[#0A2A66] font-medium flex items-center justify-center sm:justify-start gap-1.5 transition-colors py-2.5 sm:py-0 rounded shadow-sm sm:shadow-none"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -296,7 +323,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
         </button>
         
         <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-3">
-          {isDue && (
+          {canPay && (
             <button
               onClick={handlePayRemaining}
               className="flex-1 sm:flex-none bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2.5 rounded shadow-md transition-all flex justify-center items-center gap-2 font-bold border border-emerald-500 animate-pulse hover:animate-none"
@@ -309,6 +336,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
           )}
 
           <div className="flex flex-1 sm:flex-none gap-3">
+            <button onClick={() => window.print()} className="rounded border bg-white px-5 py-2 font-semibold text-blue-950">Print</button>
             <button
               onClick={handleDownloadPDF}
               disabled={isDownloading}
@@ -352,6 +380,8 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
           >
             {/* Responsive Document Container (Forced Desktop Dimension) */}
             <div 
+              id="invoice-paper"
+              style={{ "--paper-zoom": Math.min(0.98, 1110 / invoiceHeight) } as React.CSSProperties}
               ref={invoiceRef}
               className="w-[800px] min-w-[800px] max-w-[800px] min-h-[1131px] bg-white shadow-2xl relative overflow-hidden print:shadow-none print:w-full print:h-auto print:min-w-0 z-0 mx-auto"
             >
@@ -485,9 +515,10 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
                         <span className="font-bold text-black">{formatCurrency(order.locked_price)}</span>
                       </div>
                       <div className="flex justify-between py-2 text-sm border-b border-gray-200">
-                        <span className="text-gray-500">Amount Paid</span>
+                        <span className="text-gray-500">Verified paid</span>
                         <span className="font-medium text-green-600">-{formatCurrency(order.paid_amount)}</span>
                       </div>
+                      {order.pending_amount > 0 && <p className="text-xs text-amber-800">Pending review {formatCurrency(order.pending_amount)} · included in balance</p>}
                       <div className="flex justify-between items-center pt-3 mt-2">
                         <span className="text-sm font-semibold text-[#0A2A66]">Balance Due</span>
                         <span className="text-lg font-bold text-red-600 tracking-tight">
@@ -496,13 +527,10 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
                       </div>
                     </div>
 
-                    {/* SMALL UNVERIFIED WATERMARK/STAMP */}
-                    {order.status !== 'verified' && (
-                      <div className="mt-6 border-[4px] border-red-600 border-dashed text-red-600 font-bold text-[11px] leading-snug uppercase tracking-wide p-4 transform -rotate-3 text-center bg-white mix-blend-multiply opacity-90">
-                        <span className="block text-xl font-black mb-1">🚫 INVALID 🚫</span>
-                        This is just a draft invoice and any service purchase from {order.full_name || "Customer"} is not activated yet.
-                      </div>
-                    )}
+                    <p className="mt-4 text-sm font-semibold text-[#0A2A66]">
+                      Payment status · {order.status === "rejected" ? "Rejected" : order.pending_amount > 0 ? "Pending review" :
+                        !isDue ? (order.locked_price === 0 ? "No fee" : "Paid in full") : order.paid_amount > 0 ? "Partially paid" : "Unpaid"}
+                    </p>
                   </div>
                 </div>
 

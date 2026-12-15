@@ -8,7 +8,7 @@ export const deskFields = {
   physical_leads:
     "id,course_id,course_code,course_title,batch_no,full_name,phone,email,is_confirmed,status,created_at,updated_at,remarks",
   orders_v2:
-    "id,enrollment_id,leads_id,locked_price,paid_amount,notes,created_at,updated_at",
+    "id,enrollment_id,leads_id,locked_price,paid_amount,pending_amount,notes,created_at,updated_at",
   syllabi_v2: "id,name,description,online_tutors(name)",
   crm_leads:
     "id,name,phone_number,course_id,lead_status,payment_status,learning_mode,priority,call_notes,last_contacted_at,follow_up_date,updated_at,created_at,interested_course_ids,syllabi_v2(id,name,description,online_tutors(name))",

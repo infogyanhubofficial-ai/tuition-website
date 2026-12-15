@@ -116,7 +116,7 @@ function useOrders(supabase: any, enabled: boolean) {
           remaining_amount:
             o.remaining_amount !== undefined && o.remaining_amount !== null
               ? Number(o.remaining_amount)
-              : Math.max(0, locked - paid - pending),
+              : Math.max(0, locked - paid),
           leads_id: o.leads_id ?? null,
           bill_no: o.bill_no ?? null,
           order_type: o.order_type || "Online Course",
@@ -549,9 +549,10 @@ function OrdersManager({
           decision,
         }),
       });
-      if (!response.ok || (await response.json()).ok !== true) throw new Error();
-    } catch {
-      alert("Could not confirm the decision. Refresh and review this payment again.");
+      const body = await response.json().catch(() => null);
+      if (!response.ok || body?.ok !== true) throw new Error(body?.error || "Refresh and review this payment again.");
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Payment review unavailable.");
     }
     refresh();
     setSelectedOrder(null);
@@ -669,7 +670,7 @@ function OrdersManager({
             {filteredData.map((order) => {
               const remainingAmount = Math.max(
                 0,
-                order.locked_price - order.paid_amount - order.pending_amount
+                order.remaining_amount ?? ((order.locked_price ?? 0) - (order.paid_amount ?? 0))
               );
               return (
                 <tr
@@ -953,9 +954,7 @@ function OrdersManager({
                     Rs.{" "}
                     {Math.max(
                       0,
-                      selectedOrder.locked_price -
-                        selectedOrder.paid_amount -
-                        selectedOrder.pending_amount
+                      selectedOrder.remaining_amount ?? ((selectedOrder.locked_price ?? 0) - (selectedOrder.paid_amount ?? 0))
                     )}
                   </span>
                 </p>

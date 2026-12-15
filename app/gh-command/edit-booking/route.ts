@@ -77,6 +77,7 @@ export async function POST(req: NextRequest) {
       }
     );
 
+    if (error?.code === "P3201") return fail(409, "Resolve the open request in Moderation first.");
     if (error || data !== true) {
       return fail(
         409,
