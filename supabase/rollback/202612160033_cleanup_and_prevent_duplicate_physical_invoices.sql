@@ -1,32 +1,13 @@
 ﻿-- Single Atomic Rollback for 202612160033_cleanup_and_prevent_duplicate_physical_invoices.sql
+-- Safety Guarantee: Never modifies any post-migration admission, payment, accounting, or VAT row,
+-- and ABORTS atomically if any of the 102 affected leads received post-migration transactions.
 BEGIN;
 
 LOCK TABLE public.physical_leads, public.orders_v2 IN SHARE ROW EXCLUSIVE MODE;
 
-DROP INDEX IF EXISTS public.orders_v2_one_active_physical_lead_idx;
-
-CREATE OR REPLACE FUNCTION public.create_order_from_physical_lead() RETURNS trigger
-  LANGUAGE plpgsql
-  AS $$
-BEGIN
-  INSERT INTO public.orders_v2 (
-    leads_id, order_type, order_name, locked_price, paid_amount, pending_amount, status, full_name, email, whatsapp_number
-  )
-  VALUES (
-    NEW.id, 'Physical Class', NEW.course_title, NEW.course_price, 0, 0, 'pending', NEW.full_name, NEW.email, NEW.phone
-  );
-  RETURN NEW;
-END;
-$$;
-
 DO $$
 DECLARE
-  v_restored integer;
-BEGIN
-  UPDATE public.orders_v2
-  SET deleted = false,
-      updated_at = clock_timestamp()
-  WHERE id IN (
+  v_archive_ids uuid[] := ARRAY[
   'f61b5a55-1764-41c9-84aa-9381c9f5a880'::uuid,
   '9e4d907f-6f57-4129-b3d1-aeba9d627089'::uuid,
   '8ad47b80-6a37-431e-96b2-254ca3d96e84'::uuid,
@@ -129,7 +110,52 @@ BEGIN
   '9dba09af-5aed-44ce-82c8-7c070c062397'::uuid,
   '57c1b707-7fa2-4411-a006-67f3d95c2588'::uuid,
   'bc35ead6-f74d-4a29-ae19-551da3a80045'::uuid
-  )
+  ];
+  v_archived_cnt integer;
+  v_migration_ts timestamptz;
+  v_post_mig_orders integer;
+  v_post_mig_events integer;
+  v_restored integer;
+BEGIN
+  -- 1. Verify all 102 pinned archived rows exist and are still archived
+  SELECT count(*), max(updated_at)
+  INTO v_archived_cnt, v_migration_ts
+  FROM public.orders_v2
+  WHERE id = ANY(v_archive_ids) AND deleted = true;
+
+  IF v_archived_cnt <> 102 THEN
+    RAISE EXCEPTION 'Rollback aborted: expected 102 archived pinned rows, found %. No rows modified.', v_archived_cnt;
+  END IF;
+
+  -- 2. Post-migration transaction guard: abort if any of the 102 affected leads had
+  --    new orders or retained-order mutations after Migration 033 committed.
+  SELECT count(*) INTO v_post_mig_orders
+  FROM public.orders_v2 o
+  WHERE o.leads_id IN (SELECT leads_id FROM public.orders_v2 WHERE id = ANY(v_archive_ids))
+    AND NOT (o.id = ANY(v_archive_ids))
+    AND (o.created_at > v_migration_ts OR o.updated_at > v_migration_ts + interval '2 seconds');
+
+  IF v_post_mig_orders > 0 THEN
+    RAISE EXCEPTION 'Rollback aborted: % post-migration order mutation(s) detected on affected physical leads. Use forward-fix instead of rollback to protect live transactions.', v_post_mig_orders;
+  END IF;
+
+  SELECT count(*) INTO v_post_mig_events
+  FROM public.desk_review_events e
+  JOIN public.orders_v2 o ON o.id = e.invoice
+  WHERE o.leads_id IN (SELECT leads_id FROM public.orders_v2 WHERE id = ANY(v_archive_ids))
+    AND e.submitted_at > v_migration_ts;
+
+  IF v_post_mig_events > 0 THEN
+    RAISE EXCEPTION 'Rollback aborted: % post-migration review event(s) detected on affected physical leads. Use forward-fix instead of rollback.', v_post_mig_events;
+  END IF;
+
+  -- 3. Safe to roll back: drop partial unique index, restore trigger, and restore the exact 102 archived rows
+  DROP INDEX IF EXISTS public.orders_v2_one_active_physical_lead_idx;
+
+  UPDATE public.orders_v2
+  SET deleted = false,
+      updated_at = clock_timestamp()
+  WHERE id = ANY(v_archive_ids)
     AND deleted = true;
 
   GET DIAGNOSTICS v_restored = ROW_COUNT;
@@ -137,6 +163,20 @@ BEGIN
     RAISE EXCEPTION 'Rollback expected 102 rows restored, restored %.', v_restored;
   END IF;
 END
+$$;
+
+CREATE OR REPLACE FUNCTION public.create_order_from_physical_lead() RETURNS trigger
+  LANGUAGE plpgsql
+  AS $$
+BEGIN
+  INSERT INTO public.orders_v2 (
+    leads_id, order_type, order_name, locked_price, paid_amount, pending_amount, status, full_name, email, whatsapp_number
+  )
+  VALUES (
+    NEW.id, 'Physical Class', NEW.course_title, NEW.course_price, 0, 0, 'pending', NEW.full_name, NEW.email, NEW.phone
+  );
+  RETURN NEW;
+END;
 $$;
 
 COMMIT;
