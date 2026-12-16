@@ -26,8 +26,12 @@ export async function saveEntry(method: "POST" | "PATCH", input: object) {
 }
 
 let crmShowAll = false;
+let lastCrmFullCount: number | null = null;
 export function setCrmShowAll(enabled: boolean) {
   crmShowAll = enabled;
+}
+export function getLastCrmFullCount(): number | null {
+  return lastCrmFullCount;
 }
 
 export function createClient() {
@@ -44,6 +48,14 @@ export function createClient() {
         credentials: "same-origin",
         cache: "no-store",
       });
+
+      const fullCountHeader = response.headers.get("x-crm-full-count");
+      if (fullCountHeader !== null) {
+        const parsed = Number(fullCountHeader);
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          lastCrmFullCount = parsed;
+        }
+      }
 
       if (response.status === 401 && typeof window !== "undefined") {
         window.dispatchEvent(new Event("gh-admissions-session-expired"));

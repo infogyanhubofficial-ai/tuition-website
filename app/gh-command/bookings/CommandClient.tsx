@@ -1052,21 +1052,36 @@ function OnlineBookingsView({
     }
   };
 
-const deleteEnrollment = async (enrollmentId: string) => {
-    const row = enrollments.find(e => e.id === enrollmentId);
-    if (!row || !row.order_id || !row.order_updated_at) {
-      alert("Invoice or reviewed version missing. Refresh and review before archiving.");
+  const deleteEnrollment = async (enrollmentId: string) => {
+    const row = enrollments.find((e) => e.id === enrollmentId);
+    if (!row) {
+      alert("Booking not found. Refresh the list and try again.");
+      return;
+    }
+    if (row.order_id && !row.order_updated_at) {
+      alert("Reviewed version missing. Refresh and review before archiving.");
       return;
     }
     if (!confirm("Archive this record and its linked booking or invoice? Financial history is retained.")) return;
     try {
       const response = await fetch("/gh-command/archive", {
-        method: "POST", credentials: "same-origin",
+        method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "online", admission: row.id, target: row.order_id, reviewed_at: row.order_updated_at }),
+        body: JSON.stringify({
+          kind: "online",
+          admission: row.id,
+          target: row.order_id ?? null,
+          reviewed_at: row.order_id ? row.order_updated_at : null,
+        }),
       });
-      if (!response.ok || (await response.json()).ok !== true) throw new Error();
-    } catch { alert("Archive blocked or unavailable. Refresh and review before retrying."); }
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.ok !== true) {
+        alert(result?.error || "Archive blocked or unavailable. Refresh and review before retrying.");
+      }
+    } catch {
+      alert("Archive service unavailable. Refresh and review before retrying.");
+    }
     await refresh();
   };
 
@@ -2474,21 +2489,36 @@ function PhysicalLeadsView({
     }
   };
 
-const deleteLead = async (leadId: string) => {
-    const row = leadsWithOrders.find(l => l.id === leadId);
-    if (!row || !row.order_id || !row.order_updated_at) {
-      alert("Invoice or reviewed version missing. Refresh and review before archiving.");
+  const deleteLead = async (leadId: string) => {
+    const row = leadsWithOrders.find((l) => l.id === leadId);
+    if (!row) {
+      alert("Lead not found. Refresh the list and try again.");
+      return;
+    }
+    if (row.order_id && !row.order_updated_at) {
+      alert("Reviewed version missing. Refresh and review before archiving.");
       return;
     }
     if (!confirm("Archive this record and its linked booking or invoice? Financial history is retained.")) return;
     try {
       const response = await fetch("/gh-command/archive", {
-        method: "POST", credentials: "same-origin",
+        method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "physical", admission: row.id, target: row.order_id, reviewed_at: row.order_updated_at }),
+        body: JSON.stringify({
+          kind: "physical",
+          admission: row.id,
+          target: row.order_id ?? null,
+          reviewed_at: row.order_id ? row.order_updated_at : null,
+        }),
       });
-      if (!response.ok || (await response.json()).ok !== true) throw new Error();
-    } catch { alert("Archive blocked or unavailable. Refresh and review before retrying."); }
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.ok !== true) {
+        alert(result?.error || "Archive blocked or unavailable. Refresh and review before retrying.");
+      }
+    } catch {
+      alert("Archive service unavailable. Refresh and review before retrying.");
+    }
     await refresh();
   };
 

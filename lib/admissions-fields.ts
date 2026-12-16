@@ -1,10 +1,10 @@
 export const deskFields = {
-  online_courses_v2: "syllabus_id,name,fee,discount,created_at",
-  course_batches_v2: "id,syllabus_id,course_name,batch_no,created_at",
+  online_courses_v2: "syllabus_id,name,fee,discount,is_active,created_at",
+  course_batches_v2: "id,syllabus_id,course_name,batch_no,start_datetime,created_at",
   enrollments_v2:
     "id,full_name,email,whatsapp_number,is_confirmed,created_at,remarks,course_batches_v2(syllabus_id,batch_no)",
   physicalcourses:
-    "id,title,course_code,price,discount_price,batch_no,created_at,updated_at",
+    "id,title,course_code,price,discount_price,batch_no,is_active,created_at,updated_at",
   physical_leads:
     "id,course_id,course_code,course_title,batch_no,full_name,phone,email,is_confirmed,status,created_at,updated_at,remarks",
   orders_v2:

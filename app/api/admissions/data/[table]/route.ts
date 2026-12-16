@@ -139,6 +139,50 @@ function validChange(row: Record<string, unknown>) {
   }
 }
 
+const DEFAULT_CRM_LEAD_LIMIT = 2000;
+
+async function fetchCrmDefaultCutoff(
+  supabaseUrl: string,
+  key: string,
+  excludePaid: boolean,
+): Promise<{ created_at: string; id: number; fullCount: number } | null> {
+  const cutoffUrl = new URL("/rest/v1/crm_leads", supabaseUrl);
+  cutoffUrl.searchParams.set("select", "id,created_at");
+  cutoffUrl.searchParams.set("order", "created_at.desc,id.desc");
+  cutoffUrl.searchParams.set("offset", String(DEFAULT_CRM_LEAD_LIMIT - 1));
+  cutoffUrl.searchParams.set("limit", "1");
+  if (excludePaid) {
+    cutoffUrl.searchParams.set(
+      "or",
+      "(payment_status.neq.paid,payment_status.is.null)",
+    );
+  }
+  const res = await fetch(cutoffUrl, {
+    method: "GET",
+    cache: "no-store",
+    redirect: "error",
+    headers: {
+      apikey: key,
+      Authorization: "Bearer " + key,
+      Accept: "application/json",
+      Prefer: "count=exact",
+    },
+  });
+  if (!res.ok) return null;
+  const range = res.headers.get("content-range") ?? "";
+  const totalStr = range.split("/")[1];
+  const fullCount = totalStr && /^\d+$/.test(totalStr) ? Number(totalStr) : 0;
+  const rows = (await res.json()) as { id: number; created_at: string }[];
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return null;
+  }
+  return {
+    created_at: rows[0].created_at,
+    id: rows[0].id,
+    fullCount,
+  };
+}
+
 async function handle(
   req: NextRequest,
   { params }: { params: Promise<{ table: string }> },
@@ -157,6 +201,13 @@ async function handle(
   const q = req.nextUrl.searchParams;
   let body: string | undefined;
   try {
+    const isCrmSearchQuery =
+      table === "crm_leads" &&
+      q.getAll("or").some((v) => v.includes("name.ilike."));
+    const showAllRequested = req.headers.get("x-crm-show-all") === "1";
+    const applyCrmDefaultWindow =
+      read && table === "crm_leads" && !isCrmSearchQuery && !showAllRequested;
+
     if (read) {
       if (
         !validRead(
@@ -166,16 +217,15 @@ async function handle(
         )
       )
         return fail(403, "Invalid query");
-      // Server-side 2,500-lead default browsing cap for crm_leads unless searching or explicitly showing all
-      if (table === "crm_leads" && method === "GET") {
+      // Server-side 2,000-lead default browsing cap for crm_leads unless searching or explicitly showing all
+      if (applyCrmDefaultWindow && method === "GET") {
         const offsetNum = Number(q.get("offset") ?? "0");
         const limitNum = Number(q.get("limit") ?? "50");
-        const isSearchQuery = q
-          .getAll("or")
-          .some((v) => v.includes("name.ilike."));
-        const showAllRequested = req.headers.get("x-crm-show-all") === "1";
-        if (!isSearchQuery && !showAllRequested && offsetNum + limitNum > 2500) {
-          return fail(403, "Default CRM view is limited to the latest 2,500 leads.");
+        if (offsetNum + limitNum > DEFAULT_CRM_LEAD_LIMIT) {
+          return fail(
+            403,
+            "Default CRM view is limited to the latest 2,000 leads.",
+          );
         }
       }
     } else {
@@ -214,11 +264,26 @@ async function handle(
         body = JSON.stringify(row);
       }
     }
-    const url = new URL(
-      "/rest/v1/" + table,
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-    );
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!key) return fail(503, "Unavailable");
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+    const url = new URL("/rest/v1/" + table, supabaseUrl);
     const forwardParams = new URLSearchParams(q);
+    let crmFullCount: number | null = null;
+    if (applyCrmDefaultWindow) {
+      const excludePaid = q
+        .getAll("or")
+        .includes("(payment_status.neq.paid,payment_status.is.null)");
+      const cutoff = await fetchCrmDefaultCutoff(supabaseUrl, key, excludePaid);
+      if (cutoff) {
+        crmFullCount = cutoff.fullCount;
+        // Restrict both GET and HEAD queries strictly to the latest 2,000 eligible leads
+        forwardParams.append(
+          "or",
+          `(created_at.gt.${cutoff.created_at},and(created_at.eq.${cutoff.created_at},id.gte.${cutoff.id}))`,
+        );
+      }
+    }
     const orClauses = forwardParams.getAll("or");
     if (orClauses.length > 1) {
       forwardParams.delete("or");
@@ -242,8 +307,6 @@ async function handle(
           secondaryDir,
       );
     }
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!key) return fail(503, "Unavailable");
     const res = await fetch(url, {
       method,
       body,
@@ -268,6 +331,9 @@ async function handle(
     out.set("Content-Type", "application/json");
     const range = res.headers.get("content-range");
     if (range) out.set("Content-Range", range);
+    if (crmFullCount !== null) {
+      out.set("X-CRM-Full-Count", String(crmFullCount));
+    }
     return new Response(res.body, { status: res.status, headers: out });
   } catch {
     return fail(503, "Admissions service unavailable");

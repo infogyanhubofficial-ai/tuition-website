@@ -618,12 +618,23 @@ function OrdersManager({
     if (!confirm("Archive this record and its linked booking or invoice? Financial history is retained.")) return;
     try {
       const response = await fetch("/gh-command/archive", {
-        method: "POST", credentials: "same-origin",
+        method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "order", admission: null, target: row.id, reviewed_at: row.updated_at }),
+        body: JSON.stringify({
+          kind: "order",
+          admission: null,
+          target: row.id,
+          reviewed_at: row.updated_at || row.created_at,
+        }),
       });
-      if (!response.ok || (await response.json()).ok !== true) throw new Error();
-    } catch { alert("Archive blocked or unavailable. Refresh and review before retrying."); }
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.ok !== true) {
+        alert(result?.error || "Archive blocked or unavailable. Refresh and review before retrying.");
+      }
+    } catch {
+      alert("Archive service unavailable. Refresh and review before retrying.");
+    }
     await refresh();
   };
 

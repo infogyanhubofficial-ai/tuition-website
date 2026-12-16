@@ -65,7 +65,7 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
       !phone.trim() ||
       !/^\+?[\d ().-]+$/.test(phone.trim()) ||
       !/^\d{7,15}$/.test(phone.replace(/\D/g, "")) ||
-      ((kind === "online" || address.trim() !== "") &&
+      (address.trim() !== "" &&
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim())) ||
       !money(fee)
     ) {
@@ -150,7 +150,7 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
       return fail(400, "Check course, batch, name, phone and notes.");
     if (
       !isText(address, 254) ||
-      ((online || address) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))
+      (address.trim() !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim()))
     )
       return fail(400, "Enter a valid email address.");
     if (!money(fee) || !money(reported) || reported > fee)

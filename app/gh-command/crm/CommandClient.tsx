@@ -1210,12 +1210,23 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [duplicates, setDuplicates] = useState<DuplicateCandidate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [moderationLoading, setModerationLoading] = useState(false);
+  const [moderationLoaded, setModerationLoaded] = useState(false);
+  const [duplicatesLoading, setDuplicatesLoading] = useState(false);
+  const [duplicatesLoaded, setDuplicatesLoaded] = useState(false);
   const [deletingDups, setDeletingDups] = useState(false);
 
   const [rangePreset, setRangePreset] = useState<RangePreset>("today");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [debouncedSearch, setDebouncedSearch] = useState<string>("");
   const [courseFilter, setCourseFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [activeTab, setActiveTab] = useState<AdminTab>("overview");
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
   const [drawerState, setDrawerState] = useState<{
     title: string;
     leads: CrmLead[];
@@ -1237,6 +1248,9 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     []
   );
 
+  const CRM_SELECT_FIELDS =
+    "id,name,phone_number,course_id,lead_status,payment_status,learning_mode,priority,call_notes,last_contacted_at,follow_up_date,updated_at,created_at,interested_course_ids";
+
   const fetchPages = useCallback(async (makeQuery: () => any) => {
     const rows: any[] = [];
     const seen = new Set<string>();
@@ -1253,62 +1267,144 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         seen.add(id);
         rows.push(row);
       }
+      if (data.length < pageSize) break;
       offset += data.length;
     }
     return { data: rows };
   }, []);
 
-  const fetchAllLeads = useCallback(async (): Promise<CrmLead[]> => {
-    const result = await fetchPages(() => supabase.from("crm_leads").select("*").order("id", { ascending: false }));
-    return result.data as CrmLead[];
-  }, [supabase, fetchPages]);
+  const fetchCourses = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("syllabi_v2")
+        .select("id, name")
+        .order("name", { ascending: true })
+        .order("id");
+      if (!error && Array.isArray(data)) {
+        setCourses(data as SyllabusRef[]);
+      }
+    } catch {
+      // Non-fatal; retried on manual refresh
+    }
+  }, [supabase]);
 
-  const fetchAll = useCallback(async () => {
+  const fetchLeads = useCallback(async () => {
     setLoading(true);
     try {
-      const [allLeads, coursesRes, batchesRes, enrRes, physRes, ordRes, physicalCourses] =
-        await Promise.all([
-          fetchAllLeads(),
-          fetchPages(() => supabase.from("syllabi_v2").select("id, name").order("name", { ascending: true }).order("id")),
-          fetchPages(() => supabase.from("course_batches_v2").select("id, syllabus_id, batch_no").order("id")),
-          fetchPages(() => supabase.from("enrollments_v2").select("id, full_name, email, whatsapp_number, is_confirmed, batch_id, course_batches_v2(*)").eq("deleted", false).order("id")),
-          fetchPages(() => supabase.from("physical_leads").select("*").eq("deleted", false).order("id")),
-          fetchPages(() => supabase.from("orders_v2").select("id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, pending_amount, notes, created_at, updated_at, enrollment_id, leads_id, desk_review_events(id,activity,changes)").eq("deleted", false).is("desk_review_events.resolution", null).or("notes.ilike.%Update Request%,notes.ilike.%Added by Priya Mam%,desk_review_events.not.is.null").order("created_at", { ascending: false }).order("id")),
-          fetchPages(() => supabase.from("physicalcourses").select("id,batch_no").order("id")),
-        ]);
+      const activeBounds = getRangeBounds(rangePreset);
+      const safeTerm = debouncedSearch.replace(/[(),*\\\x00-\x1f]/g, " ").trim();
+      const result = await fetchPages(() => {
+        let q = supabase
+          .from("crm_leads")
+          .select(CRM_SELECT_FIELDS)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false });
 
-      const courseList = (coursesRes.data || []) as SyllabusRef[];
-      const cMap = new Map<number, string>();
-      courseList.forEach((c) => cMap.set(c.id, c.name));
+        if (safeTerm) {
+          // Historical search across all records when user explicitly searches
+          q = q.or(`name.ilike.*${safeTerm}*,phone_number.ilike.*${safeTerm}*`);
+        } else if (!activeBounds.isAll) {
+          // Exact Asia/Kathmandu day boundaries on created_at
+          const startIso = new Date(activeBounds.startMs).toISOString();
+          const endIso = new Date(activeBounds.endMs + 999).toISOString();
+          q = q.gte("created_at", startIso).lte("created_at", endIso);
+        }
+        return q;
+      });
+      setLeads(result.data as CrmLead[]);
+    } catch (err: any) {
+      pushToast("error", "Lead load failed", err?.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase, fetchPages, rangePreset, debouncedSearch, pushToast]);
+
+  const fetchModeration = useCallback(async () => {
+    setModerationLoading(true);
+    try {
+      const ordRes = await fetchPages(() =>
+        supabase
+          .from("orders_v2")
+          .select(
+            "id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, pending_amount, notes, created_at, updated_at, enrollment_id, leads_id, desk_review_events(id,activity,changes)"
+          )
+          .eq("deleted", false)
+          .is("desk_review_events.resolution", null)
+          .or(
+            "notes.ilike.%Update Request%,notes.ilike.%Added by Priya Mam%,desk_review_events.not.is.null"
+          )
+          .order("created_at", { ascending: false })
+          .order("id")
+      );
+
+      // Keep ALL unresolved moderation requests regardless of age; fetch ONLY their linked bookings
+      const candidateOrders = ((ordRes.data || []) as OrderRow[]).filter(
+        (o) => parsePendingChangeRequest(o) !== null
+      );
+
+      const enrIds = Array.from(
+        new Set(
+          candidateOrders
+            .map((o) => o.enrollment_id)
+            .filter((id): id is string => typeof id === "string" && id.length > 0)
+        )
+      );
+      const physIds = Array.from(
+        new Set(
+          candidateOrders
+            .map((o) => o.leads_id)
+            .filter((id): id is string => typeof id === "string" && id.length > 0)
+        )
+      );
+
+      const [enrRes, physRes, batchesRes, physicalCoursesRes] = await Promise.all([
+        enrIds.length > 0
+          ? supabase
+              .from("enrollments_v2")
+              .select("id, full_name, email, whatsapp_number, is_confirmed, batch_id, course_batches_v2(id, syllabus_id, batch_no)")
+              .eq("deleted", false)
+              .in("id", enrIds)
+          : Promise.resolve({ data: [], error: null }),
+        physIds.length > 0
+          ? supabase
+              .from("physical_leads")
+              .select("id, full_name, email, phone, batch_no, course_id, is_confirmed, status, discount_price, booking_amount")
+              .eq("deleted", false)
+              .in("id", physIds)
+          : Promise.resolve({ data: [], error: null }),
+        enrIds.length > 0
+          ? supabase
+              .from("course_batches_v2")
+              .select("id, syllabus_id, batch_no")
+              .order("id")
+          : Promise.resolve({ data: [], error: null }),
+        physIds.length > 0
+          ? supabase.from("physicalcourses").select("id,batch_no").order("id")
+          : Promise.resolve({ data: [], error: null }),
+      ]);
 
       const enrById = new Map<
         string,
         { booking: ReviewedBooking; is_confirmed: boolean; batch_no: number | null; syllabus_id: number | null }
       >();
-      const enrBatchMap = new Map<string, string>();
       (enrRes.data || []).forEach((e: any) => {
         const rel = Array.isArray(e.course_batches_v2)
           ? e.course_batches_v2[0]
           : e.course_batches_v2;
         if (e.id) {
           enrById.set(String(e.id), {
-            booking: { id: e.id, name: e.full_name, email: e.email, phone: e.whatsapp_number,
-              batch: e.batch_id, confirmed: !!e.is_confirmed },
+            booking: {
+              id: e.id,
+              name: e.full_name,
+              email: e.email,
+              phone: e.whatsapp_number,
+              batch: e.batch_id,
+              confirmed: !!e.is_confirmed,
+            },
             is_confirmed: !!e.is_confirmed,
             batch_no: rel?.batch_no ?? null,
             syllabus_id: rel?.syllabus_id ?? null,
           });
-        }
-        const ph = normalizePhoneDigits(e.whatsapp_number);
-        if (ph && rel?.syllabus_id != null) {
-          const batchLabel =
-            rel.batch_name ||
-            rel.name ||
-            rel.title ||
-            rel.batch_code ||
-            (rel.batch_no != null ? `Batch ${rel.batch_no}` : null) ||
-            (rel.id != null ? `Batch #${rel.id}` : "—");
-          enrBatchMap.set(`${ph}::${rel.syllabus_id}`, String(batchLabel));
         }
       });
 
@@ -1316,26 +1412,136 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         string,
         { booking: ReviewedBooking; is_confirmed: boolean; batch_no: number | null }
       >();
-      const physBatchMap = new Map<string, string>();
       (physRes.data || []).forEach((p: any) => {
         if (p.id) {
           physById.set(String(p.id), {
-            booking: { id: p.id, name: p.full_name, email: p.email, phone: p.phone,
-              batch: p.batch_no, course: p.course_id, confirmed: !!p.is_confirmed,
-              status: p.status, fee: p.discount_price, deposit: p.booking_amount },
+            booking: {
+              id: p.id,
+              name: p.full_name,
+              email: p.email,
+              phone: p.phone,
+              batch: p.batch_no,
+              course: p.course_id,
+              confirmed: !!p.is_confirmed,
+              status: p.status,
+              fee: p.discount_price,
+              deposit: p.booking_amount,
+            },
             is_confirmed: !!p.is_confirmed,
             batch_no: p.batch_no ?? null,
           });
         }
+      });
+
+      const physicalBatches = new Map<string, Set<number>>();
+      for (const row of [
+        ...((physicalCoursesRes.data as any[]) || []),
+        ...((physRes.data as any[]) || []),
+      ]) {
+        const course = row.course_id ?? row.id;
+        if (!row.batch_no) continue;
+        if (!physicalBatches.has(course)) physicalBatches.set(course, new Set());
+        physicalBatches.get(course)!.add(row.batch_no);
+      }
+
+      const batchesList = ((batchesRes.data as CourseBatchRef[]) || []);
+      const enrichedOrders: OrderRow[] = candidateOrders.map((o) => {
+        if (o.enrollment_id && enrById.has(String(o.enrollment_id))) {
+          const linked = enrById.get(String(o.enrollment_id))!;
+          return {
+            ...o,
+            booking: linked.booking,
+            batches: batchesList
+              .filter((b) => b.syllabus_id === linked.syllabus_id && b.batch_no)
+              .map((b) => b.batch_no!)
+              .sort((a, b) => a - b),
+            linked_type: "online",
+            linked_is_confirmed: linked.is_confirmed,
+            linked_batch_no: linked.batch_no,
+            linked_syllabus_id: linked.syllabus_id,
+          };
+        }
+        if (o.leads_id && physById.has(String(o.leads_id))) {
+          const linked = physById.get(String(o.leads_id))!;
+          return {
+            ...o,
+            booking: linked.booking,
+            batches: Array.from(
+              physicalBatches.get(linked.booking.course!) ?? []
+            ).sort((a, b) => a - b),
+            linked_type: "physical",
+            linked_is_confirmed: linked.is_confirmed,
+            linked_batch_no: linked.batch_no,
+            linked_syllabus_id: null,
+          };
+        }
+        return {
+          ...o,
+          linked_type: null,
+          linked_is_confirmed: false,
+          linked_batch_no: null,
+          linked_syllabus_id: null,
+        };
+      });
+
+      setCourseBatches(batchesList);
+      setOrders(enrichedOrders);
+      setModerationLoaded(true);
+    } catch (err: any) {
+      pushToast("error", "Moderation load failed", err?.message);
+    } finally {
+      setModerationLoading(false);
+    }
+  }, [supabase, fetchPages, pushToast]);
+
+  const fetchDuplicates = useCallback(async () => {
+    setDuplicatesLoading(true);
+    try {
+      const [allLeadsRes, enrRes, physRes] = await Promise.all([
+        fetchPages(() =>
+          supabase
+            .from("crm_leads")
+            .select("id,name,phone_number,course_id,interested_course_ids,lead_status,created_at")
+            .order("id", { ascending: false })
+        ),
+        fetchPages(() =>
+          supabase
+            .from("enrollments_v2")
+            .select("id, whatsapp_number, course_batches_v2(id, syllabus_id, batch_no)")
+            .eq("deleted", false)
+            .order("id")
+        ),
+        fetchPages(() =>
+          supabase
+            .from("physical_leads")
+            .select("id, phone, course_id, course_code, batch_no")
+            .eq("deleted", false)
+            .order("id")
+        ),
+      ]);
+
+      const cMap = new Map<number, string>();
+      courses.forEach((c) => cMap.set(c.id, c.name));
+
+      const enrBatchMap = new Map<string, string>();
+      (enrRes.data || []).forEach((e: any) => {
+        const rel = Array.isArray(e.course_batches_v2)
+          ? e.course_batches_v2[0]
+          : e.course_batches_v2;
+        const ph = normalizePhoneDigits(e.whatsapp_number);
+        if (ph && rel?.syllabus_id != null) {
+          const batchLabel =
+            rel.batch_no != null ? `Batch ${rel.batch_no}` : `Batch #${rel.id}`;
+          enrBatchMap.set(`${ph}::${rel.syllabus_id}`, String(batchLabel));
+        }
+      });
+
+      const physBatchMap = new Map<string, string>();
+      (physRes.data || []).forEach((p: any) => {
         const ph = normalizePhoneDigits(p.phone);
         if (!ph) return;
         const batchLabel =
-          p.batch_name ||
-          p.batch ||
-          (p.batch_no != null ? `Batch ${p.batch_no}` : null) ||
-          p.shift ||
-          p.preferred_time ||
-          "Physical";
+          p.batch_no != null ? `Batch ${p.batch_no}` : "Physical";
         if (p.course_id != null) {
           physBatchMap.set(`${ph}::${p.course_id}`, String(batchLabel));
         }
@@ -1344,58 +1550,8 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         }
       });
 
-      const physicalBatches = new Map<string, Set<number>>();
-      for (const row of [...physicalCourses.data, ...physRes.data]) {
-        const course = row.course_id ?? row.id;
-        if (!row.batch_no) continue;
-        if (!physicalBatches.has(course)) physicalBatches.set(course, new Set());
-        physicalBatches.get(course)!.add(row.batch_no);
-      }
-      const enrichedOrders: OrderRow[] = ((ordRes.data || []) as OrderRow[]).map(
-        (o) => {
-          if (o.enrollment_id && enrById.has(String(o.enrollment_id))) {
-            const linked = enrById.get(String(o.enrollment_id))!;
-            return {
-              ...o,
-              booking: linked.booking,
-              batches: (batchesRes.data as CourseBatchRef[])
-                .filter(b => b.syllabus_id === linked.syllabus_id && b.batch_no)
-                .map(b => b.batch_no!).sort((a,b) => a-b),
-              linked_type: "online",
-              linked_is_confirmed: linked.is_confirmed,
-              linked_batch_no: linked.batch_no,
-              linked_syllabus_id: linked.syllabus_id,
-            };
-          }
-          if (o.leads_id && physById.has(String(o.leads_id))) {
-            const linked = physById.get(String(o.leads_id))!;
-            return {
-              ...o,
-              booking: linked.booking,
-              batches: Array.from(physicalBatches.get(linked.booking.course!) ?? []).sort((a,b) => a-b),
-              linked_type: "physical",
-              linked_is_confirmed: linked.is_confirmed,
-              linked_batch_no: linked.batch_no,
-              linked_syllabus_id: null,
-            };
-          }
-          return {
-            ...o,
-            linked_type: null,
-            linked_is_confirmed: false,
-            linked_batch_no: null,
-            linked_syllabus_id: null,
-          };
-        }
-      );
-
-      setLeads(allLeads);
-      setCourses(courseList);
-      setCourseBatches((batchesRes.data || []) as CourseBatchRef[]);
-      setOrders(enrichedOrders);
-
       const foundDups: DuplicateCandidate[] = [];
-      allLeads.forEach((lead) => {
+      ((allLeadsRes.data || []) as CrmLead[]).forEach((lead) => {
         const ph = normalizePhoneDigits(lead.phone_number);
         if (!ph) return;
         const cids = Array.from(
@@ -1427,16 +1583,47 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         }
       });
       setDuplicates(foundDups);
+      setDuplicatesLoaded(true);
     } catch (err: any) {
-      pushToast("error", "Load failed", err?.message);
+      pushToast("error", "Duplicates load failed", err?.message);
     } finally {
-      setLoading(false);
+      setDuplicatesLoading(false);
     }
-  }, [supabase, fetchAllLeads, fetchPages, pushToast]);
+  }, [supabase, fetchPages, courses, pushToast]);
 
+  const fetchAll = useCallback(async () => {
+    if (activeTab === "moderation") {
+      await fetchModeration();
+    } else if (activeTab === "duplicates") {
+      await fetchDuplicates();
+    } else {
+      await fetchLeads();
+    }
+  }, [activeTab, fetchLeads, fetchModeration, fetchDuplicates]);
+
+  // 1. Load courses once on mount
   useEffect(() => {
-    fetchAll();
-  }, [fetchAll]);
+    void fetchCourses();
+  }, [fetchCourses]);
+
+  // 2. Load leads for active date range (defaults to today in Nepal time) or explicit historical search
+  useEffect(() => {
+    void fetchLeads();
+  }, [fetchLeads]);
+
+  // 3. Lazy-load Moderation ONLY when Moderation tab is opened
+  useEffect(() => {
+    if (activeTab === "moderation" && !moderationLoaded) {
+      void fetchModeration();
+    }
+  }, [activeTab, moderationLoaded, fetchModeration]);
+
+  // 4. Lazy-load Duplicates ONLY when Duplicates tab is opened
+  useEffect(() => {
+    if (activeTab === "duplicates" && !duplicatesLoaded) {
+      void fetchDuplicates();
+    }
+  }, [activeTab, duplicatesLoaded, fetchDuplicates]);
 
   const courseMap = useMemo(() => {
     const m = new Map<number, string>();
@@ -1478,7 +1665,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   }, [leads, courseFilter, statusFilter]);
 
   const rangedLeads = useMemo(() => {
-    if (bounds.isAll) return courseStatusLeads;
+    if (bounds.isAll || debouncedSearch) return courseStatusLeads;
     return courseStatusLeads.filter((l) => {
       const hasNoteInRange = (l.call_notes || []).some((n) =>
         inRange(n.created_at)
@@ -1487,7 +1674,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         hasNoteInRange || inRange(l.updated_at) || inRange(l.created_at)
       );
     });
-  }, [courseStatusLeads, bounds.isAll, inRange]);
+  }, [courseStatusLeads, bounds.isAll, debouncedSearch, inRange]);
 
   const kpi = useMemo(() => {
     const todayStr = ktmDateStr(new Date());
@@ -1729,8 +1916,8 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           throw new Error("Name, phone and order name are required.");
         }
 
-        if (req.order.enrollment_id && !address) {
-          throw new Error("Email is required for online enrollment.");
+        if (address && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+          throw new Error("Enter a valid email address or leave it blank.");
         }
 
         if (req.order.enrollment_id && req.order.leads_id) {
@@ -1985,8 +2172,18 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           <option value="enrolled">Enrolled</option>
         </select>
 
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search all leads (name or phone)…"
+          className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] px-3 py-2 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#1B3B8B] min-w-[180px]"
+        />
+
         <span className="ml-auto text-[10px] sm:text-[11px] font-bold text-[#5A6A85] tabular-nums whitespace-nowrap">
-          {bounds.isAll
+          {debouncedSearch
+            ? `Search: "${debouncedSearch}" (All History)`
+            : bounds.isAll
             ? "All Time"
             : `${formatBsDate(bounds.start)} → ${formatBsDate(bounds.end)}`}
         </span>
@@ -2097,10 +2294,13 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
             { id: "overview", label: "Insights" },
             {
               id: "moderation",
-              label: `Moderation (${changeRequests.length})`,
+              label: moderationLoaded ? `Moderation (${changeRequests.length})` : "Moderation",
             },
             { id: "commission", label: "Priya Mam Commission" },
-            { id: "duplicates", label: `Duplicates (${duplicates.length})` },
+            {
+              id: "duplicates",
+              label: duplicatesLoaded ? `Duplicates (${duplicates.length})` : "Duplicates",
+            },
           ] as const
         ).map((t) => (
           <button
@@ -2118,7 +2318,14 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
       </div>
 
       {/* TAB 1: INSIGHTS */}
-      {activeTab === "commission" && <CommissionDashboard registrar onSettled={fetchAll} />}
+      {activeTab === "commission" && (
+        <CommissionDashboard
+          registrar
+          onSettled={async () => {
+            if (moderationLoaded) await fetchModeration();
+          }}
+        />
+      )}
       {activeTab === "overview" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
           <div className="rounded-xl sm:rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#1B3B8B] bg-white p-3.5 sm:p-5 space-y-4 shadow-2xs min-w-0">

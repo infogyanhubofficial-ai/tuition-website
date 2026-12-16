@@ -9,7 +9,7 @@ import CommissionDashboard from "@/components/CommissionDashboard";
  */
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { createClient, saveEntry, setCrmShowAll } from '@/lib/admissions-client';
+import { createClient, saveEntry, setCrmShowAll, getLastCrmFullCount } from '@/lib/admissions-client';
 import { deskFields } from '@/lib/admissions-fields';
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -156,6 +156,7 @@ interface AdmissionOnlineCourse {
   title: string;
   fee: number;
   discount: number;
+  is_active: boolean;
   created_at: string;
 }
 
@@ -164,6 +165,7 @@ interface AdmissionCourseBatch {
   course_id: string;
   course_name: string;
   batch_no: number;
+  start_datetime?: string | null;
   created_at?: string;
 }
 
@@ -176,6 +178,7 @@ interface AdmissionPhysicalCourse {
   price: number;
   discount_price: number | null;
   batch_no: number | null;
+  is_active: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -280,8 +283,8 @@ interface DashboardStats {
 }
 
 const PAGE_SIZE = 50;
-const INITIAL_LEAD_LIMIT = 2500;
-const SEVENTY_FIVE_DAYS_MS = 75 * 24 * 60 * 60 * 1000;
+const INITIAL_LEAD_LIMIT = 2000;
+const ADMISSIONS_MAX_LATEST_BATCHES = 3;
 
 function toTimestamp(dateStr?: string | null): number {
   if (!dateStr) return 0;
@@ -685,22 +688,28 @@ function AdmissionNotes({ notes }: { notes: string }) {
 
 function CourseMultiSelect({
   courses,
+  activeCourseIds,
   selected,
   onChange,
   placeholder,
   addNewToFront = false,
 }: {
   courses: SyllabusRef[];
+  activeCourseIds?: Set<number>;
   selected: number[];
   onChange: (ids: number[]) => void;
   placeholder: string;
   addNewToFront?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [showOthers, setShowOthers] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+        setShowOthers(false);
+      }
     };
     document.addEventListener("mousedown", onClick);
     return () => document.removeEventListener("mousedown", onClick);
@@ -714,10 +723,52 @@ function CourseMultiSelect({
         : [...selected, id]
     );
   };
+  const hasActiveFilter = activeCourseIds && activeCourseIds.size > 0;
+  const primaryCourses = hasActiveFilter
+    ? courses.filter((c) => activeCourseIds.has(c.id))
+    : courses;
+  const otherCourses = hasActiveFilter
+    ? courses.filter((c) => !activeCourseIds.has(c.id))
+    : [];
+  const renderCourseRow = (c: SyllabusRef) => {
+    const active = selected.includes(c.id);
+    return (
+      <button
+        key={c.id}
+        type="button"
+        onClick={() => toggle(c.id)}
+        className={cn(
+          "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-slate-50",
+          TX.body,
+          "text-slate-700"
+        )}
+      >
+        <span
+          className={cn(
+            "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+            active
+              ? "border-[var(--c-blue)] bg-[var(--c-blue)]"
+              : "border-slate-300"
+          )}
+        >
+          {active && (
+            <Check size={11} className="text-white" strokeWidth={3} />
+          )}
+        </span>
+        <span className="truncate">{c.name}</span>
+      </button>
+    );
+  };
   return (
     <div className="relative w-full" ref={ref}>
       <button
-        onClick={() => setOpen(!open)}
+        type="button"
+        onClick={() => {
+          setOpen((prev) => {
+            if (prev) setShowOthers(false);
+            return !prev;
+          });
+        }}
         className={cn(
           "flex h-8 w-full items-center gap-2 rounded-[var(--radius-control)] border px-2.5 bg-white transition-colors duration-150",
           TX.dense,
@@ -752,36 +803,36 @@ function CourseMultiSelect({
                 No courses found
               </p>
             )}
-            {courses.map((c) => {
-              const active = selected.includes(c.id);
-              return (
+            {primaryCourses.map(renderCourseRow)}
+            {otherCourses.length > 0 && (
+              <div className="mt-1 border-t border-slate-100 pt-1">
                 <button
-                  key={c.id}
-                  onClick={() => toggle(c.id)}
+                  type="button"
+                  onClick={() => setShowOthers((v) => !v)}
                   className={cn(
-                    "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-slate-50",
-                    TX.body,
-                    "text-slate-700"
+                    "flex w-full items-center justify-between rounded px-2 py-1.5 text-left font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-700",
+                    TX.dense
                   )}
                 >
-                  <span
+                  <span>Others ({otherCourses.length})</span>
+                  <ChevronDown
+                    size={ICON.sm}
                     className={cn(
-                      "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                      active
-                        ? "border-[var(--c-blue)] bg-[var(--c-blue)]"
-                        : "border-slate-300"
+                      "transition-transform duration-150",
+                      showOthers && "rotate-180"
                     )}
-                  >
-                    {active && (
-                      <Check size={11} className="text-white" strokeWidth={3} />
-                    )}
-                  </span>
-                  <span className="truncate">{c.name}</span>
+                  />
                 </button>
-              );
-            })}
+                {showOthers && (
+                  <div className="mt-0.5 space-y-0.5">
+                    {otherCourses.map(renderCourseRow)}
+                  </div>
+                )}
+              </div>
+            )}
             {selected.length > 0 && (
               <button
+                type="button"
                 onClick={() => onChange([])}
                 className={cn(
                   TX.dense,
@@ -1577,7 +1628,7 @@ function AdmissionsView({
   const [newPaid, setNewPaid] = useState<number>(0);
   const [savingAdd, setSavingAdd] = useState(false);
 
-  const cutoffTs = useMemo(() => Date.now() - SEVENTY_FIVE_DAYS_MS, []);
+  const [showOtherCourses, setShowOtherCourses] = useState(false);
 
   const fetchAdmissionData = useCallback(async () => {
     setLoading(true);
@@ -1680,6 +1731,7 @@ function AdmissionsView({
         title: c.name || c.title || "Untitled Course",
         fee: Number(c.fee ?? 0),
         discount: Number(c.discount ?? 0),
+        is_active: Boolean(c.is_active),
         created_at: c.created_at,
       })
     );
@@ -1690,6 +1742,7 @@ function AdmissionsView({
         course_id: b.syllabus_id?.toString() || String(b.course_id || ""),
         course_name: b.course_name || "",
         batch_no: Number(b.batch_no),
+        start_datetime: b.start_datetime ?? null,
         created_at: b.created_at,
       })
     );
@@ -1710,6 +1763,7 @@ function AdmissionsView({
           c.batch_no !== null && c.batch_no !== undefined
             ? Number(c.batch_no)
             : null,
+        is_active: Boolean(c.is_active),
         created_at: c.created_at,
         updated_at: c.updated_at || c.created_at,
       })
@@ -1857,17 +1911,18 @@ function AdmissionsView({
     onSwitchDesk(nextDesk);
     setSelectedCourseId(null);
     setSelectedBatch(null);
+    setShowOtherCourses(false);
     setSearchQuery("");
   };
 
-  // Activity-based sorting + 75-day filter (mirrors BookingsManager)
-  const visibleOnlineCourses = useMemo(() => {
+  // Dynamic Active vs Hidden course split driven by Batch Management is_active status
+  const { activeOnlineCourses, otherOnlineCourses } = useMemo(() => {
     const withActivity = onlineCourses.map((course) => {
       const cEnrs = onlineEntries.filter((e) => e.course_id === course.id);
       const cBatches = courseBatches.filter((b) => b.course_id === course.id);
       let latestTs = toTimestamp(course.created_at);
       cBatches.forEach((b) => {
-        latestTs = Math.max(latestTs, toTimestamp(b.created_at));
+        latestTs = Math.max(latestTs, toTimestamp(b.start_datetime), toTimestamp(b.created_at));
       });
       cEnrs.forEach((e) => {
         latestTs = Math.max(
@@ -1879,14 +1934,14 @@ function AdmissionsView({
       });
       return { course, latestTs };
     });
+    const sorted = withActivity.sort((a, b) => b.latestTs - a.latestTs).map((x) => x.course);
+    return {
+      activeOnlineCourses: sorted.filter((c) => c.is_active),
+      otherOnlineCourses: sorted.filter((c) => !c.is_active),
+    };
+  }, [onlineCourses, onlineEntries, courseBatches]);
 
-    return withActivity
-      .filter((item) => showAllTime || isWithinRecentWindow(item.latestTs, cutoffTs))
-      .sort((a, b) => b.latestTs - a.latestTs)
-      .map((item) => item.course);
-  }, [onlineCourses, onlineEntries, courseBatches, showAllTime, cutoffTs]);
-
-  const visiblePhysicalCourses = useMemo(() => {
+  const { activePhysicalCourses, otherPhysicalCourses } = useMemo(() => {
     const withActivity = physicalCourses.map((course) => {
       const cLeads = physicalEntries.filter(
         (l) =>
@@ -1907,12 +1962,12 @@ function AdmissionsView({
       });
       return { course, latestTs };
     });
-
-    return withActivity
-      .filter((item) => showAllTime || isWithinRecentWindow(item.latestTs, cutoffTs))
-      .sort((a, b) => b.latestTs - a.latestTs)
-      .map((item) => item.course);
-  }, [physicalCourses, physicalEntries, showAllTime, cutoffTs]);
+    const sorted = withActivity.sort((a, b) => b.latestTs - a.latestTs).map((x) => x.course);
+    return {
+      activePhysicalCourses: sorted.filter((c) => c.is_active),
+      otherPhysicalCourses: sorted.filter((c) => !c.is_active),
+    };
+  }, [physicalCourses, physicalEntries]);
 
   const selectedOnlineCourse = useMemo(
     () =>
@@ -2000,41 +2055,31 @@ function AdmissionsView({
       });
   }, [desk, onlineEntries, physicalEntries, physicalCourses]);
 
-  // Batches for selected course (filtered to 75-day window unless showAllTime is active)
+  // Latest 3 batches per course (Priya Mam Admissions only — no 75-day restriction)
   const availableBatches = useMemo(() => {
     if (!selectedCourseId) return [];
 
     if (desk === "online") {
-      const allBatchNums = Array.from(
-        new Set([
-          ...courseBatches
-            .filter((b) => b.course_id === selectedCourseId)
-            .map((b) => b.batch_no),
-          ...entriesForSelectedCourse
-            .filter((e) => e.batch_no !== null)
-            .map((e) => e.batch_no as number),
-        ])
-      ).sort((a, b) => b - a);
-
-      return allBatchNums.filter((bNo) => {
-        if (showAllTime) return true;
-        const bObj = courseBatches.find(
-          (b) => b.course_id === selectedCourseId && b.batch_no === bNo
-        );
-        const bEnrs = entriesForSelectedCourse.filter(
-          (e) => e.batch_no === bNo
-        );
-        let latestTs = toTimestamp(bObj?.created_at);
-        bEnrs.forEach((e) => {
-          latestTs = Math.max(
-            latestTs,
-            toTimestamp(e.created_at),
-            toTimestamp(e.updated_at),
-            toTimestamp(e.order_updated_at)
-          );
+      const courseBatchMeta = new Map<number, number>();
+      courseBatches
+        .filter((b) => b.course_id === selectedCourseId && Number.isFinite(b.batch_no))
+        .forEach((b) => {
+          const ts = Math.max(toTimestamp(b.start_datetime), toTimestamp(b.created_at));
+          courseBatchMeta.set(b.batch_no, Math.max(courseBatchMeta.get(b.batch_no) ?? 0, ts));
         });
-        return isWithinRecentWindow(latestTs, cutoffTs);
-      });
+      entriesForSelectedCourse
+        .filter((e) => e.batch_no !== null)
+        .forEach((e) => {
+          const bNo = e.batch_no as number;
+          if (!courseBatchMeta.has(bNo)) {
+            courseBatchMeta.set(bNo, toTimestamp(e.created_at));
+          }
+        });
+
+      return Array.from(courseBatchMeta.entries())
+        .sort((a, b) => (b[0] !== a[0] ? b[0] - a[0] : b[1] - a[1]))
+        .slice(0, ADMISSIONS_MAX_LATEST_BATCHES)
+        .map(([bNo]) => bNo);
     }
 
     const phys = selectedPhysicalCourse;
@@ -2049,53 +2094,19 @@ function AdmissionsView({
       .filter((b): b is number => typeof b === "number")
       .sort((a, b) => b - a);
 
-    return allBatchNums.filter((bNo) => {
-      if (showAllTime) return true;
-      const bLeads = entriesForSelectedCourse.filter(
-        (l) => l.batch_no === bNo
-      );
-      let latestTs =
-        phys?.batch_no === bNo
-          ? Math.max(
-              toTimestamp(phys.updated_at),
-              toTimestamp(phys.created_at)
-            )
-          : 0;
-      bLeads.forEach((l) => {
-        latestTs = Math.max(
-          latestTs,
-          toTimestamp(l.created_at),
-          toTimestamp(l.updated_at),
-          toTimestamp(l.order_updated_at)
-        );
-      });
-      return isWithinRecentWindow(latestTs, cutoffTs);
-    });
+    return allBatchNums.slice(0, ADMISSIONS_MAX_LATEST_BATCHES);
   }, [
     desk,
     selectedCourseId,
     selectedPhysicalCourse,
     courseBatches,
     entriesForSelectedCourse,
-    showAllTime,
-    cutoffTs,
   ]);
 
   const showUnassigned = useMemo(() => {
     const unassigned = entriesForSelectedCourse.filter((e) => !e.batch_no);
-    if (unassigned.length === 0) return false;
-    if (showAllTime) return true;
-    return unassigned.some((e) =>
-      isWithinRecentWindow(
-        Math.max(
-          toTimestamp(e.created_at),
-          toTimestamp(e.updated_at),
-          toTimestamp(e.order_updated_at)
-        ),
-        cutoffTs
-      )
-    );
-  }, [entriesForSelectedCourse, showAllTime, cutoffTs]);
+    return unassigned.length > 0;
+  }, [entriesForSelectedCourse]);
 
   // Entries inside selected batch
   const batchEntries = useMemo(() => {
@@ -2291,8 +2302,9 @@ function AdmissionsView({
       return;
     }
 
-    if (desk === "online" && !newEmail.trim()) {
-      alert("Email is required for an online admission.");
+    const trimmedEmail = newEmail.trim();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      alert("Please enter a valid email address, or leave it blank.");
       return;
     }
     if (submission.current.busy) return;
@@ -2397,21 +2409,6 @@ function AdmissionsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setShowAllTime((prev) => !prev)}
-            className={cn(
-              BTN_GHOST_CLS,
-              TX.dense,
-              "h-8 px-3",
-              showAllTime &&
-                "border-[var(--c-navy)] bg-[var(--c-navy)] text-white hover:bg-[var(--c-navy)]/90"
-            )}
-            title="Toggle between last 75 days of active courses/batches and all-time history"
-          >
-            <Clock size={ICON.sm} />
-            {showAllTime ? "Showing All Time" : "Show All Time"}
-          </button>
-
           <div className="flex rounded-[var(--radius-control)] border border-slate-200 bg-slate-50 p-1">
             <button
               onClick={() => handleSelectDesk("online")}
@@ -2484,8 +2481,12 @@ function AdmissionsView({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {(desk === "online"
-              ? visibleOnlineCourses
-              : visiblePhysicalCourses
+              ? showOtherCourses
+                ? [...activeOnlineCourses, ...otherOnlineCourses]
+                : activeOnlineCourses
+              : showOtherCourses
+              ? [...activePhysicalCourses, ...otherPhysicalCourses]
+              : activePhysicalCourses
             ).map((c) => (
               <button
                 key={c.id}
@@ -2494,7 +2495,10 @@ function AdmissionsView({
                   setSelectedBatch(null);
                   setSearchQuery("");
                 }}
-                className="group flex flex-col items-start justify-between rounded-[var(--radius-card)] border border-slate-200 bg-white p-5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--c-blue)] hover:shadow-md"
+                className={cn(
+                  "group flex flex-col items-start justify-between rounded-[var(--radius-card)] border bg-white p-5 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--c-blue)] hover:shadow-md",
+                  c.is_active ? "border-slate-200" : "border-dashed border-slate-300 bg-slate-50/60"
+                )}
               >
                 <div className="flex w-full items-center justify-between">
                   <span
@@ -2511,17 +2515,29 @@ function AdmissionsView({
                       <Building2 size={18} />
                     )}
                   </span>
-                  <span
-                    className={cn(
-                      TX.micro,
-                      "rounded-full px-2.5 py-0.5 font-semibold uppercase tracking-wide ring-1 ring-inset",
-                      desk === "online"
-                        ? "bg-sky-50 text-sky-700 ring-sky-200"
-                        : "bg-orange-50 text-[var(--c-accent)] ring-orange-200"
+                  <div className="flex items-center gap-1.5">
+                    {!c.is_active && (
+                      <span
+                        className={cn(
+                          TX.micro,
+                          "rounded-full bg-slate-200/80 px-2 py-0.5 font-semibold text-slate-600"
+                        )}
+                      >
+                        Hidden
+                      </span>
                     )}
-                  >
-                    {desk === "online" ? "Online" : "Physical"}
-                  </span>
+                    <span
+                      className={cn(
+                        TX.micro,
+                        "rounded-full px-2.5 py-0.5 font-semibold uppercase tracking-wide ring-1 ring-inset",
+                        desk === "online"
+                          ? "bg-sky-50 text-sky-700 ring-sky-200"
+                          : "bg-orange-50 text-[var(--c-accent)] ring-orange-200"
+                      )}
+                    >
+                      {desk === "online" ? "Online" : "Physical"}
+                    </span>
+                  </div>
                 </div>
                 <div className="mt-4">
                   <p
@@ -2546,16 +2562,46 @@ function AdmissionsView({
               </button>
             ))}
 
+            {(desk === "online" ? otherOnlineCourses : otherPhysicalCourses)
+              .length > 0 && (
+              <div className="col-span-full flex justify-start pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowOtherCourses((prev) => !prev)}
+                  className={cn(
+                    BTN_GHOST_CLS,
+                    TX.dense,
+                    "h-9 px-3.5",
+                    showOtherCourses &&
+                      "border-[var(--c-blue)] bg-[var(--c-blue-soft)] text-[var(--c-blue)]"
+                  )}
+                >
+                  <ChevronDown
+                    size={ICON.sm}
+                    className={cn(
+                      "transition-transform duration-150",
+                      showOtherCourses && "rotate-180"
+                    )}
+                  />
+                  {showOtherCourses
+                    ? "Hide Others"
+                    : `Others (${
+                        (desk === "online"
+                          ? otherOnlineCourses
+                          : otherPhysicalCourses
+                        ).length
+                      })`}
+                </button>
+              </div>
+            )}
+
             {(desk === "online"
-              ? visibleOnlineCourses
-              : visiblePhysicalCourses
-            ).length === 0 && (
+              ? activeOnlineCourses.length === 0 && otherOnlineCourses.length === 0
+              : activePhysicalCourses.length === 0 && otherPhysicalCourses.length === 0) && (
               <div className="col-span-full rounded-[var(--radius-card)] border border-slate-200 bg-white py-16 text-center">
                 <Inbox size={26} className="mx-auto mb-2 text-slate-300" />
                 <p className={cn(TX.body, "font-medium text-slate-500")}>
-                  {showAllTime
-                    ? `No ${desk} courses found.`
-                    : `No ${desk} courses with activity in the last 75 days. Click "Show All Time" to view older courses.`}
+                  No {desk} courses found.
                 </p>
               </div>
             )}
@@ -2715,9 +2761,7 @@ function AdmissionsView({
               <div className="col-span-full rounded-[var(--radius-card)] border border-slate-200 bg-white py-14 text-center">
                 <Inbox size={26} className="mx-auto mb-2 text-slate-300" />
                 <p className={cn(TX.body, "font-medium text-slate-500")}>
-                  {showAllTime
-                    ? "No batches found for this course."
-                    : 'No batches with activity in the last 75 days. Click "Show All Time" to view older batches.'}
+                  No batches found for this course.
                 </p>
               </div>
             )}
@@ -3266,7 +3310,7 @@ function AdmissionsView({
                         "mb-1 block font-semibold uppercase text-slate-500"
                       )}
                     >
-                      Email {desk === "online" ? "(required)" : "(optional)"}
+                      Email (optional)
                     </label>
                     <input
                       type="email"
@@ -3478,6 +3522,8 @@ export default function CrmLeadsDashboard() {
 
   const [leads, setLeads] = useState<CrmLead[]>([]);
   const [courses, setCourses] = useState<SyllabusRef[]>([]);
+  const [activeCourseIds, setActiveCourseIds] = useState<Set<number>>(new Set());
+  const [fullLeadCount, setFullLeadCount] = useState<number>(0);
   const coursesRef = useRef<SyllabusRef[]>([]);
   coursesRef.current = courses;
   const leadsAbortRef = useRef<AbortController | null>(null);
@@ -3548,11 +3594,25 @@ export default function CrmLeadsDashboard() {
   };
 
   const fetchCourses = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("syllabi_v2")
-      .select("id, name, description, online_tutors(name)")
-      .order("name", { ascending: true });
-    if (!error && data) setCourses(data as unknown as SyllabusRef[]);
+    const [syllabiRes, onlineRes] = await Promise.all([
+      supabase
+        .from("syllabi_v2")
+        .select("id, name, description, online_tutors(name)")
+        .order("name", { ascending: true }),
+      loadDeskRows("online_courses_v2"),
+    ]);
+    if (!syllabiRes.error && syllabiRes.data) {
+      setCourses(syllabiRes.data as unknown as SyllabusRef[]);
+    }
+    if (!onlineRes.error && Array.isArray(onlineRes.data)) {
+      const activeSet = new Set<number>();
+      for (const row of onlineRes.data as { syllabus_id?: number; is_active?: boolean }[]) {
+        if (row.is_active && typeof row.syllabus_id === "number") {
+          activeSet.add(row.syllabus_id);
+        }
+      }
+      setActiveCourseIds(activeSet);
+    }
   }, []);
 
   // Auto-remove duplicate CRM leads already present in enrollments_v2 or physical_leads for the same syllabus/course
@@ -3672,7 +3732,14 @@ export default function CrmLeadsDashboard() {
         setLeads([]);
       } else {
         setLeads((data ?? []) as unknown as CrmLead[]);
-        setTotalCount(count ?? 0);
+        const nextCount = count ?? 0;
+        setTotalCount(nextCount);
+        const serverFull = getLastCrmFullCount();
+        if (!showAllLeads && !debouncedSearch && serverFull !== null) {
+          setFullLeadCount(serverFull);
+        } else {
+          setFullLeadCount(nextCount);
+        }
       }
     } catch {
       if (controller.signal.aborted || seq !== leadsSeqRef.current) return;
@@ -3699,6 +3766,7 @@ export default function CrmLeadsDashboard() {
   );
 
   const fetchStats = useCallback(async () => {
+    setCrmShowAll(showAllLeads);
     statsAbortRef.current?.abort();
     const controller = new AbortController();
     statsAbortRef.current = controller;
@@ -3739,7 +3807,7 @@ export default function CrmLeadsDashboard() {
     } catch {
       // Ignored if aborted or transient; never triggers reload loop.
     }
-  }, [buildFilteredCountQuery]);
+  }, [buildFilteredCountQuery, showAllLeads]);
 
   const refreshAll = useCallback(async () => {
     // Automatic CRM deletion disabled.
@@ -4056,8 +4124,8 @@ export default function CrmLeadsDashboard() {
   const getFilterSummary = () => {
     const hasFilters = activeFilterCount > 0 || quickFilter || search.trim();
     if (!hasFilters) {
-      return totalCount > INITIAL_LEAD_LIMIT
-        ? `Showing latest ${INITIAL_LEAD_LIMIT.toLocaleString()} of ${totalCount.toLocaleString()} leads ordered by creation date.`
+      return fullLeadCount > INITIAL_LEAD_LIMIT
+        ? `Showing latest ${INITIAL_LEAD_LIMIT.toLocaleString()} of ${fullLeadCount.toLocaleString()} leads ordered by creation date.`
         : `Showing all ${totalCount.toLocaleString()} leads ordered by creation date.`;
     }
     let text = "You are viewing ";
@@ -4345,7 +4413,6 @@ export default function CrmLeadsDashboard() {
             )}
 
             <button className="shrink-0 rounded-xl bg-orange-500 px-3 py-2 text-sm font-bold text-white" onClick={()=>setCommissionOpen(true)}>My Commission</button>
-            <button className="text-sm font-semibold text-white" onClick={logout}>Log out</button>
             {/* Admission KPI / Mode Card in Header */}
             <button
               onClick={() =>
@@ -4457,6 +4524,7 @@ export default function CrmLeadsDashboard() {
                   <div className="w-52">
                     <CourseMultiSelect
                       courses={courses}
+                      activeCourseIds={activeCourseIds}
                       selected={courseFilter}
                       onChange={setCourseFilter}
                       placeholder="All courses"
@@ -4555,9 +4623,9 @@ export default function CrmLeadsDashboard() {
                       )}
                     </span>{" "}
                     Show All Leads
-                    {!showAllLeads && totalCount > INITIAL_LEAD_LIMIT && (
+                    {!showAllLeads && fullLeadCount > INITIAL_LEAD_LIMIT && (
                       <span className="ml-1 text-[11px] text-slate-400">
-                        ({totalCount.toLocaleString()})
+                        ({fullLeadCount.toLocaleString()})
                       </span>
                     )}
                   </button>
@@ -4838,6 +4906,7 @@ export default function CrmLeadsDashboard() {
                                 <td className="px-2 py-2.5 align-middle">
                                   <CourseMultiSelect
                                     courses={courses}
+                                    activeCourseIds={activeCourseIds}
                                     selected={interestedIds}
                                     onChange={(ids) =>
                                       updateInterestedCourses(lead.id, ids)
@@ -5020,9 +5089,9 @@ export default function CrmLeadsDashboard() {
                 <p className={cn(TX.dense, "font-mono text-slate-500")}>
                   Showing {rangeStart.toLocaleString()}–
                   {rangeEnd.toLocaleString()} of {effectiveTotalCount.toLocaleString()}{" "}
-                  {!showAllLeads && !debouncedSearch && totalCount > INITIAL_LEAD_LIMIT && (
+                  {!showAllLeads && !debouncedSearch && fullLeadCount > INITIAL_LEAD_LIMIT && (
                     <span className="text-slate-400">
-                      (latest {INITIAL_LEAD_LIMIT.toLocaleString()} of {totalCount.toLocaleString()})
+                      (latest {INITIAL_LEAD_LIMIT.toLocaleString()} of {fullLeadCount.toLocaleString()}){" "}
                     </span>
                   )}
                   leads

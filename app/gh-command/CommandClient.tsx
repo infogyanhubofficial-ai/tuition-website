@@ -827,13 +827,15 @@ function useAnalytics(rows: Transaction[], syllabi: Syllabus[]) {
     >();
 
     rows.forEach((t) => {
-      // Do not count OUTSTANDING (due) payments in course/batch overview
-      if (t.accounting_status === "OUTSTANDING") return;
-
       const isAllocatedMarketing = t.category === "MARKETING" && t.is_accounting === false;
+      const isTutorExpense = t.category === "TUTOR_PAYMENT" && t.is_accounting === true;
       const isDirectCoursePnl =
         (t.category === "COURSE_INCOME" || t.category === "TUTOR_PAYMENT") &&
         t.is_accounting === true;
+
+      // Include CURRENT and OUTSTANDING tutor expenses in Course & Batch Analytics;
+      // exclude OUTSTANDING for other categories (e.g. COURSE_INCOME, MARKETING).
+      if (t.accounting_status === "OUTSTANDING" && !isTutorExpense) return;
 
       if (!isAllocatedMarketing && !isDirectCoursePnl) return;
       if (!t.syllabus_id) return;
@@ -1114,7 +1116,8 @@ function BatchAccountSheetModal({
     return allRows
       .filter(
         (r) =>
-          r.accounting_status !== "OUTSTANDING" &&
+          (r.accounting_status !== "OUTSTANDING" ||
+            (r.category === "TUTOR_PAYMENT" && r.is_accounting === true)) &&
           r.syllabus_id === batchItem.syllabusId &&
           r.batch_name === batchItem.batch &&
           ((r.category === "MARKETING" && r.is_accounting === false) ||
@@ -2604,10 +2607,14 @@ function CourseAccountingModal({
                             ))}
                           </Pie>
                           <Tooltip
-                            formatter={(v: any) => money(Number(v))}
-                            contentStyle={{ borderRadius: "8px", fontSize: "10px" }}
+                            formatter={(v: any, name: any) => {
+                              const num = Number(v) || 0;
+                              const total = courseRevenuePie.reduce((s, d) => s + d.value, 0);
+                              const pct = total > 0 ? ((num / total) * 100).toFixed(1) : "0.0";
+                              return [`${money(num)} (${pct}%)`, String(name ?? "")];
+                            }}
+                            contentStyle={{ borderRadius: "8px", fontSize: "11px" }}
                           />
-                          <Legend wrapperStyle={{ fontSize: 9 }} />
                         </RechartsPieChart>
                       </ResponsiveContainer>
                     ) : (
@@ -2639,10 +2646,14 @@ function CourseAccountingModal({
                             ))}
                           </Pie>
                           <Tooltip
-                            formatter={(v: any) => money(Number(v))}
-                            contentStyle={{ borderRadius: "8px", fontSize: "10px" }}
+                            formatter={(v: any, name: any) => {
+                              const num = Number(v) || 0;
+                              const total = courseExpensePie.reduce((s, d) => s + d.value, 0);
+                              const pct = total > 0 ? ((num / total) * 100).toFixed(1) : "0.0";
+                              return [`${money(num)} (${pct}%)`, String(name ?? "")];
+                            }}
+                            contentStyle={{ borderRadius: "8px", fontSize: "11px" }}
                           />
-                          <Legend wrapperStyle={{ fontSize: 9 }} />
                         </RechartsPieChart>
                       </ResponsiveContainer>
                     ) : (
