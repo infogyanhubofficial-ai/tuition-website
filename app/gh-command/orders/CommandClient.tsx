@@ -58,6 +58,7 @@ interface Order {
   leads_id?: string | null;
   bill_no?: string | number | null;
   remaining_amount?: number;
+  admission_confirmed?: boolean | null;
 }
 
 type RangeKey = "today" | "7d" | "30d" | "all" | "custom";
@@ -91,20 +92,56 @@ function useOrders(supabase: any, enabled: boolean) {
 
   const fetchOrders = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("orders_v2")
-      .select("*")
-      .eq("deleted", false)
-      .order("created_at", { ascending: false });
+    const [ordRes, enrRes, leadRes] = await Promise.all([
+      supabase
+        .from("orders_v2")
+        .select("*")
+        .eq("deleted", false)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("enrollments_v2")
+        .select("id, is_confirmed")
+        .eq("deleted", false),
+      supabase
+        .from("physical_leads")
+        .select("id, is_confirmed")
+        .eq("deleted", false),
+    ]);
 
-    if (error) {
-      console.error("Orders Fetch Error:", error);
-    } else if (data) {
-      const normalized: Order[] = data.map((o: any) => {
+    const enrConfirmed = new Map<string, boolean>();
+    (enrRes.data || []).forEach((e: any) => {
+      enrConfirmed.set(String(e.id), Boolean(e.is_confirmed));
+    });
+    const leadConfirmed = new Map<string, boolean>();
+    (leadRes.data || []).forEach((l: any) => {
+      leadConfirmed.set(String(l.id), Boolean(l.is_confirmed));
+    });
+
+    if (ordRes.error) {
+      console.error("Orders Fetch Error:", ordRes.error);
+    } else if (ordRes.data) {
+      const normalized: Order[] = ordRes.data.map((o: any) => {
         const paid = Number(o.paid_amount ?? 0);
         const pending = Number(o.pending_amount ?? 0);
         const locked = Number(o.locked_price ?? 0);
         const screenshots: string[] = o.payment_screenshots || [];
+        const isOnlineLink =
+          ["enrollment", "Online Course"].includes(o.order_type) &&
+          Boolean(o.enrollment_id) &&
+          !o.leads_id;
+        const isPhysicalLink =
+          o.order_type === "Physical Class" &&
+          Boolean(o.leads_id) &&
+          !o.enrollment_id;
+        const admission_confirmed = isOnlineLink
+          ? enrConfirmed.has(String(o.enrollment_id))
+            ? enrConfirmed.get(String(o.enrollment_id))!
+            : null
+          : isPhysicalLink
+            ? leadConfirmed.has(String(o.leads_id))
+              ? leadConfirmed.get(String(o.leads_id))!
+              : null
+            : null;
         return {
           ...o,
           full_name: o.full_name || "N/A",
@@ -127,6 +164,7 @@ function useOrders(supabase: any, enabled: boolean) {
               ? screenshots[screenshots.length - 1]
               : o.screenshot_url || "",
           updated_at: o.updated_at || o.created_at,
+          admission_confirmed,
         };
       });
       setOrders(normalized);
@@ -501,7 +539,14 @@ function OrdersManager({
     });
   }, [data, searchQuery, statusFilter, orderTypeFilter, showAllOrders]);
 
+  const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(null);
+
   const handleManualConfirmation = async (order: Order) => {
+    if (confirmingOrderId) return;
+    if (order.admission_confirmed === true) {
+      alert("Admission is already confirmed.");
+      return;
+    }
     if (order.pending_amount !== 0) {
       alert("Review the pending payment first.");
       return;
@@ -511,6 +556,7 @@ function OrdersManager({
       `Confirm admission for ${order.full_name}? Payment amounts and payment status will remain unchanged.`
     )) return;
 
+    setConfirmingOrderId(order.id);
     try {
       const response = await fetch("/gh-command/confirm-admission", {
         method: "POST",
@@ -520,14 +566,17 @@ function OrdersManager({
           reviewed_at: order.updated_at || order.created_at,
         }),
       });
+      const body = await response.json().catch(() => null);
 
-      if (!response.ok || (await response.json()).ok !== true) {
-        throw new Error();
+      if (!response.ok || body?.ok !== true) {
+        throw new Error(body?.error || "Confirmation failed. Refresh and review the admission.");
       }
 
       alert("Admission confirmed. Payment details unchanged.");
-    } catch {
-      alert("Confirmation failed. Refresh and review the admission.");
+    } catch (err: any) {
+      alert(err?.message || "Confirmation failed. Refresh and review the admission.");
+    } finally {
+      setConfirmingOrderId(null);
     }
 
     refresh();
@@ -778,7 +827,13 @@ function OrdersManager({
   {order.status}
 </div>
 
-{order.pending_amount === 0 &&
+{order.admission_confirmed === true ? (
+  <div className="mt-2 w-full rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-center text-[10px] font-bold text-emerald-700">
+    Admission Confirmed
+  </div>
+) : (
+  order.admission_confirmed === false &&
+  order.pending_amount === 0 &&
   ["pending", "verified"].includes(order.status) &&
   (
     (
@@ -794,12 +849,14 @@ function OrdersManager({
   ) && (
     <button
       type="button"
+      disabled={confirmingOrderId === order.id}
       onClick={() => handleManualConfirmation(order)}
-      className="mt-2 w-full rounded-lg border border-teal-600 px-2 py-2 text-[10px] font-bold text-teal-700 hover:bg-teal-50"
+      className="mt-2 w-full rounded-lg border border-teal-600 px-2 py-2 text-[10px] font-bold text-teal-700 hover:bg-teal-50 disabled:opacity-50"
     >
-      Confirm Admission
+      {confirmingOrderId === order.id ? "Confirming…" : "Confirm Admission"}
     </button>
-  )}
+  )
+)}
                       </div>
                       {order.pending_amount > 0 && (
                         <div className="flex flex-col gap-1 mt-1 border-t border-[#E6E0D2] pt-2">

@@ -48,6 +48,9 @@ function crmFilter(key: string, value: string) {
           iso.test(value.slice(value.indexOf("gte.") + 4, -1))) ||
         /^\(course_id\.in\.\((\d{1,10}(?:,\d{1,10})*)\),interested_course_ids\.ov\.\{\1\}\)$/.test(
           value,
+        ) ||
+        /^\(name\.ilike\.\*[^(),*\\\x00-\x1f]{1,100}\*,phone_number\.ilike\.\*[^(),*\\\x00-\x1f]{1,100}\*(?:,course_id\.in\.\(\d{1,10}(?:,\d{1,10})*\))?\)$/.test(
+          value,
         )
       );
     default:
@@ -86,6 +89,10 @@ function validRead(
       q.getAll("order").length !== 1 ||
       (crm
         ? ![
+            "created_at.desc",
+            "created_at.desc.nullslast",
+            "created_at.asc",
+            "created_at.asc.nullsfirst",
             "last_contacted_at.asc.nullsfirst",
             "last_contacted_at.desc.nullslast",
           ].includes(order ?? "")
@@ -199,7 +206,13 @@ async function handle(
       "/rest/v1/" + table,
       process.env.NEXT_PUBLIC_SUPABASE_URL,
     );
-    url.search = q.toString();
+    const forwardParams = new URLSearchParams(q);
+    const orClauses = forwardParams.getAll("or");
+    if (orClauses.length > 1) {
+      forwardParams.delete("or");
+      forwardParams.set("and", `(${orClauses.map((o) => `or${o}`).join(",")})`);
+    }
+    url.search = forwardParams.toString().replace(/\+/g, "%20");
     if (read && table === "orders_v2")
       url.searchParams.set(
         "or",

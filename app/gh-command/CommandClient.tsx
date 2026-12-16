@@ -120,6 +120,24 @@ interface CategoryRule {
   subTypeRequired: boolean;
 }
 
+interface CourseBillingRow {
+  syllabusId: number;
+  batchLabel: string;
+  agreedFee: number;
+  verifiedPaid: number;
+  pendingVerification: number;
+  createdAt: string;
+}
+
+function normalizeBatchLabel(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined) return "Unassigned";
+  const text = String(raw).trim();
+  if (!text) return "Unassigned";
+  const numMatch = text.match(/^(?:batch\s*#?\s*)?(\d+)$/i);
+  if (numMatch) return `Batch ${numMatch[1]}`;
+  return text;
+}
+
 interface BatchStatItem {
   syllabusId: number;
   courseName: string;
@@ -129,6 +147,21 @@ interface BatchStatItem {
   marketing: number;
   profit: number;
   lastDate: string;
+  hasOrderData: boolean;
+  agreedFees: number | null;
+  verifiedRevenue: number;
+  studentOutstanding: number | null;
+  pendingVerification: number;
+  hasTutorData: boolean;
+  tutorPayable: number;
+  tutorPaid: number;
+  tutorOutstanding: number;
+  otherDirectCosts: number;
+  otherDirectPaid: number;
+  totalDirectCosts: number;
+  actualDirectCostsPaid: number;
+  netCashSurplus: number;
+  expectedProfit: number;
 }
 
 const SUB_TYPE_LABELS: Record<AccountingSubType, string> = {
@@ -758,7 +791,11 @@ function useSupabase() {
   return useMemo(() => createClient(), []);
 }
 
-function useAnalytics(rows: Transaction[], syllabi: Syllabus[]) {
+function useAnalytics(
+  rows: Transaction[],
+  syllabi: Syllabus[],
+  billingRows: CourseBillingRow[] = []
+) {
   return useMemo(() => {
     const acct = rows.filter((r) => r.is_accounting);
     // Exclude OUTSTANDING (due payments) from all accounting overviews
@@ -809,97 +846,223 @@ function useAnalytics(rows: Transaction[], syllabi: Syllabus[]) {
 
     const expectedCash = currentCash - outPayable;
 
-    const courseMap = new Map<
-      string,
-      { id: string; name: string; revenue: number; tutor: number; marketing: number }
-    >();
-    const batchMap = new Map<
-      string,
-      {
-        syllabusId: number;
-        courseName: string;
-        batch: string;
-        revenue: number;
-        tutor: number;
-        marketing: number;
-        lastDate: string;
-      }
-    >();
+    interface CourseAccum {
+      id: string;
+      syllabusId: number;
+      name: string;
+      revenue: number;
+      tutor: number;
+      marketing: number;
+      hasOrderData: boolean;
+      agreedFees: number;
+      orderVerifiedRevenue: number;
+      pendingVerification: number;
+      hasTutorData: boolean;
+      tutorPaid: number;
+      tutorOutstanding: number;
+      otherDirectPaid: number;
+      otherDirectOutstanding: number;
+    }
+    interface BatchAccum extends CourseAccum {
+      courseName: string;
+      batch: string;
+      lastDate: string;
+    }
 
-    rows.forEach((t) => {
-      // Do not count OUTSTANDING (due) payments in course/batch overview
-      if (t.accounting_status === "OUTSTANDING") return;
+    const courseMap = new Map<number, CourseAccum>();
+    const batchMap = new Map<string, BatchAccum>();
 
-      const isAllocatedMarketing = t.category === "MARKETING" && t.is_accounting === false;
-      const isDirectCoursePnl =
-        (t.category === "COURSE_INCOME" || t.category === "TUTOR_PAYMENT") &&
-        t.is_accounting === true;
-
-      if (!isAllocatedMarketing && !isDirectCoursePnl) return;
-      if (!t.syllabus_id) return;
-
-      const syllabus = syllabi.find((s) => s.id === t.syllabus_id);
-      const cName = syllabus ? syllabus.name : `Course #${t.syllabus_id}`;
-
-      if (!courseMap.has(cName)) {
-        courseMap.set(cName, {
-          id: String(t.syllabus_id),
+    const ensureCourse = (syllabusId: number): CourseAccum => {
+      let cRow = courseMap.get(syllabusId);
+      if (!cRow) {
+        const syllabus = syllabi.find((s) => s.id === syllabusId);
+        const cName = syllabus ? syllabus.name : `Course #${syllabusId}`;
+        cRow = {
+          id: String(syllabusId),
+          syllabusId,
           name: cName,
           revenue: 0,
           tutor: 0,
           marketing: 0,
-        });
+          hasOrderData: false,
+          agreedFees: 0,
+          orderVerifiedRevenue: 0,
+          pendingVerification: 0,
+          hasTutorData: false,
+          tutorPaid: 0,
+          tutorOutstanding: 0,
+          otherDirectPaid: 0,
+          otherDirectOutstanding: 0,
+        };
+        courseMap.set(syllabusId, cRow);
       }
-      const cRow = courseMap.get(cName)!;
+      return cRow;
+    };
 
-      if (t.category === "COURSE_INCOME") cRow.revenue += t.amount;
-      if (t.category === "TUTOR_PAYMENT") cRow.tutor += t.amount;
-      if (t.category === "MARKETING") cRow.marketing += t.amount;
+    const ensureBatch = (syllabusId: number, rawBatch: string, txDate: string): BatchAccum => {
+      const batch = normalizeBatchLabel(rawBatch);
+      const bId = `${syllabusId}::${batch.toLowerCase()}`;
+      let bRow = batchMap.get(bId);
+      if (!bRow) {
+        const cRow = ensureCourse(syllabusId);
+        bRow = {
+          id: bId,
+          syllabusId,
+          name: cRow.name,
+          courseName: cRow.name,
+          batch,
+          revenue: 0,
+          tutor: 0,
+          marketing: 0,
+          hasOrderData: false,
+          agreedFees: 0,
+          orderVerifiedRevenue: 0,
+          pendingVerification: 0,
+          hasTutorData: false,
+          tutorPaid: 0,
+          tutorOutstanding: 0,
+          otherDirectPaid: 0,
+          otherDirectOutstanding: 0,
+          lastDate: txDate,
+        };
+        batchMap.set(bId, bRow);
+      }
+      if (txDate && txDate > bRow.lastDate) bRow.lastDate = txDate;
+      return bRow;
+    };
 
-      if (t.batch_name) {
-        const bId = `${t.syllabus_id}::${t.batch_name}`;
-        if (!batchMap.has(bId)) {
-          batchMap.set(bId, {
-            syllabusId: t.syllabus_id,
-            courseName: cName,
-            batch: t.batch_name,
-            revenue: 0,
-            tutor: 0,
-            marketing: 0,
-            lastDate: t.transaction_date,
-          });
+    // 1. Aggregate authoritative student billing (orders_v2 -> enrollments_v2 -> course_batches_v2)
+    billingRows.forEach((b) => {
+      const cRow = ensureCourse(b.syllabusId);
+      cRow.hasOrderData = true;
+      cRow.agreedFees += b.agreedFee;
+      cRow.orderVerifiedRevenue += b.verifiedPaid;
+      cRow.pendingVerification += b.pendingVerification;
+
+      const bRow = ensureBatch(b.syllabusId, b.batchLabel, b.createdAt);
+      bRow.hasOrderData = true;
+      bRow.agreedFees += b.agreedFee;
+      bRow.orderVerifiedRevenue += b.verifiedPaid;
+      bRow.pendingVerification += b.pendingVerification;
+    });
+
+    // 2. Aggregate accounting ledger entries (including OUTSTANDING tutor remuneration & direct costs)
+    rows.forEach((t) => {
+      if (!t.syllabus_id) return;
+
+      const isOutstanding = t.accounting_status === "OUTSTANDING";
+      const isAllocatedMarketing = t.category === "MARKETING" && t.is_accounting === false;
+      const isDirectCourseIncome = t.category === "COURSE_INCOME" && t.is_accounting === true;
+      const isTutorPayment = t.category === "TUTOR_PAYMENT" && t.is_accounting === true;
+      const isOtherDirectExpense =
+        (t.category === "MARKETING" ||
+          t.category === "OFFICE_EXPENSE" ||
+          t.category === "MISCELLANEOUS") &&
+        t.is_accounting === true;
+
+      if (
+        !isAllocatedMarketing &&
+        !isDirectCourseIncome &&
+        !isTutorPayment &&
+        !isOtherDirectExpense
+      ) {
+        return;
+      }
+
+      const cRow = ensureCourse(t.syllabus_id);
+      const bRow = t.batch_name ? ensureBatch(t.syllabus_id, t.batch_name, t.transaction_date) : null;
+
+      if (isDirectCourseIncome && !isOutstanding) {
+        cRow.revenue += t.amount;
+        if (bRow) bRow.revenue += t.amount;
+      }
+
+      if (isTutorPayment) {
+        cRow.hasTutorData = true;
+        if (bRow) bRow.hasTutorData = true;
+        if (isOutstanding) {
+          cRow.tutorOutstanding += t.amount;
+          if (bRow) bRow.tutorOutstanding += t.amount;
+        } else {
+          cRow.tutor += t.amount;
+          cRow.tutorPaid += t.amount;
+          if (bRow) {
+            bRow.tutor += t.amount;
+            bRow.tutorPaid += t.amount;
+          }
         }
-        const bRow = batchMap.get(bId)!;
-        if (t.category === "COURSE_INCOME") bRow.revenue += t.amount;
-        if (t.category === "TUTOR_PAYMENT") bRow.tutor += t.amount;
-        if (t.category === "MARKETING") bRow.marketing += t.amount;
-        if (t.transaction_date > bRow.lastDate) bRow.lastDate = t.transaction_date;
+      }
+
+      if (isAllocatedMarketing || isOtherDirectExpense) {
+        if (t.category === "MARKETING" && !isOutstanding) {
+          cRow.marketing += t.amount;
+          if (bRow) bRow.marketing += t.amount;
+        }
+        if (isOutstanding) {
+          cRow.otherDirectOutstanding += t.amount;
+          if (bRow) bRow.otherDirectOutstanding += t.amount;
+        } else {
+          cRow.otherDirectPaid += t.amount;
+          if (bRow) bRow.otherDirectPaid += t.amount;
+        }
       }
     });
 
+    const finalizeFinancials = <T extends CourseAccum>(item: T) => {
+      const agreedFees = item.hasOrderData ? item.agreedFees : null;
+      const verifiedRevenue = item.hasOrderData ? item.orderVerifiedRevenue : item.revenue;
+      const studentOutstanding =
+        agreedFees !== null ? agreedFees - verifiedRevenue : null;
+      const tutorPayable = item.tutorPaid + item.tutorOutstanding;
+      const otherDirectCosts = item.otherDirectPaid + item.otherDirectOutstanding;
+      const totalDirectCosts = tutorPayable + otherDirectCosts;
+      const actualDirectCostsPaid = item.tutorPaid + item.otherDirectPaid;
+      const netCashSurplus = verifiedRevenue - actualDirectCostsPaid;
+      const expectedProfit =
+        (agreedFees !== null ? agreedFees : verifiedRevenue) - totalDirectCosts;
+      return {
+        ...item,
+        agreedFees,
+        verifiedRevenue,
+        studentOutstanding,
+        tutorPayable,
+        otherDirectCosts,
+        totalDirectCosts,
+        actualDirectCostsPaid,
+        netCashSurplus,
+        expectedProfit,
+      };
+    };
+
     const courseStats = Array.from(courseMap.values())
-      .map((c) => {
-        const profit = c.revenue - c.tutor - c.marketing;
-        const margin = c.revenue > 0 ? profit / c.revenue : 0;
-        const roi = c.marketing > 0 ? c.revenue / c.marketing : 0;
+      .map((raw) => {
+        const c = finalizeFinancials(raw);
+        const profit = c.expectedProfit;
+        const margin = c.verifiedRevenue > 0 ? profit / c.verifiedRevenue : 0;
+        const roi = c.marketing > 0 ? c.verifiedRevenue / c.marketing : 0;
         const profitContribution = netProfit > 0 ? profit / netProfit : 0;
 
         return {
           ...c,
+          revenue: c.verifiedRevenue,
           profit,
           margin,
           roi,
           profitContribution,
         };
       })
-      .sort((a, b) => b.profit - a.profit);
+      .sort((a, b) => b.expectedProfit - a.expectedProfit);
 
     const batchStats: BatchStatItem[] = Array.from(batchMap.values())
-      .map((b) => ({
-        ...b,
-        profit: b.revenue - b.tutor - b.marketing,
-      }))
-      .sort((a, b) => b.profit - a.profit);
+      .map((raw) => {
+        const b = finalizeFinancials(raw);
+        return {
+          ...b,
+          revenue: b.verifiedRevenue,
+          profit: b.expectedProfit,
+        };
+      })
+      .sort((a, b) => b.expectedProfit - a.expectedProfit);
 
     // Expense Breakdown (excludes OUTSTANDING and OWNER_WITHDRAWAL)
     const expenseData = [
@@ -1510,11 +1673,13 @@ function AccountsManager({ supabase }: { supabase: any }) {
     }, 100);
   };
 
+  const [billingRows, setBillingRows] = useState<CourseBillingRow[]>([]);
+
   useEffect(() => {
     async function fetchData() {
       setIsLoading(true);
 
-      const [ledgerRes, syllabiRes] = await Promise.all([
+      const [ledgerRes, syllabiRes, ordersRes, enrollmentsRes, batchesRes] = await Promise.all([
         fetchAllRows((from, to) =>
           supabase
             .from("gyanhub_accounting")
@@ -1524,6 +1689,27 @@ function AccountsManager({ supabase }: { supabase: any }) {
             .range(from, to)
         ),
         supabase.from("syllabi_v2").select("id, name"),
+        fetchAllRows((from, to) =>
+          supabase
+            .from("orders_v2")
+            .select("id, enrollment_id, locked_price, paid_amount, pending_amount, status, created_at")
+            .eq("deleted", false)
+            .not("enrollment_id", "is", null)
+            .range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase
+            .from("enrollments_v2")
+            .select("id, batch_id")
+            .eq("deleted", false)
+            .range(from, to)
+        ),
+        fetchAllRows((from, to) =>
+          supabase
+            .from("course_batches_v2")
+            .select("id, syllabus_id, batch_no")
+            .range(from, to)
+        ),
       ]);
 
       if (ledgerRes.error) console.error("Ledger fetch error:", ledgerRes.error);
@@ -1532,6 +1718,38 @@ function AccountsManager({ supabase }: { supabase: any }) {
       }
       if (syllabiRes.data) setSyllabi(syllabiRes.data);
       if (syllabiRes.error) console.error("Syllabi fetch error:", syllabiRes.error);
+
+      if (ordersRes.data && enrollmentsRes.data && batchesRes.data) {
+        const batchById = new Map<string, { syllabus_id: number; batch_no: number }>();
+        batchesRes.data.forEach((b: any) => {
+          if (b.id && b.syllabus_id != null) {
+            batchById.set(String(b.id), {
+              syllabus_id: Number(b.syllabus_id),
+              batch_no: Number(b.batch_no ?? 0),
+            });
+          }
+        });
+        const enrToBatch = new Map<string, { syllabus_id: number; batch_no: number }>();
+        enrollmentsRes.data.forEach((e: any) => {
+          const b = e.batch_id ? batchById.get(String(e.batch_id)) : undefined;
+          if (e.id && b) enrToBatch.set(String(e.id), b);
+        });
+        const computed: CourseBillingRow[] = [];
+        ordersRes.data.forEach((o: any) => {
+          if (o.status === "rejected" || !o.enrollment_id) return;
+          const b = enrToBatch.get(String(o.enrollment_id));
+          if (!b) return;
+          computed.push({
+            syllabusId: b.syllabus_id,
+            batchLabel: b.batch_no > 0 ? `Batch ${b.batch_no}` : "Unassigned",
+            agreedFee: Number(o.locked_price ?? 0),
+            verifiedPaid: Number(o.paid_amount ?? 0),
+            pendingVerification: Number(o.pending_amount ?? 0),
+            createdAt: o.created_at ? String(o.created_at).slice(0, 10) : "",
+          });
+        });
+        setBillingRows(computed);
+      }
 
       setIsLoading(false);
     }
@@ -1568,7 +1786,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
     [dateRange, customRange, currentBsMonth, previousBsMonth]
   );
 
-  const globalAnalytics = useAnalytics(allRows, syllabi);
+  const globalAnalytics = useAnalytics(allRows, syllabi, billingRows);
   const expenseAnalytics = useAnalytics(expenseFilteredRows, syllabi);
 
   const expandedCourseBatches = useMemo(() => {
@@ -1867,18 +2085,22 @@ function AccountsManager({ supabase }: { supabase: any }) {
         </div>
 
         {!expandedCourseId ? (
-          <div className="rounded-xl border border-[#DCE5F7] bg-white overflow-hidden shadow-2xs w-full">
-            <table className="w-full table-fixed text-[10px] sm:text-sm text-left">
-              <thead className="bg-[#EEF3FC] text-[#1B3B8B] text-[8px] sm:text-[11px] uppercase tracking-tight sm:tracking-wider font-bold border-b border-[#DCE5F7]">
+          <div className="rounded-xl border border-[#DCE5F7] bg-white overflow-x-auto shadow-2xs w-full">
+            <table className="w-full min-w-[1120px] text-[11px] sm:text-xs text-left">
+              <thead className="bg-[#EEF3FC] text-[#1B3B8B] text-[9px] sm:text-[10px] uppercase tracking-wider font-bold border-b border-[#DCE5F7]">
                 <tr>
-                  <th className="w-[26%] sm:w-[30%] px-1.5 sm:px-3 py-2 sm:py-3">Course</th>
-                  <th className="w-[15%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">Rev</th>
-                  <th className="w-[14%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">Tutor</th>
-                  <th className="w-[14%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">Mktg</th>
-                  <th className="w-[19%] sm:w-[15%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">
-                    Profit
-                  </th>
-                  <th className="w-[12%] px-1 sm:px-3 py-2 sm:py-3 text-right">ROI</th>
+                  <th className="px-3 py-2.5 sticky left-0 bg-[#EEF3FC] z-10">Course</th>
+                  <th className="px-2 py-2.5 text-right" title="Total agreed student fees from active orders">Agreed Fees</th>
+                  <th className="px-2 py-2.5 text-right" title="Verified revenue received (excludes pending verification)">Verified Rev</th>
+                  <th className="px-2 py-2.5 text-right" title="Agreed Student Fees − Verified Payments">Student Due</th>
+                  <th className="px-2 py-2.5 text-right" title="Payments pending verification (not counted in verified revenue)">Pending Verif.</th>
+                  <th className="px-2 py-2.5 text-right" title="Total tutor remuneration payable (paid + outstanding)">Tutor Payable</th>
+                  <th className="px-2 py-2.5 text-right" title="Tutor payments already made">Tutor Paid</th>
+                  <th className="px-2 py-2.5 text-right" title="Total Tutor Payable − Tutor Paid">Tutor Due</th>
+                  <th className="px-2 py-2.5 text-right" title="Marketing & other direct course costs">Other Direct</th>
+                  <th className="px-2 py-2.5 text-right" title="Tutor Payable + Other Direct Costs (incurred)">Total Direct</th>
+                  <th className="px-2 py-2.5 text-right" title="Verified Revenue − Actual Direct Costs Paid">Net Cash Surplus</th>
+                  <th className="px-3 py-2.5 text-right" title="Agreed Student Fees − Total Incurred Direct Costs">Expected Profit</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EBF0FA]">
@@ -1889,36 +2111,58 @@ function AccountsManager({ supabase }: { supabase: any }) {
                     onClick={() => setExpandedCourseId(c.id)}
                   >
                     <td
-                      className="px-1.5 sm:px-3 py-2 sm:py-3 font-bold text-[#1B3B8B] truncate"
+                      className="px-3 py-2.5 font-bold text-[#1B3B8B] max-w-[200px] truncate sticky left-0 bg-white"
                       title={c.name}
                     >
                       {c.name}
                     </td>
-                    <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#334155] truncate">
-                      {money(c.revenue)}
+                    <td className="px-2 py-2.5 text-right font-mono text-[#334155]">
+                      {c.agreedFees !== null ? money(c.agreedFees) : <span className="text-slate-400" title="No linked student order records">—</span>}
                     </td>
-                    <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#B23B3B] truncate">
-                      {c.tutor > 0 ? money(c.tutor) : "-"}
+                    <td className="px-2 py-2.5 text-right font-mono font-semibold text-[#1E8F6F]">
+                      {money(c.verifiedRevenue)}
                     </td>
-                    <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#F37021] truncate">
-                      {c.marketing > 0 ? money(c.marketing) : "-"}
+                    <td className="px-2 py-2.5 text-right font-mono text-amber-700">
+                      {c.studentOutstanding !== null ? money(c.studentOutstanding) : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-orange-600">
+                      {c.pendingVerification > 0 ? money(c.pendingVerification) : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[#B23B3B]">
+                      {c.hasTutorData ? money(c.tutorPayable) : <span className="text-slate-400" title="No tutor remuneration recorded">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-slate-600">
+                      {c.hasTutorData ? money(c.tutorPaid) : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-rose-600">
+                      {c.hasTutorData && c.tutorOutstanding > 0 ? money(c.tutorOutstanding) : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[#F37021]">
+                      {c.otherDirectCosts > 0 ? money(c.otherDirectCosts) : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono font-semibold text-[#B23B3B]">
+                      {c.totalDirectCosts > 0 ? money(c.totalDirectCosts) : <span className="text-slate-400">—</span>}
                     </td>
                     <td
-                      className={`px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono font-bold truncate ${
-                        c.profit >= 0 ? "text-[#1E8F6F]" : "text-[#B23B3B]"
+                      className={`px-2 py-2.5 text-right font-mono font-semibold ${
+                        c.netCashSurplus >= 0 ? "text-[#1E8F6F]" : "text-[#B23B3B]"
                       }`}
                     >
-                      {money(c.profit)}
+                      {money(c.netCashSurplus)}
                     </td>
-                    <td className="px-1 sm:px-3 py-2 sm:py-3 text-right font-mono text-[#F37021] font-bold truncate">
-                      {c.roi > 0 ? `${c.roi.toFixed(1)}x` : "-"}
+                    <td
+                      className={`px-3 py-2.5 text-right font-mono font-bold ${
+                        c.expectedProfit >= 0 ? "text-[#1E8F6F]" : "text-[#B23B3B]"
+                      }`}
+                    >
+                      {money(c.expectedProfit)}
                     </td>
                   </tr>
                 ))}
                 {globalAnalytics.courseStats.length === 0 && (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={12}
                       className="px-4 py-6 text-center text-xs text-[#5A6A85] font-medium"
                     >
                       No course data yet.
@@ -1929,19 +2173,22 @@ function AccountsManager({ supabase }: { supabase: any }) {
             </table>
           </div>
         ) : (
-          <div className="rounded-xl border border-[#DCE5F7] bg-white overflow-hidden shadow-2xs w-full">
-            <table className="w-full table-fixed text-[10px] sm:text-sm text-left">
-              <thead className="bg-[#EEF3FC] text-[#1B3B8B] text-[8px] sm:text-[11px] uppercase tracking-tight sm:tracking-wider font-bold border-b border-[#DCE5F7]">
+          <div className="rounded-xl border border-[#DCE5F7] bg-white overflow-x-auto shadow-2xs w-full">
+            <table className="w-full min-w-[1120px] text-[11px] sm:text-xs text-left">
+              <thead className="bg-[#EEF3FC] text-[#1B3B8B] text-[9px] sm:text-[10px] uppercase tracking-wider font-bold border-b border-[#DCE5F7]">
                 <tr>
-                  <th className="w-[26%] px-1.5 sm:px-3 py-2 sm:py-3">Batch</th>
-                  <th className="w-[18%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">Rev</th>
-                  <th className="w-[18%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">
-                    Tutor
-                  </th>
-                  <th className="w-[18%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">
-                    Mktg
-                  </th>
-                  <th className="w-[20%] px-1 sm:px-3 py-2 sm:py-3 text-right">Profit</th>
+                  <th className="px-3 py-2.5 sticky left-0 bg-[#EEF3FC] z-10">Batch</th>
+                  <th className="px-2 py-2.5 text-right">Agreed Fees</th>
+                  <th className="px-2 py-2.5 text-right">Verified Rev</th>
+                  <th className="px-2 py-2.5 text-right">Student Due</th>
+                  <th className="px-2 py-2.5 text-right">Pending Verif.</th>
+                  <th className="px-2 py-2.5 text-right">Tutor Payable</th>
+                  <th className="px-2 py-2.5 text-right">Tutor Paid</th>
+                  <th className="px-2 py-2.5 text-right">Tutor Due</th>
+                  <th className="px-2 py-2.5 text-right">Other Direct</th>
+                  <th className="px-2 py-2.5 text-right">Total Direct</th>
+                  <th className="px-2 py-2.5 text-right">Net Cash Surplus</th>
+                  <th className="px-3 py-2.5 text-right">Expected Profit</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EBF0FA]">
@@ -1951,78 +2198,58 @@ function AccountsManager({ supabase }: { supabase: any }) {
                     className="hover:bg-[#F5F8FF] transition-colors"
                   >
                     <td
-                      className="px-1.5 sm:px-3 py-2 sm:py-3 font-bold text-[#1B3B8B] truncate"
+                      className="px-3 py-2.5 font-bold text-[#1B3B8B] whitespace-nowrap sticky left-0 bg-white"
                       title={b.batch}
                     >
                       {b.batch}
                     </td>
-                    <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#334155]">
-                      <input
-                        key={`${b.batch}-rev-${b.revenue}`}
-                        type="number"
-                        defaultValue={b.revenue}
-                        onBlur={(e) => {
-                          if (Number(e.target.value) !== b.revenue) {
-                            handleBatchInlineEdit(
-                              expandedCourseId,
-                              b.batch,
-                              "COURSE_INCOME",
-                              Number(e.target.value)
-                            );
-                          }
-                        }}
-                        className="bg-transparent border-b border-transparent focus:border-[#F37021] focus:outline-none text-right font-mono w-full"
-                      />
+                    <td className="px-2 py-2.5 text-right font-mono text-[#334155]">
+                      {b.agreedFees !== null ? money(b.agreedFees) : <span className="text-slate-400" title="No linked student order records">—</span>}
                     </td>
-                    <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#B23B3B]">
-                      <input
-                        key={`${b.batch}-tut-${b.tutor}`}
-                        type="number"
-                        defaultValue={b.tutor}
-                        onBlur={(e) => {
-                          if (Number(e.target.value) !== b.tutor) {
-                            handleBatchInlineEdit(
-                              expandedCourseId,
-                              b.batch,
-                              "TUTOR_PAYMENT",
-                              Number(e.target.value)
-                            );
-                          }
-                        }}
-                        className="bg-transparent border-b border-transparent focus:border-[#F37021] focus:outline-none text-right font-mono text-[#B23B3B] w-full"
-                      />
+                    <td className="px-2 py-2.5 text-right font-mono font-semibold text-[#1E8F6F]">
+                      {money(b.verifiedRevenue)}
                     </td>
-                    <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#F37021]">
-                      <input
-                        key={`${b.batch}-mkt-${b.marketing}`}
-                        type="number"
-                        defaultValue={b.marketing}
-                        onBlur={(e) => {
-                          if (Number(e.target.value) !== b.marketing) {
-                            handleBatchInlineEdit(
-                              expandedCourseId,
-                              b.batch,
-                              "MARKETING",
-                              Number(e.target.value)
-                            );
-                          }
-                        }}
-                        className="bg-transparent border-b border-transparent focus:border-[#F37021] focus:outline-none text-right font-mono text-[#F37021] w-full"
-                      />
+                    <td className="px-2 py-2.5 text-right font-mono text-amber-700">
+                      {b.studentOutstanding !== null ? money(b.studentOutstanding) : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-orange-600">
+                      {b.pendingVerification > 0 ? money(b.pendingVerification) : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[#B23B3B]">
+                      {b.hasTutorData ? money(b.tutorPayable) : <span className="text-slate-400" title="No tutor remuneration recorded">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-slate-600">
+                      {b.hasTutorData ? money(b.tutorPaid) : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-rose-600">
+                      {b.hasTutorData && b.tutorOutstanding > 0 ? money(b.tutorOutstanding) : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono text-[#F37021]">
+                      {b.otherDirectCosts > 0 ? money(b.otherDirectCosts) : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="px-2 py-2.5 text-right font-mono font-semibold text-[#B23B3B]">
+                      {b.totalDirectCosts > 0 ? money(b.totalDirectCosts) : <span className="text-slate-400">—</span>}
                     </td>
                     <td
-                      className={`px-1 sm:px-3 py-2 sm:py-3 text-right font-mono font-bold truncate ${
-                        b.profit >= 0 ? "text-[#1E8F6F]" : "text-[#B23B3B]"
+                      className={`px-2 py-2.5 text-right font-mono font-semibold ${
+                        b.netCashSurplus >= 0 ? "text-[#1E8F6F]" : "text-[#B23B3B]"
                       }`}
                     >
-                      {money(b.profit)}
+                      {money(b.netCashSurplus)}
+                    </td>
+                    <td
+                      className={`px-3 py-2.5 text-right font-mono font-bold ${
+                        b.expectedProfit >= 0 ? "text-[#1E8F6F]" : "text-[#B23B3B]"
+                      }`}
+                    >
+                      {money(b.expectedProfit)}
                     </td>
                   </tr>
                 ))}
                 {expandedCourseBatches.length === 0 && (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={12}
                       className="px-4 py-6 text-center text-xs text-[#5A6A85] font-medium"
                     >
                       No batches for this course.
