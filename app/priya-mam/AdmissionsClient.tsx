@@ -9,7 +9,7 @@ import CommissionDashboard from "@/components/CommissionDashboard";
  */
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { createClient, saveEntry } from '@/lib/admissions-client';
+import { createClient, saveEntry, setCrmShowAll } from '@/lib/admissions-client';
 import { deskFields } from '@/lib/admissions-fields';
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -3438,8 +3438,11 @@ export default function CrmLeadsDashboard() {
     const lockAdmissions = () => {
       if (!active || !isUnlocked) return;
       active = false;
+      setCrmShowAll(false);
       setIsUnlocked(false);
-      window.location.reload();
+      setLeads([]);
+      setError(null);
+      setPinError("Session expired. Enter your PIN to continue.");
     };
 
     window.addEventListener(
@@ -3471,6 +3474,12 @@ export default function CrmLeadsDashboard() {
 
   const [leads, setLeads] = useState<CrmLead[]>([]);
   const [courses, setCourses] = useState<SyllabusRef[]>([]);
+  const coursesRef = useRef<SyllabusRef[]>([]);
+  coursesRef.current = courses;
+  const leadsAbortRef = useRef<AbortController | null>(null);
+  const statsAbortRef = useRef<AbortController | null>(null);
+  const leadsSeqRef = useRef(0);
+  const statsSeqRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -3495,6 +3504,10 @@ export default function CrmLeadsDashboard() {
   const [showAllLeads, setShowAllLeads] = useState(false);
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>(null);
+
+  useEffect(() => {
+    setCrmShowAll(showAllLeads);
+  }, [showAllLeads]);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -3566,7 +3579,7 @@ export default function CrmLeadsDashboard() {
       if (!showPaid) q = q.or("payment_status.neq.paid,payment_status.is.null");
       const safeTerm = debouncedSearch.replace(/[(),*\\\x00-\x1f]/g, " ").trim().slice(0, 100);
       if (safeTerm) {
-        const matchedCourseIds = courses
+        const matchedCourseIds = coursesRef.current
           .filter((c) => c.name.toLowerCase().includes(safeTerm.toLowerCase()))
           .map((c) => c.id);
         const courseClause =
@@ -3585,7 +3598,6 @@ export default function CrmLeadsDashboard() {
       hideContacted,
       showPaid,
       debouncedSearch,
-      courses,
     ]
   );
 
@@ -3619,9 +3631,19 @@ export default function CrmLeadsDashboard() {
   );
 
   const fetchLeads = useCallback(async () => {
+    setCrmShowAll(showAllLeads);
+    leadsAbortRef.current?.abort();
+    const controller = new AbortController();
+    leadsAbortRef.current = controller;
+    const seq = ++leadsSeqRef.current;
+
     setLoading(true);
     setError(null);
-    const from = (page - 1) * PAGE_SIZE;
+    const maxPage = !showAllLeads && !debouncedSearch
+      ? Math.max(1, Math.floor(INITIAL_LEAD_LIMIT / PAGE_SIZE))
+      : Number.MAX_SAFE_INTEGER;
+    const safePage = Math.min(page, maxPage);
+    const from = (safePage - 1) * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
 
     let query = supabase
@@ -3632,28 +3654,38 @@ export default function CrmLeadsDashboard() {
       .order("created_at", {
         ascending: sortDir === "asc",
       })
-      .range(from, to);
+      .range(from, to)
+      .abortSignal(controller.signal);
 
     query = applySharedFilters(query as any, { applyHideContacted: true }) as any;
     query = applyQuickFilter(query as any) as any;
 
-    const { data, error, count } = await query;
-    if (error) {
-      setError(error.message);
-      setLeads([]);
-      setTotalCount(0);
-    } else {
-      setLeads((data ?? []) as unknown as CrmLead[]);
-      setTotalCount(count ?? 0);
+    try {
+      const { data, error, count } = await query;
+      if (controller.signal.aborted || seq !== leadsSeqRef.current) return;
+      if (error) {
+        setError(error.message || "Unable to load leads. Please retry.");
+        setLeads([]);
+      } else {
+        setLeads((data ?? []) as unknown as CrmLead[]);
+        setTotalCount(count ?? 0);
+      }
+    } catch {
+      if (controller.signal.aborted || seq !== leadsSeqRef.current) return;
+      setError("Connection error while loading leads. Please retry.");
+    } finally {
+      if (!controller.signal.aborted && seq === leadsSeqRef.current) {
+        setLoading(false);
+      }
     }
-    setLoading(false);
-  }, [sortDir, page, applySharedFilters, applyQuickFilter]);
+  }, [sortDir, page, showAllLeads, debouncedSearch, applySharedFilters, applyQuickFilter]);
 
   const buildFilteredCountQuery = useCallback(
-    (ignoreHideContacted = false) => {
+    (ignoreHideContacted = false, signal?: AbortSignal) => {
       let query = supabase
         .from("crm_leads")
         .select("id", { count: "exact", head: true });
+      if (signal) query = query.abortSignal(signal);
       query = applySharedFilters(query as any, {
         applyHideContacted: !ignoreHideContacted,
       }) as any;
@@ -3663,36 +3695,46 @@ export default function CrmLeadsDashboard() {
   );
 
   const fetchStats = useCallback(async () => {
+    statsAbortRef.current?.abort();
+    const controller = new AbortController();
+    statsAbortRef.current = controller;
+    const seq = ++statsSeqRef.current;
+
     const startToday = startOfTodayIso();
     const todayStr = todayInputValue();
-    const [
-      totalRes,
-      newLeadsRes,
-      contactedRes,
-      followupsRes,
-      overdueRes,
-      enrolledRes,
-      highPriorityRes,
-    ] = await Promise.all([
-      buildFilteredCountQuery(false),
-      buildFilteredCountQuery(true).eq("lead_status", "new"),
-      buildFilteredCountQuery(true).gte("last_contacted_at", startToday),
-      buildFilteredCountQuery(true).eq("follow_up_date", todayStr),
-      buildFilteredCountQuery(true).lt("follow_up_date", todayStr),
-      buildFilteredCountQuery(true)
-        .eq("lead_status", "enrolled")
-        .gte("updated_at", startToday),
-      buildFilteredCountQuery(true).eq("priority", "high"),
-    ]);
-    setStats({
-      totalLeads: totalRes.count ?? 0,
-      newLeads: newLeadsRes.count ?? 0,
-      contactedToday: contactedRes.count ?? 0,
-      followupsToday: followupsRes.count ?? 0,
-      overdue: overdueRes.count ?? 0,
-      enrolledToday: enrolledRes.count ?? 0,
-      highPriority: highPriorityRes.count ?? 0,
-    });
+    try {
+      const [
+        totalRes,
+        newLeadsRes,
+        contactedRes,
+        followupsRes,
+        overdueRes,
+        enrolledRes,
+        highPriorityRes,
+      ] = await Promise.all([
+        buildFilteredCountQuery(false, controller.signal),
+        buildFilteredCountQuery(true, controller.signal).eq("lead_status", "new"),
+        buildFilteredCountQuery(true, controller.signal).gte("last_contacted_at", startToday),
+        buildFilteredCountQuery(true, controller.signal).eq("follow_up_date", todayStr),
+        buildFilteredCountQuery(true, controller.signal).lt("follow_up_date", todayStr),
+        buildFilteredCountQuery(true, controller.signal)
+          .eq("lead_status", "enrolled")
+          .gte("updated_at", startToday),
+        buildFilteredCountQuery(true, controller.signal).eq("priority", "high"),
+      ]);
+      if (controller.signal.aborted || seq !== statsSeqRef.current) return;
+      setStats({
+        totalLeads: totalRes.count ?? 0,
+        newLeads: newLeadsRes.count ?? 0,
+        contactedToday: contactedRes.count ?? 0,
+        followupsToday: followupsRes.count ?? 0,
+        overdue: overdueRes.count ?? 0,
+        enrolledToday: enrolledRes.count ?? 0,
+        highPriority: highPriorityRes.count ?? 0,
+      });
+    } catch {
+      // Ignored if aborted or transient; never triggers reload loop.
+    }
   }, [buildFilteredCountQuery]);
 
   const refreshAll = useCallback(async () => {
@@ -3700,20 +3742,29 @@ export default function CrmLeadsDashboard() {
     await Promise.all([fetchLeads(), fetchStats()]);
   }, [fetchLeads, fetchStats]);
 
-  // Load Admissions data after successful unlock
+  // 1. Load course list ONCE after unlock (never re-runs on pagination/filter changes)
   useEffect(() => {
     if (!isUnlocked) return;
-    let active = true;
-    (async () => {
-      await fetchCourses();
-      if (active) {
-        await Promise.all([fetchLeads(), fetchStats()]);
-      }
-    })();
+    void fetchCourses();
+  }, [isUnlocked, fetchCourses]);
+
+  // 2. Load current 50-lead page when unlocked or query parameters change
+  useEffect(() => {
+    if (!isUnlocked) return;
+    void fetchLeads();
     return () => {
-      active = false;
+      leadsAbortRef.current?.abort();
     };
-  }, [isUnlocked, fetchCourses, fetchLeads, fetchStats]);
+  }, [isUnlocked, fetchLeads]);
+
+  // 3. Load KPI counts when unlocked or shared filters change (NOT on page/sort changes)
+  useEffect(() => {
+    if (!isUnlocked) return;
+    void fetchStats();
+    return () => {
+      statsAbortRef.current?.abort();
+    };
+  }, [isUnlocked, fetchStats]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -4598,11 +4649,20 @@ export default function CrmLeadsDashboard() {
                   <div
                     className={cn(
                       TX.body,
-                      "flex items-center gap-2 border-b border-rose-200 bg-rose-50 px-4 py-3 text-rose-700"
+                      "flex flex-wrap items-center justify-between gap-2 border-b border-rose-200 bg-rose-50 px-4 py-3 text-rose-700"
                     )}
                   >
-                    <AlertTriangle size={ICON.md} /> Failed to load leads:{" "}
-                    {error}
+                    <span className="flex items-center gap-2">
+                      <AlertTriangle size={ICON.md} /> Failed to load leads:{" "}
+                      {error}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void fetchLeads()}
+                      className="rounded-md border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                    >
+                      Retry
+                    </button>
                   </div>
                 )}
 

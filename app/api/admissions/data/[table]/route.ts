@@ -166,6 +166,17 @@ async function handle(
         )
       )
         return fail(403, "Invalid query");
+      // Server-side 2,500-lead default browsing cap for crm_leads unless searching or explicitly showing all
+      if (table === "crm_leads" && method === "GET") {
+        const offsetNum = Number(q.get("offset") ?? "0");
+        const isSearchQuery = q
+          .getAll("or")
+          .some((v) => v.includes("name.ilike."));
+        const showAllRequested = req.headers.get("x-crm-show-all") === "1";
+        if (!isSearchQuery && !showAllRequested && offsetNum >= 2500) {
+          return fail(403, "Default CRM view is limited to the latest 2,500 leads.");
+        }
+      }
     } else {
       const id = q.get("id") ?? "";
       if (
@@ -219,12 +230,15 @@ async function handle(
         "(enrollment_id.not.is.null,leads_id.not.is.null)",
       );
     if (read && table !== "syllabi_v2" && method !== "HEAD") {
+      const primaryOrder = q.get("order") ?? "";
+      const secondaryDir = primaryOrder.includes(".desc") ? "desc" : "asc";
       url.searchParams.set(
         "order",
-        q.get("order") +
+        primaryOrder +
           "," +
           (table === "online_courses_v2" ? "syllabus_id" : "id") +
-          ".asc",
+          "." +
+          secondaryDir,
       );
     }
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY;

@@ -25,14 +25,22 @@ export async function saveEntry(method: "POST" | "PATCH", input: object) {
   return result;
 }
 
+let crmShowAll = false;
+export function setCrmShowAll(enabled: boolean) {
+  crmShowAll = enabled;
+}
+
 export function createClient() {
   const origin =
     typeof window === "undefined" ? "http://localhost" : window.location.origin;
 
   const tables = new PostgrestClient(origin + "/api/admissions/data", {
     fetch: async (input, init) => {
+      const reqHeaders = new Headers(init?.headers);
+      if (crmShowAll) reqHeaders.set("x-crm-show-all", "1");
       const response = await fetch(input, {
         ...init,
+        headers: reqHeaders,
         credentials: "same-origin",
         cache: "no-store",
       });
