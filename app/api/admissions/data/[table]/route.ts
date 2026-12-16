@@ -169,11 +169,12 @@ async function handle(
       // Server-side 2,500-lead default browsing cap for crm_leads unless searching or explicitly showing all
       if (table === "crm_leads" && method === "GET") {
         const offsetNum = Number(q.get("offset") ?? "0");
+        const limitNum = Number(q.get("limit") ?? "50");
         const isSearchQuery = q
           .getAll("or")
           .some((v) => v.includes("name.ilike."));
         const showAllRequested = req.headers.get("x-crm-show-all") === "1";
-        if (!isSearchQuery && !showAllRequested && offsetNum >= 2500) {
+        if (!isSearchQuery && !showAllRequested && offsetNum + limitNum > 2500) {
           return fail(403, "Default CRM view is limited to the latest 2,500 leads.");
         }
       }

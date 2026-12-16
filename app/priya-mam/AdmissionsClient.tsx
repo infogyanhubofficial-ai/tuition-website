@@ -3397,6 +3397,9 @@ export default function CrmLeadsDashboard() {
         const { lifetime } = await response.json();
         if (!Number.isFinite(lifetime) || lifetime <= 0) throw new Error();
         deadline.current = started + lifetime;
+        setCrmShowAll(false);
+        setShowAllLeads(false);
+        setPage(1);
         setIsUnlocked(true);
       } else if (response.status === 429) {
         setPinError("Too many attempts. Try again later.");
@@ -3439,6 +3442,7 @@ export default function CrmLeadsDashboard() {
       if (!active || !isUnlocked) return;
       active = false;
       setCrmShowAll(false);
+      setShowAllLeads(false);
       setIsUnlocked(false);
       setLeads([]);
       setError(null);
