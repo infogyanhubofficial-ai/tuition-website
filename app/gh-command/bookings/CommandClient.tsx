@@ -1052,6 +1052,40 @@ function OnlineBookingsView({
     }
   };
 
+  const rejectPendingEnrollmentPayment = async (enrollmentId: string) => {
+    const row = enrollments.find((e) => e.id === enrollmentId);
+    if (!row?.order_id || !row.order_updated_at || !(row.pending_amount > 0)) {
+      alert("No pending payment found. Refresh and review.");
+      return;
+    }
+    if (
+      !confirm(
+        `Reject unverified pending payment of Rs. ${row.pending_amount} for ${row.full_name}?\n\nThis clears the unverified claim without modifying verified payments, allowing you to archive the entry if needed.`
+      )
+    )
+      return;
+    try {
+      const response = await fetch("/gh-command/verify-payment", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target: row.order_id,
+          expected: row.pending_amount,
+          reviewed_at: row.order_updated_at,
+          decision: "reject",
+        }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.ok !== true) {
+        alert(result?.error || "Could not reject pending payment. Refresh and review.");
+      }
+    } catch {
+      alert("Verification service unavailable. Refresh and retry.");
+    }
+    await refresh();
+  };
+
   const deleteEnrollment = async (enrollmentId: string) => {
     const row = enrollments.find((e) => e.id === enrollmentId);
     if (!row) {
@@ -2095,6 +2129,15 @@ Confirm only after checking the actual payment records.`
                         >
                           <Edit2 size={13} />
                         </button>
+                        {enr.pending_amount > 0 && enr.order_id && enr.order_updated_at && (
+                          <button
+                            onClick={() => rejectPendingEnrollmentPayment(enr.id)}
+                            title={`Reject unverified pending payment of Rs. ${enr.pending_amount}`}
+                            className="px-2 py-1 rounded-lg bg-[#FFF4EB] text-[#C2410C] border border-[#FFD8BA] hover:bg-[#FFE6D1] text-[10px] font-bold whitespace-nowrap transition-colors"
+                          >
+                            Reject Pending (Rs.{enr.pending_amount})
+                          </button>
+                        )}
                         <button
                           onClick={() => deleteEnrollment(enr.id)}
                           title="Delete"
@@ -2487,6 +2530,40 @@ function PhysicalLeadsView({
     } catch {
       alert("Could not update confirmation. Refresh before retrying.");
     }
+  };
+
+  const rejectPendingLeadPayment = async (leadId: string) => {
+    const row = leadsWithOrders.find((l) => l.id === leadId);
+    if (!row?.order_id || !row.order_updated_at || !((row.pending_amount ?? 0) > 0)) {
+      alert("No pending payment found. Refresh and review.");
+      return;
+    }
+    if (
+      !confirm(
+        `Reject unverified pending payment of Rs. ${row.pending_amount} for ${row.full_name}?\n\nThis clears the unverified claim without modifying verified payments, allowing you to archive the entry if needed.`
+      )
+    )
+      return;
+    try {
+      const response = await fetch("/gh-command/verify-payment", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          target: row.order_id,
+          expected: row.pending_amount,
+          reviewed_at: row.order_updated_at,
+          decision: "reject",
+        }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.ok !== true) {
+        alert(result?.error || "Could not reject pending payment. Refresh and review.");
+      }
+    } catch {
+      alert("Verification service unavailable. Refresh and retry.");
+    }
+    await refresh();
   };
 
   const deleteLead = async (leadId: string) => {
@@ -3512,6 +3589,15 @@ Confirm only after checking the actual payment records.`
                         >
                           <Edit2 size={13} />
                         </button>
+                        {(lead.pending_amount ?? 0) > 0 && lead.order_id && lead.order_updated_at && (
+                          <button
+                            onClick={() => rejectPendingLeadPayment(lead.id)}
+                            title={`Reject unverified pending payment of Rs. ${lead.pending_amount}`}
+                            className="px-2 py-1 rounded-lg bg-[#FFF4EB] text-[#C2410C] border border-[#FFD8BA] hover:bg-[#FFE6D1] text-[10px] font-bold whitespace-nowrap transition-colors"
+                          >
+                            Reject Pending (Rs.{lead.pending_amount})
+                          </button>
+                        )}
                         <button
                           onClick={() => deleteLead(lead.id)}
                           title="Delete"

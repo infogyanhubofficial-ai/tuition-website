@@ -16,6 +16,12 @@ const ARCHIVE_MESSAGES: Record<string, string> = {
     "This invoice changed since you loaded the page. Refresh and review before retrying.",
   "Booking linkage changed":
     "The booking and invoice link changed. Refresh and review before retrying.",
+  "Open moderation request must be resolved first":
+    "Archive blocked: an open Reception moderation request exists for this admission. Approve or decline it in CRM → Moderation first, then retry.",
+  "Legacy pending note request must be resolved first":
+    "Archive blocked: a pending Reception note request exists on this invoice. Resolve it in CRM → Moderation first, then retry.",
+  "Pending payment requires review before archiving":
+    "Archive blocked: this admission has an unreviewed pending payment. Click 'Reject Pending' (or verify/reject it in Orders) first, then retry archiving.",
   "Pending payment or moderation review must be resolved first":
     "Archive blocked: resolve the pending payment or open moderation request first.",
   "Pending review":

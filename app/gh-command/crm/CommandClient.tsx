@@ -587,6 +587,16 @@ function ModerationRequestCard({
 
   const handleAction = async (approve: boolean) => {
     if (form.decision === "correct" && !form.paid_amount.trim()) return alert("Enter the verified total.");
+    if (!approve && pending > 0 && form.decision === "retain") {
+      if (
+        !window.confirm(
+          "Declining details while keeping pending payment of Rs. " +
+            pending +
+            " will leave this payment pending (blocking future archival) until verified or rejected.\n\nClick OK to keep it pending, or Cancel to change Payment decision to 'Reject pending' first."
+        )
+      )
+        return;
+    }
     if (form.decision !== "retain" && !window.confirm(
       (approve ? "Approve details" : "Decline details") + " and " +
       (form.decision === "correct" ? "set verified total to Rs. " + form.paid_amount :
