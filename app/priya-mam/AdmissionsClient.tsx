@@ -49,6 +49,7 @@ import {
   Plus,
   Edit2,
   ExternalLink,
+  FileText,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -179,6 +180,27 @@ interface AdmissionPhysicalCourse {
   updated_at: string;
 }
 
+interface DeskReviewEvent {
+  id: number;
+  invoice: string;
+  activity: "intake" | "details" | "payment";
+  submitted_at: string;
+  changes: Record<string, unknown>;
+  resolution: Record<string, unknown> | null;
+}
+
+interface PendingReviewSummary {
+  full_name?: string;
+  email?: string;
+  whatsapp_number?: string;
+  locked_price?: number;
+  reported_total: number;
+  activities: ("intake" | "details" | "payment")[];
+}
+
+const SUBMIT_SUCCESS_MSG =
+  "विवरण सफलतापूर्वक पठाइएको छ। Registrar बाट स्वीकृत हुन बाँकी छ।";
+
 interface AdmissionOrder {
   id: string;
   enrollment_id?: string | null;
@@ -186,6 +208,7 @@ interface AdmissionOrder {
   locked_price: number;
   paid_amount: number;
   pending_amount: number;
+  status?: string | null;
   notes?: string | null;
   created_at: string;
   updated_at?: string | null;
@@ -208,7 +231,11 @@ interface AdmissionEntry {
   is_confirmed: boolean;
   is_cancelled?: boolean;
   order_id: string | null;
+  order_status?: string | null;
   order_updated_at?: string | null;
+  approval_status: "pending" | "approved" | "rejected";
+  has_open_review: boolean;
+  pending_changes: PendingReviewSummary | null;
   notes: string;
   created_at: string;
   updated_at: string;
@@ -253,7 +280,7 @@ interface DashboardStats {
 }
 
 const PAGE_SIZE = 50;
-const INACTIVE_DAYS_THRESHOLD = 15;
+const INITIAL_LEAD_LIMIT = 2500;
 const SEVENTY_FIVE_DAYS_MS = 75 * 24 * 60 * 60 * 1000;
 
 function toTimestamp(dateStr?: string | null): number {
@@ -455,7 +482,7 @@ function startOfTodayIso(): string {
   return d.toISOString();
 }
 
-function getActivityCutoffIso(days: number = INACTIVE_DAYS_THRESHOLD): string {
+function getActivityCutoffIso(days: number = 15): string {
   const d = new Date();
   d.setDate(d.getDate() - days);
   return d.toISOString();
@@ -1556,14 +1583,85 @@ function AdmissionsView({
     setLoading(true);
     setFetchError(null);
 
-    const [ocRes, cbRes, enrRes, ordRes, pcRes, plRes] = await Promise.all([
+    const [ocRes, cbRes, enrRes, ordRes, pcRes, plRes, revRes] = await Promise.all([
       loadDeskRows("online_courses_v2"),
       loadDeskRows("course_batches_v2"),
       loadDeskRows("enrollments_v2"),
       loadDeskRows("orders_v2"),
       loadDeskRows("physicalcourses"),
       loadDeskRows("physical_leads"),
+      fetch("/api/admissions/review-events", { cache: "no-store" })
+        .then(async (r) => (r.ok ? ((await r.json())?.events as DeskReviewEvent[]) ?? [] : []))
+        .catch(() => [] as DeskReviewEvent[]),
     ]);
+
+    const eventsByInvoice = new Map<string, DeskReviewEvent[]>();
+    for (const ev of revRes) {
+      const list = eventsByInvoice.get(ev.invoice) ?? [];
+      list.push(ev);
+      eventsByInvoice.set(ev.invoice, list);
+    }
+
+    const deriveReviewState = (
+      order: AdmissionOrder | undefined,
+      isConfirmed: boolean
+    ): {
+      approval_status: "pending" | "approved" | "rejected";
+      has_open_review: boolean;
+      pending_changes: PendingReviewSummary | null;
+    } => {
+      const evs = order ? eventsByInvoice.get(order.id) ?? [] : [];
+      const open = evs.filter((ev) => ev.resolution == null);
+      const pendingAmt = order?.pending_amount ?? 0;
+      const hasOpen = open.length > 0 || pendingAmt > 0;
+
+      let pendingChanges: PendingReviewSummary | null = null;
+      if (open.length > 0) {
+        const summary: PendingReviewSummary = {
+          reported_total: 0,
+          activities: [],
+        };
+        for (const ev of open) {
+          if (!summary.activities.includes(ev.activity)) {
+            summary.activities.push(ev.activity);
+          }
+          const ch = ev.changes || {};
+          if (typeof ch.full_name === "string" && ch.full_name.trim()) {
+            summary.full_name = ch.full_name.trim();
+          } else if (typeof ch.name === "string" && ch.name.trim()) {
+            summary.full_name = ch.name.trim();
+          }
+          if (typeof ch.email === "string" && ch.email.trim()) {
+            summary.email = ch.email.trim();
+          }
+          if (typeof ch.whatsapp_number === "string" && ch.whatsapp_number.trim()) {
+            summary.whatsapp_number = ch.whatsapp_number.trim();
+          } else if (typeof ch.phone === "string" && ch.phone.trim()) {
+            summary.whatsapp_number = ch.phone.trim();
+          }
+          if (typeof ch.locked_price === "number" && Number.isFinite(ch.locked_price)) {
+            summary.locked_price = ch.locked_price;
+          } else if (typeof ch.fee === "number" && Number.isFinite(ch.fee)) {
+            summary.locked_price = ch.fee;
+          }
+          if (typeof ch.reported === "number" && Number.isFinite(ch.reported)) {
+            summary.reported_total = Math.round((summary.reported_total + ch.reported) * 100) / 100;
+          }
+        }
+        pendingChanges = summary;
+      }
+
+      if (hasOpen) {
+        return { approval_status: "pending", has_open_review: true, pending_changes: pendingChanges };
+      }
+      const resolved = evs.filter((ev) => ev.resolution != null);
+      const lastResolved = resolved[resolved.length - 1];
+      const wasDeclined = lastResolved?.resolution?.details_accepted === false;
+      if (order?.status === "rejected" || (wasDeclined && !isConfirmed)) {
+        return { approval_status: "rejected", has_open_review: false, pending_changes: null };
+      }
+      return { approval_status: "approved", has_open_review: false, pending_changes: null };
+    };
 
     const firstErr =
       ocRes.error ||
@@ -1624,6 +1722,7 @@ function AdmissionsView({
       locked_price: Number(o.locked_price ?? 0),
       paid_amount: Number(o.paid_amount ?? 0),
       pending_amount: Number(o.pending_amount ?? 0),
+      status: o.status ?? null,
       notes: o.notes ?? "",
       created_at: o.created_at,
       updated_at: o.updated_at || o.created_at,
@@ -1644,6 +1743,7 @@ function AdmissionsView({
         const isConf = Boolean(
           e.is_confirmed !== undefined ? e.is_confirmed : e.confirmed
         );
+        const revState = deriveReviewState(linkedOrder, isConf);
 
         return {
           id: String(e.id),
@@ -1667,9 +1767,13 @@ function AdmissionsView({
           remaining_amount: Math.max(0, locked - paid),
           is_confirmed: isConf,
           order_id: linkedOrder ? linkedOrder.id : null,
+          order_status: linkedOrder?.status ?? null,
           order_updated_at: linkedOrder
             ? linkedOrder.updated_at || linkedOrder.created_at
             : null,
+          approval_status: revState.approval_status,
+          has_open_review: revState.has_open_review,
+          pending_changes: revState.pending_changes,
           notes: linkedOrder ? linkedOrder.notes : e.remarks ?? "",
           created_at: e.created_at,
           updated_at: e.updated_at || e.created_at,
@@ -1698,6 +1802,9 @@ function AdmissionsView({
             (l.course_code && c.course_code === l.course_code)
         );
 
+        const isConf = Boolean(l.is_confirmed);
+        const revState = deriveReviewState(newest, isConf);
+
         return {
           id: String(l.id),
           desk: "physical" as const,
@@ -1715,13 +1822,17 @@ function AdmissionsView({
           locked_price: locked,
           paid_amount: paid,
           remaining_amount: Math.max(0, locked - paid),
-          is_confirmed: Boolean(l.is_confirmed),
+          is_confirmed: isConf,
           is_cancelled: l.status === "cancelled",
           order_id: newest ? newest.id : null,
+          order_status: newest?.status ?? null,
           order_updated_at: newest
             ? newest.updated_at || newest.created_at
             : null,
           pending_amount: newest?.pending_amount ?? 0,
+          approval_status: revState.approval_status,
+          has_open_review: revState.has_open_review,
+          pending_changes: revState.pending_changes,
           notes: newest ? newest.notes : l.remarks ?? "",
           created_at: l.created_at,
           updated_at: l.updated_at || l.created_at,
@@ -1995,22 +2106,32 @@ function AdmissionsView({
     });
   }, [selectedCourseId, selectedBatch, entriesForSelectedCourse]);
 
-  // Default (empty search): show ONLY confirmed entries with pending due (> 0)
-  // When searching: search across ALL entries in that batch
+  // Default (empty search): show confirmed entries with pending due (> 0) AND any entry with open Registrar review / pending approval
+  // When searching: search across ALL entries in that batch (including pending submitted details)
   const displayedBatchEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) {
       return batchEntries.filter(
-        (e) => e.is_confirmed && !e.is_cancelled && e.remaining_amount > 0
+        (e) =>
+          !e.is_cancelled &&
+          (e.has_open_review || (e.is_confirmed && e.remaining_amount > 0))
       );
     }
     const qDigits = q.replace(/\D/g, "");
     return batchEntries.filter((e) => {
-      const matchName = e.full_name.toLowerCase().includes(q);
-      const matchEmail = e.email.toLowerCase().includes(q);
+      const pc = e.pending_changes;
+      const matchName =
+        e.full_name.toLowerCase().includes(q) ||
+        (pc?.full_name?.toLowerCase().includes(q) ?? false);
+      const matchEmail =
+        e.email.toLowerCase().includes(q) ||
+        (pc?.email?.toLowerCase().includes(q) ?? false);
       const matchPhone =
         e.phone.toLowerCase().includes(q) ||
-        (qDigits.length > 0 && e.phone.replace(/\D/g, "").includes(qDigits));
+        (qDigits.length > 0 && e.phone.replace(/\D/g, "").includes(qDigits)) ||
+        (pc?.whatsapp_number?.toLowerCase().includes(q) ?? false) ||
+        (qDigits.length > 0 &&
+          (pc?.whatsapp_number?.replace(/\D/g, "").includes(qDigits) ?? false));
       return matchName || matchEmail || matchPhone;
     });
   }, [batchEntries, searchQuery]);
@@ -2048,7 +2169,7 @@ function AdmissionsView({
         reviewed_at: payment.order_updated_at, request_id: paymentKey.current, amount: value,
       });
       setPayment(null);
-      setNotice("Payment reported. Awaiting Registrar verification.");
+      setNotice(SUBMIT_SUCCESS_MSG);
       await fetchAdmissionData();
     } catch (error) {
       alert(error instanceof Error ? error.message : "Check pending payments before retrying.");
@@ -2100,6 +2221,19 @@ function AdmissionsView({
       return;
     }
 
+    const pc = updatingEntry.pending_changes;
+    if (
+      pc &&
+      pc.activities.includes("details") &&
+      (pc.full_name ?? updatingEntry.full_name) === updName.trim() &&
+      (pc.email ?? updatingEntry.email).toLowerCase() === updEmail.trim().toLowerCase() &&
+      (pc.whatsapp_number ?? updatingEntry.phone) === updPhone.trim() &&
+      (pc.locked_price ?? updatingEntry.locked_price) === fee
+    ) {
+      alert("These exact changes are already submitted and pending Registrar review.");
+      return;
+    }
+
     setSavingUpdate(true);
 
     try {
@@ -2115,7 +2249,7 @@ function AdmissionsView({
         fee,
       });
 
-      setNotice("Changes submitted for review.");
+      setNotice(SUBMIT_SUCCESS_MSG);
       setUpdatingEntry(null);
       await fetchAdmissionData();
 
@@ -2186,7 +2320,7 @@ function AdmissionsView({
     setSavingAdd(true);
     try {
       await saveEntry("POST", { ...payload, request_id: submission.current.id });
-      setNotice("Admission submitted for review.");
+      setNotice(SUBMIT_SUCCESS_MSG);
       setAddingEntry(false);
       await fetchAdmissionData();
       onAfterAdmissionMutation();
@@ -2705,7 +2839,7 @@ function AdmissionsView({
                       className="transition-colors hover:bg-slate-50/70"
                     >
                       <td className="px-4 py-3 align-top">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <p
                             className={cn(
                               TX.body,
@@ -2714,11 +2848,41 @@ function AdmissionsView({
                           >
                             {entry.full_name}
                           </p>
-                          {!entry.is_confirmed && (
+                          {entry.approval_status === "pending" && (
                             <span
                               className={cn(
                                 TX.micro,
-                                "rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700 ring-1 ring-inset ring-amber-200"
+                                "rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800 ring-1 ring-inset ring-amber-300"
+                              )}
+                            >
+                              Pending Approval · Submitted for Registrar Review
+                            </span>
+                          )}
+                          {entry.approval_status === "approved" && (
+                            <span
+                              className={cn(
+                                TX.micro,
+                                "rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200"
+                              )}
+                            >
+                              Approved
+                            </span>
+                          )}
+                          {entry.approval_status === "rejected" && (
+                            <span
+                              className={cn(
+                                TX.micro,
+                                "rounded bg-rose-50 px-1.5 py-0.5 font-semibold text-rose-700 ring-1 ring-inset ring-rose-200"
+                              )}
+                            >
+                              Rejected
+                            </span>
+                          )}
+                          {!entry.is_confirmed && entry.approval_status !== "pending" && (
+                            <span
+                              className={cn(
+                                TX.micro,
+                                "rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600 ring-1 ring-inset ring-slate-200"
                               )}
                             >
                               Unconfirmed
@@ -2729,6 +2893,45 @@ function AdmissionsView({
                           <p className={cn(TX.micro, "text-slate-400")}>
                             {entry.email}
                           </p>
+                        )}
+                        {entry.pending_changes && (
+                          <div className="mt-1.5 rounded-md border border-amber-200 bg-amber-50/70 px-2 py-1.5 text-[11px] text-amber-900 space-y-0.5">
+                            <p className="font-semibold text-amber-800">
+                              Submitted for Registrar Review:
+                            </p>
+                            {entry.pending_changes.full_name &&
+                              entry.pending_changes.full_name !== entry.full_name && (
+                                <p>
+                                  Name: <span className="font-semibold">{entry.pending_changes.full_name}</span>
+                                </p>
+                              )}
+                            {entry.pending_changes.email &&
+                              entry.pending_changes.email.toLowerCase() !== entry.email.toLowerCase() && (
+                                <p>
+                                  Email: <span className="font-semibold">{entry.pending_changes.email}</span>
+                                </p>
+                              )}
+                            {entry.pending_changes.whatsapp_number &&
+                              entry.pending_changes.whatsapp_number !== entry.phone && (
+                                <p>
+                                  Phone: <span className="font-semibold">{entry.pending_changes.whatsapp_number}</span>
+                                </p>
+                              )}
+                            {entry.pending_changes.locked_price !== undefined &&
+                              entry.pending_changes.locked_price !== entry.locked_price && (
+                                <p>
+                                  Fee: <span className="font-semibold">Rs. {entry.pending_changes.locked_price.toLocaleString()}</span>
+                                </p>
+                              )}
+                            {entry.pending_changes.activities.includes("intake") && (
+                              <p>New admission awaiting confirmation</p>
+                            )}
+                            {entry.pending_amount > 0 && (
+                              <p>
+                                Pending Payment: <span className="font-semibold">Rs. {entry.pending_amount.toLocaleString()}</span>
+                              </p>
+                            )}
+                          </div>
                         )}
                       </td>
                       <td
@@ -2771,18 +2974,32 @@ function AdmissionsView({
                         <AdmissionNotes notes={entry.notes} />
                       </td>
                       <td className="px-4 py-3 align-top text-right">
-                        <button
-                          onClick={() => openUpdateModal(entry)}
-                          className={cn(BTN_GHOST_CLS, TX.dense, "h-8 px-3")}
-                        >
-                          <Edit2 size={ICON.sm} /> Update Details
-                        </button>
-                        {entry.order_id && entry.order_updated_at && !entry.is_cancelled && available(entry)>0 &&
-                          <button className={cn(BTN_PRIMARY_CLS, "mt-1 h-8 px-3 text-xs")} onClick={() => {
-                            paymentKey.current = crypto.randomUUID();
-                            setAmount(String(available(entry)));
-                            setPayment(entry);
-                          }}>Add Payment</button>}
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          {entry.order_id && !entry.is_cancelled && (
+                            <a
+                              href={`/invoice/${entry.order_id}?desk=${entry.desk}&booking=${entry.id}&source=admissions`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Open Student Invoice"
+                              aria-label={`Open invoice for ${entry.full_name}`}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"
+                            >
+                              <FileText size={14} />
+                            </a>
+                          )}
+                          <button
+                            onClick={() => openUpdateModal(entry)}
+                            className={cn(BTN_GHOST_CLS, TX.dense, "h-8 px-3")}
+                          >
+                            <Edit2 size={ICON.sm} /> Update Details
+                          </button>
+                          {entry.order_id && entry.order_updated_at && !entry.is_cancelled && available(entry)>0 &&
+                            <button className={cn(BTN_PRIMARY_CLS, "h-8 px-3 text-xs")} onClick={() => {
+                              paymentKey.current = crypto.randomUUID();
+                              setAmount(String(available(entry)));
+                              setPayment(entry);
+                            }}>Add Payment</button>}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -3268,15 +3485,21 @@ export default function CrmLeadsDashboard() {
   });
 
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [courseFilter, setCourseFilter] = useState<number[]>([]);
   const [priorityFilter, setPriorityFilter] = useState<Priority | "all">("all");
   const [modeFilter, setModeFilter] = useState<LearningMode | "all">("all");
   const [statusFilter, setStatusFilter] = useState<LeadStatus | "all">("all");
   const [hideContacted, setHideContacted] = useState(false);
   const [showPaid, setShowPaid] = useState(false);
-  const [showOldInactive, setShowOldInactive] = useState(false);
+  const [showAllLeads, setShowAllLeads] = useState(false);
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>(null);
+
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(id);
+  }, [search]);
 
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
@@ -3341,9 +3564,16 @@ export default function CrmLeadsDashboard() {
         q = q.is("last_contacted_at", null);
       }
       if (!showPaid) q = q.or("payment_status.neq.paid,payment_status.is.null");
-      if (!showOldInactive) {
-        const cutoffIso = getActivityCutoffIso();
-        q = q.or(`last_contacted_at.is.null,last_contacted_at.gte.${cutoffIso}`);
+      const safeTerm = debouncedSearch.replace(/[(),*\\\x00-\x1f]/g, " ").trim().slice(0, 100);
+      if (safeTerm) {
+        const matchedCourseIds = courses
+          .filter((c) => c.name.toLowerCase().includes(safeTerm.toLowerCase()))
+          .map((c) => c.id);
+        const courseClause =
+          matchedCourseIds.length > 0
+            ? `,course_id.in.(${matchedCourseIds.join(",")})`
+            : "";
+        q = q.or(`name.ilike.*${safeTerm}*,phone_number.ilike.*${safeTerm}*${courseClause}`);
       }
       return q;
     },
@@ -3354,7 +3584,8 @@ export default function CrmLeadsDashboard() {
       statusFilter,
       hideContacted,
       showPaid,
-      showOldInactive,
+      debouncedSearch,
+      courses,
     ]
   );
 
@@ -3398,9 +3629,8 @@ export default function CrmLeadsDashboard() {
       .select(deskFields.crm_leads, {
         count: "exact",
       })
-      .order("last_contacted_at", {
+      .order("created_at", {
         ascending: sortDir === "asc",
-        nullsFirst: sortDir === "asc",
       })
       .range(from, to);
 
@@ -3504,7 +3734,8 @@ export default function CrmLeadsDashboard() {
     modeFilter,
     statusFilter,
     hideContacted,
-    showOldInactive,
+    showAllLeads,
+    debouncedSearch,
     quickFilter,
   ]);
   const prevFilterSignature = useRef(filterSignature);
@@ -3515,7 +3746,11 @@ export default function CrmLeadsDashboard() {
     }
   }, [filterSignature]);
 
-  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const effectiveTotalCount =
+    !showAllLeads && !debouncedSearch
+      ? Math.min(totalCount, INITIAL_LEAD_LIMIT)
+      : totalCount;
+  const totalPages = Math.max(1, Math.ceil(effectiveTotalCount / PAGE_SIZE));
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [totalPages, page]);
@@ -3727,21 +3962,10 @@ export default function CrmLeadsDashboard() {
     markPending(id, false);
   };
 
-  const visibleLeads = useMemo(() => {
-    const indexed = leads.map((lead, index) => ({ lead, index }));
-    if (!search.trim()) return indexed;
-    const q = search.trim().toLowerCase();
-    return indexed.filter(({ lead: l }) => {
-      const safeName = (l.name ?? "").toLowerCase();
-      const safePhone = (l.phone_number ?? "").replace(/\D/g, "");
-      const safeCourse = (l.syllabi_v2?.name ?? "").toLowerCase();
-      return (
-        safeName.includes(q) ||
-        safePhone.includes(q.replace(/\D/g, "")) ||
-        safeCourse.includes(q)
-      );
-    });
-  }, [leads, search]);
+  const visibleLeads = useMemo(
+    () => leads.map((lead, index) => ({ lead, index })),
+    [leads]
+  );
 
   const activeFilterCount =
     (courseFilter.length > 0 ? 1 : 0) +
@@ -3750,7 +3974,7 @@ export default function CrmLeadsDashboard() {
     (modeFilter !== "all" ? 1 : 0) +
     (statusFilter !== "all" ? 1 : 0) +
     (hideContacted ? 1 : 0) +
-    (showOldInactive ? 1 : 0);
+    (showAllLeads ? 1 : 0);
 
   const clearFilters = () => {
     setCourseFilter([]);
@@ -3759,7 +3983,8 @@ export default function CrmLeadsDashboard() {
     setModeFilter("all");
     setStatusFilter("all");
     setHideContacted(false);
-    setShowOldInactive(false);
+    setShowAllLeads(false);
+    setSearch("");
     setQuickFilter(null);
   };
 
@@ -3776,7 +4001,9 @@ export default function CrmLeadsDashboard() {
   const getFilterSummary = () => {
     const hasFilters = activeFilterCount > 0 || quickFilter || search.trim();
     if (!hasFilters) {
-      return `You are viewing all leads contacted within the last ${INACTIVE_DAYS_THRESHOLD} days (plus never-contacted leads).`;
+      return totalCount > INITIAL_LEAD_LIMIT
+        ? `Showing latest ${INITIAL_LEAD_LIMIT.toLocaleString()} of ${totalCount.toLocaleString()} leads ordered by creation date.`
+        : `Showing all ${totalCount.toLocaleString()} leads ordered by creation date.`;
     }
     let text = "You are viewing ";
     if (quickFilter) {
@@ -3808,16 +4035,16 @@ export default function CrmLeadsDashboard() {
       );
     }
     if (showPaid) conditions.push(`including paid numbers`);
-    if (showOldInactive) {
-      conditions.push(`including old & inactive (>${INACTIVE_DAYS_THRESHOLD}d)`);
+    if (showAllLeads) {
+      conditions.push(`across all ${totalCount.toLocaleString()} leads`);
     }
     if (conditions.length > 0) text += conditions.join(", ");
-    if (search.trim()) text += ` matching "${search.trim()}"`;
+    if (search.trim()) text += ` matching "${search.trim()}" across all leads`;
     return text + ".";
   };
 
-  const rangeStart = totalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const rangeEnd = Math.min(page * PAGE_SIZE, totalCount);
+  const rangeStart = effectiveTotalCount === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const rangeEnd = Math.min(page * PAGE_SIZE, effectiveTotalCount);
   const pageNumbers = getPageNumbers(page, totalPages);
   const drawerLead =
     drawerLeadId != null ? leads.find((l) => l.id === drawerLeadId) ?? null : null;
@@ -4250,29 +4477,34 @@ export default function CrmLeadsDashboard() {
                   </button>
 
                   <button
-                    onClick={() => setShowOldInactive((v) => !v)}
-                    title={`Leads not contacted in over ${INACTIVE_DAYS_THRESHOLD} days are hidden by default`}
+                    onClick={() => setShowAllLeads((v) => !v)}
+                    title={`Load all available leads beyond the initial ${INITIAL_LEAD_LIMIT.toLocaleString()} records`}
                     className={cn(
                       BTN_GHOST_CLS,
                       TX.body,
                       "h-9 px-3",
-                      showOldInactive &&
+                      showAllLeads &&
                         "border-[var(--c-blue)] bg-[var(--c-blue-soft)] text-[var(--c-blue)] hover:border-[var(--c-blue)]"
                     )}
                   >
                     <span
                       className={cn(
                         "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition-colors duration-150",
-                        showOldInactive
+                        showAllLeads
                           ? "border-[var(--c-blue)] bg-[var(--c-blue)]"
                           : "border-slate-300"
                       )}
                     >
-                      {showOldInactive && (
+                      {showAllLeads && (
                         <Check size={10} className="text-white" strokeWidth={3} />
                       )}
                     </span>{" "}
-                    Show old &amp; inactive
+                    Show All Leads
+                    {!showAllLeads && totalCount > INITIAL_LEAD_LIMIT && (
+                      <span className="ml-1 text-[11px] text-slate-400">
+                        ({totalCount.toLocaleString()})
+                      </span>
+                    )}
                   </button>
 
                   <button
@@ -4286,7 +4518,7 @@ export default function CrmLeadsDashboard() {
                     ) : (
                       <ArrowUp size={ICON.sm} />
                     )}{" "}
-                    Last contacted
+                    Created date
                   </button>
 
                   {quickFilter && (
@@ -4723,7 +4955,12 @@ export default function CrmLeadsDashboard() {
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <p className={cn(TX.dense, "font-mono text-slate-500")}>
                   Showing {rangeStart.toLocaleString()}–
-                  {rangeEnd.toLocaleString()} of {totalCount.toLocaleString()}{" "}
+                  {rangeEnd.toLocaleString()} of {effectiveTotalCount.toLocaleString()}{" "}
+                  {!showAllLeads && !debouncedSearch && totalCount > INITIAL_LEAD_LIMIT && (
+                    <span className="text-slate-400">
+                      (latest {INITIAL_LEAD_LIMIT.toLocaleString()} of {totalCount.toLocaleString()})
+                    </span>
+                  )}
                   leads
                 </p>
                 <div className="flex items-center gap-1.5">

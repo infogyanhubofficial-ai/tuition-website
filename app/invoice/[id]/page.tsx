@@ -57,8 +57,10 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
   const resolvedParams = use(params);
   const orderId = resolvedParams.id;
   const query = useSearchParams();
-  const registrar = query.has("desk") || query.has("booking");
-  const endpoint = registrar ? "/gh-command/invoice?" + new URLSearchParams({
+  const admissions = query.get("source") === "admissions" && (query.has("desk") || query.has("booking"));
+  const registrar = !admissions && (query.has("desk") || query.has("booking"));
+  const staffView = registrar || admissions;
+  const endpoint = staffView ? (admissions ? "/api/admissions/invoice?" : "/gh-command/invoice?") + new URLSearchParams({
     id: orderId, desk: query.get("desk") ?? "", booking: query.get("booking") ?? "",
   }) : "/api/dashboard/order?id=" + encodeURIComponent(orderId);
   const [failure, setFailure] = useState("");
@@ -86,11 +88,11 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
         const body = await response.json().catch(() => null);
         if (controller.signal.aborted) return;
         if (response.status === 401) {
-          router.replace(registrar ? "/gh-command/login" : "/login?next=" + encodeURIComponent("/invoice/" + orderId));
+          router.replace(admissions ? "/priya-mam" : registrar ? "/gh-command/login" : "/login?next=" + encodeURIComponent("/invoice/" + orderId));
           return;
         }
         if (response.ok && body?.id === orderId.toLowerCase()) setOrder(body);
-        else if (response.status === 404 && !registrar)
+        else if (response.status === 404 && !staffView)
           setFailure("Check your invoice link and sign in with the booking account, or use the original checkout session.");
         else setFailure(body?.error || "Invoice service unavailable. Please try again.");
       } catch {
@@ -101,7 +103,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
     }
     void fetchOrder();
     return () => controller.abort();
-  }, [endpoint, orderId, registrar, router]);
+  }, [admissions, endpoint, orderId, registrar, router, staffView]);
 
   // Handle responsive scaling for mobile devices
   useEffect(() => {
@@ -251,7 +253,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
   // ==========================================
   
   const isDue = order.remaining_amount > 0;
-  const canPay = !registrar && isDue && !order.pending_amount;
+  const canPay = !staffView && isDue && !order.pending_amount;
   const amountToConvert = isDue ? order.remaining_amount : order.locked_price;
   const amountWordsLabel = isDue ? "Due Amount (in words):" : "Total Amount (in words):";
   
@@ -313,7 +315,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
       {/* Buttons Controls */}
       <div className="w-full max-w-[800px] mt-6 mb-4 flex flex-col sm:flex-row justify-between items-center gap-4 print:hidden px-4 md:px-0">
         <button
-          onClick={() => registrar ? router.push('/gh-command/bookings') : router.back()}
+          onClick={() => admissions ? router.push('/priya-mam') : registrar ? router.push('/gh-command/bookings') : router.back()}
           className="w-full sm:w-auto bg-white sm:bg-transparent border border-gray-200 sm:border-none text-gray-600 sm:text-gray-500 hover:text-[#0A2A66] font-medium flex items-center justify-center sm:justify-start gap-1.5 transition-colors py-2.5 sm:py-0 rounded shadow-sm sm:shadow-none"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
