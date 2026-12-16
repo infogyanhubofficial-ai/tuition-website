@@ -129,6 +129,14 @@ interface CourseBillingRow {
   createdAt: string;
 }
 
+interface UnresolvedBillingEntry {
+  syllabusId: number;
+  batchLabel: string;
+  admissionId: string;
+  kind: "online" | "physical";
+  orderCount: number;
+}
+
 function normalizeBatchLabel(raw: string | number | null | undefined): string {
   if (raw === null || raw === undefined) return "Unassigned";
   const text = String(raw).trim();
@@ -162,6 +170,7 @@ interface BatchStatItem {
   actualDirectCostsPaid: number;
   netCashSurplus: number;
   expectedProfit: number;
+  unresolvedDuplicateCount: number;
 }
 
 const SUB_TYPE_LABELS: Record<AccountingSubType, string> = {
@@ -794,7 +803,8 @@ function useSupabase() {
 function useAnalytics(
   rows: Transaction[],
   syllabi: Syllabus[],
-  billingRows: CourseBillingRow[] = []
+  billingRows: CourseBillingRow[] = [],
+  unresolvedRows: UnresolvedBillingEntry[] = []
 ) {
   return useMemo(() => {
     const acct = rows.filter((r) => r.is_accounting);
@@ -862,6 +872,7 @@ function useAnalytics(
       tutorOutstanding: number;
       otherDirectPaid: number;
       otherDirectOutstanding: number;
+      unresolvedDuplicateCount: number;
     }
     interface BatchAccum extends CourseAccum {
       courseName: string;
@@ -893,6 +904,7 @@ function useAnalytics(
           tutorOutstanding: 0,
           otherDirectPaid: 0,
           otherDirectOutstanding: 0,
+          unresolvedDuplicateCount: 0,
         };
         courseMap.set(syllabusId, cRow);
       }
@@ -923,6 +935,7 @@ function useAnalytics(
           tutorOutstanding: 0,
           otherDirectPaid: 0,
           otherDirectOutstanding: 0,
+          unresolvedDuplicateCount: 0,
           lastDate: txDate,
         };
         batchMap.set(bId, bRow);
@@ -931,7 +944,7 @@ function useAnalytics(
       return bRow;
     };
 
-    // 1. Aggregate authoritative student billing (orders_v2 -> enrollments_v2 -> course_batches_v2)
+    // 1. Aggregate authoritative student billing (online enrollments_v2 + physical_leads with reliable syllabus_id)
     billingRows.forEach((b) => {
       const cRow = ensureCourse(b.syllabusId);
       cRow.hasOrderData = true;
@@ -944,6 +957,14 @@ function useAnalytics(
       bRow.agreedFees += b.agreedFee;
       bRow.orderVerifiedRevenue += b.verifiedPaid;
       bRow.pendingVerification += b.pendingVerification;
+    });
+
+    // 1b. Flag admissions with unresolved duplicate active invoices (excluded from sums to prevent double-counting)
+    unresolvedRows.forEach((u) => {
+      const cRow = ensureCourse(u.syllabusId);
+      cRow.unresolvedDuplicateCount += 1;
+      const bRow = ensureBatch(u.syllabusId, u.batchLabel, "");
+      bRow.unresolvedDuplicateCount += 1;
     });
 
     // 2. Aggregate accounting ledger entries (including OUTSTANDING tutor remuneration & direct costs)
@@ -1191,7 +1212,7 @@ function useAnalytics(
       joint: { with: jointWith },
       rows: acct,
     };
-  }, [rows, syllabi]);
+  }, [rows, syllabi, billingRows, unresolvedRows]);
 }
 
 /* ============================================================================
@@ -1674,43 +1695,58 @@ function AccountsManager({ supabase }: { supabase: any }) {
   };
 
   const [billingRows, setBillingRows] = useState<CourseBillingRow[]>([]);
+  const [unresolvedBilling, setUnresolvedBilling] = useState<UnresolvedBillingEntry[]>([]);
+  const [unmappedPhysicalCount, setUnmappedPhysicalCount] = useState<number>(0);
 
   useEffect(() => {
     async function fetchData() {
       setIsLoading(true);
 
-      const [ledgerRes, syllabiRes, ordersRes, enrollmentsRes, batchesRes] = await Promise.all([
-        fetchAllRows((from, to) =>
-          supabase
-            .from("gyanhub_accounting")
-            .select("*")
-            .order("transaction_date", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to)
-        ),
-        supabase.from("syllabi_v2").select("id, name"),
-        fetchAllRows((from, to) =>
-          supabase
-            .from("orders_v2")
-            .select("id, enrollment_id, locked_price, paid_amount, pending_amount, status, created_at")
-            .eq("deleted", false)
-            .not("enrollment_id", "is", null)
-            .range(from, to)
-        ),
-        fetchAllRows((from, to) =>
-          supabase
-            .from("enrollments_v2")
-            .select("id, batch_id")
-            .eq("deleted", false)
-            .range(from, to)
-        ),
-        fetchAllRows((from, to) =>
-          supabase
-            .from("course_batches_v2")
-            .select("id, syllabus_id, batch_no")
-            .range(from, to)
-        ),
-      ]);
+      const [ledgerRes, syllabiRes, ordersRes, enrollmentsRes, batchesRes, physicalLeadsRes, physicalCoursesRes] =
+        await Promise.all([
+          fetchAllRows((from, to) =>
+            supabase
+              .from("gyanhub_accounting")
+              .select("*")
+              .order("transaction_date", { ascending: false })
+              .order("id", { ascending: false })
+              .range(from, to)
+          ),
+          supabase.from("syllabi_v2").select("id, name"),
+          fetchAllRows((from, to) =>
+            supabase
+              .from("orders_v2")
+              .select("id, enrollment_id, leads_id, locked_price, paid_amount, pending_amount, status, created_at")
+              .eq("deleted", false)
+              .range(from, to)
+          ),
+          fetchAllRows((from, to) =>
+            supabase
+              .from("enrollments_v2")
+              .select("id, batch_id")
+              .eq("deleted", false)
+              .range(from, to)
+          ),
+          fetchAllRows((from, to) =>
+            supabase
+              .from("course_batches_v2")
+              .select("id, syllabus_id, batch_no")
+              .range(from, to)
+          ),
+          fetchAllRows((from, to) =>
+            supabase
+              .from("physical_leads")
+              .select("id, course_id, batch_no, status")
+              .eq("deleted", false)
+              .range(from, to)
+          ),
+          fetchAllRows((from, to) =>
+            supabase
+              .from("physicalcourses")
+              .select("id, syllabus_id")
+              .range(from, to)
+          ),
+        ]);
 
       if (ledgerRes.error) console.error("Ledger fetch error:", ledgerRes.error);
       if (ledgerRes.data) {
@@ -1734,21 +1770,100 @@ function AccountsManager({ supabase }: { supabase: any }) {
           const b = e.batch_id ? batchById.get(String(e.batch_id)) : undefined;
           if (e.id && b) enrToBatch.set(String(e.id), b);
         });
-        const computed: CourseBillingRow[] = [];
+
+        const physicalCourseSyllabus = new Map<string, number>();
+        (physicalCoursesRes.data || []).forEach((pc: any) => {
+          if (pc.id && pc.syllabus_id != null) {
+            physicalCourseSyllabus.set(String(pc.id), Number(pc.syllabus_id));
+          }
+        });
+
+        const leadToSyllabus = new Map<string, { syllabus_id: number; batch_no: number }>();
+        let unmappedPhysical = 0;
+        (physicalLeadsRes.data || []).forEach((l: any) => {
+          if (!l.id || l.status === "cancelled") return;
+          const sid = l.course_id ? physicalCourseSyllabus.get(String(l.course_id)) : undefined;
+          if (sid == null) {
+            unmappedPhysical += 1;
+            return;
+          }
+          leadToSyllabus.set(String(l.id), {
+            syllabus_id: sid,
+            batch_no: Number(l.batch_no ?? 0),
+          });
+        });
+
+        const onlineOrdersByEnr = new Map<string, any[]>();
+        const physicalOrdersByLead = new Map<string, any[]>();
         ordersRes.data.forEach((o: any) => {
-          if (o.status === "rejected" || !o.enrollment_id) return;
-          const b = enrToBatch.get(String(o.enrollment_id));
-          if (!b) return;
+          if (o.status === "rejected") return;
+          if (o.enrollment_id && enrToBatch.has(String(o.enrollment_id))) {
+            const key = String(o.enrollment_id);
+            const list = onlineOrdersByEnr.get(key) ?? [];
+            list.push(o);
+            onlineOrdersByEnr.set(key, list);
+          } else if (o.leads_id && leadToSyllabus.has(String(o.leads_id))) {
+            const key = String(o.leads_id);
+            const list = physicalOrdersByLead.get(key) ?? [];
+            list.push(o);
+            physicalOrdersByLead.set(key, list);
+          }
+        });
+
+        const computed: CourseBillingRow[] = [];
+        const unresolved: UnresolvedBillingEntry[] = [];
+
+        onlineOrdersByEnr.forEach((list, enrId) => {
+          const b = enrToBatch.get(enrId)!;
+          const batchLabel = b.batch_no > 0 ? `Batch ${b.batch_no}` : "Unassigned";
+          if (list.length > 1) {
+            unresolved.push({
+              syllabusId: b.syllabus_id,
+              batchLabel,
+              admissionId: enrId,
+              kind: "online",
+              orderCount: list.length,
+            });
+            return;
+          }
+          const o = list[0];
           computed.push({
             syllabusId: b.syllabus_id,
-            batchLabel: b.batch_no > 0 ? `Batch ${b.batch_no}` : "Unassigned",
+            batchLabel,
             agreedFee: Number(o.locked_price ?? 0),
             verifiedPaid: Number(o.paid_amount ?? 0),
             pendingVerification: Number(o.pending_amount ?? 0),
             createdAt: o.created_at ? String(o.created_at).slice(0, 10) : "",
           });
         });
+
+        physicalOrdersByLead.forEach((list, leadId) => {
+          const p = leadToSyllabus.get(leadId)!;
+          const batchLabel = p.batch_no > 0 ? `Physical Batch ${p.batch_no}` : "Physical Unassigned";
+          if (list.length > 1) {
+            unresolved.push({
+              syllabusId: p.syllabus_id,
+              batchLabel,
+              admissionId: leadId,
+              kind: "physical",
+              orderCount: list.length,
+            });
+            return;
+          }
+          const o = list[0];
+          computed.push({
+            syllabusId: p.syllabus_id,
+            batchLabel,
+            agreedFee: Number(o.locked_price ?? 0),
+            verifiedPaid: Number(o.paid_amount ?? 0),
+            pendingVerification: Number(o.pending_amount ?? 0),
+            createdAt: o.created_at ? String(o.created_at).slice(0, 10) : "",
+          });
+        });
+
         setBillingRows(computed);
+        setUnresolvedBilling(unresolved);
+        setUnmappedPhysicalCount(unmappedPhysical);
       }
 
       setIsLoading(false);
@@ -1786,7 +1901,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
     [dateRange, customRange, currentBsMonth, previousBsMonth]
   );
 
-  const globalAnalytics = useAnalytics(allRows, syllabi, billingRows);
+  const globalAnalytics = useAnalytics(allRows, syllabi, billingRows, unresolvedBilling);
   const expenseAnalytics = useAnalytics(expenseFilteredRows, syllabi);
 
   const expandedCourseBatches = useMemo(() => {
@@ -2084,6 +2199,21 @@ function AccountsManager({ supabase }: { supabase: any }) {
           </button>
         </div>
 
+        {(unresolvedBilling.length > 0 || unmappedPhysicalCount > 0) && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] text-amber-900 flex flex-wrap items-center gap-x-4 gap-y-1">
+            {unresolvedBilling.length > 0 && (
+              <span>
+                <strong>{unresolvedBilling.length}</strong> admission{unresolvedBilling.length === 1 ? "" : "s"} with duplicate active invoices excluded from totals pending reconciliation (not double-counted).
+              </span>
+            )}
+            {unmappedPhysicalCount > 0 && (
+              <span>
+                <strong>{unmappedPhysicalCount}</strong> physical admission{unmappedPhysicalCount === 1 ? "" : "s"} excluded (course has no linked syllabus).
+              </span>
+            )}
+          </div>
+        )}
+
         {!expandedCourseId ? (
           <div className="rounded-xl border border-[#DCE5F7] bg-white overflow-x-auto shadow-2xs w-full">
             <table className="w-full min-w-[1120px] text-[11px] sm:text-xs text-left">
@@ -2114,7 +2244,15 @@ function AccountsManager({ supabase }: { supabase: any }) {
                       className="px-3 py-2.5 font-bold text-[#1B3B8B] max-w-[200px] truncate sticky left-0 bg-white"
                       title={c.name}
                     >
-                      {c.name}
+                      <span>{c.name}</span>
+                      {c.unresolvedDuplicateCount > 0 && (
+                        <span
+                          className="ml-1.5 inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800"
+                          title={`${c.unresolvedDuplicateCount} admission(s) with duplicate active invoices excluded pending reconciliation`}
+                        >
+                          {c.unresolvedDuplicateCount} dup excl.
+                        </span>
+                      )}
                     </td>
                     <td className="px-2 py-2.5 text-right font-mono text-[#334155]">
                       {c.agreedFees !== null ? money(c.agreedFees) : <span className="text-slate-400" title="No linked student order records">—</span>}
@@ -2201,7 +2339,15 @@ function AccountsManager({ supabase }: { supabase: any }) {
                       className="px-3 py-2.5 font-bold text-[#1B3B8B] whitespace-nowrap sticky left-0 bg-white"
                       title={b.batch}
                     >
-                      {b.batch}
+                      <span>{b.batch}</span>
+                      {b.unresolvedDuplicateCount > 0 && (
+                        <span
+                          className="ml-1.5 inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800"
+                          title={`${b.unresolvedDuplicateCount} admission(s) with duplicate active invoices excluded pending reconciliation`}
+                        >
+                          {b.unresolvedDuplicateCount} dup excl.
+                        </span>
+                      )}
                     </td>
                     <td className="px-2 py-2.5 text-right font-mono text-[#334155]">
                       {b.agreedFees !== null ? money(b.agreedFees) : <span className="text-slate-400" title="No linked student order records">—</span>}

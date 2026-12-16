@@ -7,6 +7,9 @@ import { fail, headers, uuid } from "@/lib/admissions-request";
 export async function GET(req: NextRequest) {
   if (!hasAdmissionsSession(req))
     return fail(401, "Admissions session required.");
+  const origin = req.headers.get("origin");
+  if (origin && origin !== req.nextUrl.origin)
+    return fail(403, "Invalid origin");
 
   const q = req.nextUrl.searchParams;
   const target = q.get("id");
