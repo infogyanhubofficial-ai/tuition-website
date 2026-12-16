@@ -29,7 +29,7 @@ interface RecordingCourse {
 }
 
 interface PageProps {
-  params: Promise<{ courseName: string }> | { courseName: string };
+  params: Promise<{ courseName: string }>;
 }
 
 // --- UTILITY FUNCTIONS ---

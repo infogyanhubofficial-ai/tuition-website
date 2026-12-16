@@ -1171,7 +1171,7 @@ function ReviewsManager({
         const [profileRes, certRes, orderRes] = await Promise.all([
           commandRegistry('profiles', { emails: lowerEmails }),
           commandRegistry('holders', { emails: lowerEmails }),
-          supabase.from("orders_v2").select("email").in("email", lowerEmails),
+          supabase.from("orders_v2").select("email").eq("deleted", false).in("email", lowerEmails),
         ]);
 
         if (profileRes.data) {

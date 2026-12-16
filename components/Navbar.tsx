@@ -79,8 +79,8 @@ export default function Navbar() {
       const [
         enrollRes, orderRes, messagesRes, batchesRes
       ] = await Promise.all([
-        supabase.from('enrollments_v2').select('*').or("user_id.eq." + uid + ",and(user_id.is.null,email.eq." + JSON.stringify(email) + ")"),
-        supabase.from('orders_v2').select('*').or("user_id.eq." + uid + ",and(user_id.is.null,email.eq." + JSON.stringify(email) + ")"),
+        supabase.from('enrollments_v2').select('*').eq('deleted', false).or("user_id.eq." + uid + ",and(user_id.is.null,email.eq." + JSON.stringify(email) + ")"),
+        supabase.from('orders_v2').select('*').eq('deleted', false).or("user_id.eq." + uid + ",and(user_id.is.null,email.eq." + JSON.stringify(email) + ")"),
         supabase.from('messages').select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(10),
         supabase.from('course_batches_v2').select('id,syllabus_id,batch_no,course_name,start_datetime,timing')
       ]);
