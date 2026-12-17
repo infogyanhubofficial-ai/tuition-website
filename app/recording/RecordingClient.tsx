@@ -175,11 +175,11 @@ const parseHours = (hoursStr: string | null | undefined): number => {
   return match ? parseFloat(match[0]) : 0;
 };
 
-export default function RecordingClient() {
+export default function RecordingClient({ initialCourses }: { initialCourses: RecordingCourse[] | null }) {
   const [supabase] = useState(() => createClient());
 
-  const [courses, setCourses] = useState<RecordingCourse[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [courses, setCourses] = useState<RecordingCourse[]>(initialCourses ?? []);
+  const [isLoading, setIsLoading] = useState(initialCourses === null);
   const [dbError, setDbError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -197,9 +197,8 @@ export default function RecordingClient() {
   }, []);
 
   useEffect(() => {
+    if (initialCourses !== null) return;
     const fetchCourses = async () => {
-      setIsLoading(true);
-      setDbError(null);
       try {
         const { data, error } = await supabase
           .from("recordings")
@@ -217,7 +216,7 @@ export default function RecordingClient() {
       }
     };
     void fetchCourses();
-  }, [supabase]);
+  }, [initialCourses, supabase]);
 
   const categories = useMemo(() => {
     const cats = courses.map((c) => c.category).filter(Boolean) as string[];
@@ -492,8 +491,8 @@ export default function RecordingClient() {
                         src={course.cover_pic_url}
                         alt={course.course_name}
                         fill
-                        sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
-                        priority={idx < 3}
+                        sizes="(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) 50vw, 365px"
+                        priority={idx === 0}
                         className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     ) : (
