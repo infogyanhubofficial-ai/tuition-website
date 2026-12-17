@@ -69,7 +69,7 @@ BEGIN
     PERFORM public.archive_desk_record('online', v_enr_id, v_ord_id, v_rev);
     RAISE EXCEPTION 'TEST 2 FAILED: pending-review online admission should have been blocked';
   EXCEPTION WHEN SQLSTATE '22023' THEN
-    IF SQLERRM <> 'Pending payment or moderation review must be resolved first' THEN
+    IF SQLERRM <> 'Open moderation request must be resolved first' THEN
       RAISE EXCEPTION 'TEST 2 FAILED: unexpected error %', SQLERRM;
     END IF;
   END;

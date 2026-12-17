@@ -9,6 +9,28 @@ begin
     then raise exception 'Isolated fixture required'; end if;
 end $$;
 
+-- 032 requires approval before a payment-only decision. Keep reported money pending.
+create function pg_temp.confirm_intake(o public.orders_v2) returns void language plpgsql as $$
+declare snapshot jsonb; physical_batch integer;
+begin
+  begin
+    perform public.verify_desk_payment(o.id,o.pending_amount,o.updated_at,'verify');
+    raise exception 'Open review bypassed';
+  exception when sqlstate 'P3201' then null; end;
+  if o.enrollment_id is not null then
+    select jsonb_build_object('id',id,'name',full_name,'email',email,'phone',whatsapp_number,'batch',batch_id,'confirmed',is_confirmed)
+      into strict snapshot from public.enrollments_v2 where id=o.enrollment_id;
+  else
+    select jsonb_build_object('id',id,'name',full_name,'email',email,'phone',phone,'batch',batch_no,
+      'confirmed',is_confirmed,'course',course_id,'status',status,'fee',discount_price,'deposit',booking_amount),batch_no
+      into strict snapshot,physical_batch from public.physical_leads where id=o.leads_id;
+  end if;
+  perform public.moderate_desk_admission(o.id,o.updated_at,snapshot,0,o.pending_amount,true,'retain','confirm',
+    o.locked_price,null,o.full_name,coalesce(o.email,''),o.whatsapp_number,null,physical_batch,o.order_name);
+  if not exists(select from public.orders_v2 where id=o.id and paid_amount=0 and pending_amount=o.pending_amount)
+    then raise exception 'Confirmation changed payment'; end if;
+end $$;
+
 create function pg_temp.fail_synthetic_order() returns trigger language plpgsql as $$
 begin
   if new.full_name='Rollback fixture' then raise exception 'Synthetic failure' using errcode='P5001'; end if;
@@ -30,8 +52,12 @@ declare
   fn record;
   n uuid:=gen_random_uuid();
 begin
+  -- 024/026 revoked the original append RPC. Exercise the guarded save instead.
+  if exists(select from pg_proc where oid='public.append_desk_note(text,uuid,uuid,text)'::regprocedure
+      and (has_function_privilege('anon',oid,'execute') or has_function_privilege('authenticated',oid,'execute')
+        or has_function_privilege('service_role',oid,'execute'))) then raise exception 'Legacy append granted'; end if;
   for fn in select oid from pg_proc where pronamespace='public'::regnamespace
-      and proname in ('create_desk_admission','append_desk_note','append_desk_call','verify_desk_payment') loop
+      and proname in ('create_desk_admission','save_desk_booking_notes','append_desk_call','moderate_desk_admission','verify_desk_payment') loop
     if has_function_privilege('anon',fn.oid,'execute') or has_function_privilege('authenticated',fn.oid,'execute')
        or not has_function_privilege('service_role',fn.oid,'execute') then raise exception 'RPC privilege'; end if;
   end loop;
@@ -43,8 +69,13 @@ begin
     where e.email=mail and not e.is_confirmed;
   if ord.paid_amount<>0 or ord.pending_amount<>300 or ord.remaining_amount<>3000 or ord.status<>'pending'
     then raise exception 'Online mismatch'; end if;
-  if public.append_desk_note('online',ord.enrollment_id,ord.id,'follow up') not like '%a || follow up'
-    then raise exception 'Note lost'; end if;
+  perform public.save_desk_booking_notes('online',ord.enrollment_id,ord.id,ord.updated_at,ord.notes,ord.notes||E'
+follow up');
+  if not exists(select from public.orders_v2 x where x.id=ord.id and x.notes=ord.notes||E'
+follow up'
+      and position(' — a' in ord.notes)>0) then raise exception 'Note lost'; end if;
+  select * into strict ord from public.orders_v2 where id=ord.id;
+  perform pg_temp.confirm_intake(ord);
   select * into strict ord from public.orders_v2 where id=ord.id;
   begin
     perform public.verify_desk_payment(ord.id,300,ord.updated_at-interval '1 second','reject');
@@ -57,6 +88,8 @@ begin
     where p.full_name=learner and not p.is_confirmed;
   if ord.paid_amount<>0 or ord.pending_amount<>400 or ord.remaining_amount<>2500 or ord.status<>'pending'
     then raise exception 'Physical mismatch'; end if;
+  perform pg_temp.confirm_intake(ord);
+  select * into strict ord from public.orders_v2 where id=ord.id;
   perform public.verify_desk_payment(ord.id,400,ord.updated_at,'verify');
   if not exists(select from public.physical_leads p join public.orders_v2 o on o.leads_id=p.id
       where o.id=ord.id and p.is_confirmed and o.paid_amount=400 and o.pending_amount=0 and o.status='verified')
@@ -87,9 +120,13 @@ begin
     perform public.create_desk_admission(gen_random_uuid(),'online','2',1,b,learner,'0000000000',mail,0,0,'');
     raise exception 'Wrong syllabus';
   exception when no_data_found then null; end;
+  -- 035 permits an absent address but still rejects malformed input.
+  perform public.create_desk_admission(gen_random_uuid(),'online','1',1,b,'No email fixture','9800011111','',3000,0,'');
+  if not exists(select from public.enrollments_v2 where full_name='No email fixture' and email is null)
+    then raise exception 'Expected null email'; end if;
   begin
-    perform public.create_desk_admission(gen_random_uuid(),'online','1',1,b,learner,'0000000000','',0,0,'');
-    raise exception 'Missing email';
+    perform public.create_desk_admission(gen_random_uuid(),'online','1',1,b,learner,'0000000000','bad-email',0,0,'');
+    raise exception 'Malformed email accepted';
   exception when invalid_parameter_value then null; end;
   begin
     perform public.create_desk_admission(n,'online','1',1,b,'Rollback fixture','0000000000','rollback@example.org',0,0,'');
@@ -128,6 +165,7 @@ begin
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
   if exists(select from public.student_learning_batches() where google_classroom_link is not null)
     then raise exception 'Unverified classroom link visible'; end if;
+  perform pg_temp.confirm_intake(o) from public.orders_v2 o where o.id=payment;
   perform public.verify_desk_payment(payment,3000,(select updated_at from public.orders_v2 where id=payment),'verify');
   if not exists(select from public.student_learning_batches() where google_classroom_link='fixture-link')
     or not exists(select from public.my_registry_certificates() where id=8001)

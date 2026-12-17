@@ -73,7 +73,9 @@ BEGIN
         BEGIN
           PERFORM public.edit_desk_order(o.id,o.updated_at,1000,250);
           RAISE EXCEPTION 'Ordinary edit bypassed pending guard';
-        EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+        EXCEPTION WHEN SQLSTATE 'P3201' THEN
+          ASSERT SQLERRM='Resolve the open request in Moderation first.';
+        END;
         BEGIN
           PERFORM pg_temp.review(o,'retain','confirm',NULL,100);
           RAISE EXCEPTION 'Pending overflow';
@@ -131,11 +133,11 @@ BEGIN
         ASSERT o.status='pending' AND o.pending_amount=0 AND o.paid_amount=0;
       END IF;
       IF action IN ('retain','correct') THEN
-        -- A requested paid total is only a proposal, including on an already confirmed booking.
+        -- 031/032 separate detail requests from receipts. No implicit change to paid totals.
         FOREACH confirmation IN ARRAY ARRAY['keep','unconfirm'] LOOP
           original := o;
-          PERFORM public.request_desk_update(mode,coalesce(o.enrollment_id,o.leads_id),o.id,o.updated_at,
-            o.full_name,coalesce(o.email,''),o.whatsapp_number,1200,600,'new request');
+          PERFORM public.submit_desk_details(mode,coalesce(o.enrollment_id,o.leads_id),o.id,o.updated_at,
+            o.full_name,coalesce(o.email,''),o.whatsapp_number,1201);
           SELECT * INTO STRICT o FROM public.orders_v2 WHERE id=original.id;
           ASSERT public.desk_has_pending_request(o.notes) AND starts_with(o.notes,original.notes);
           PERFORM pg_temp.review(o,'retain',confirmation);
@@ -153,11 +155,12 @@ BEGIN
       IF action='verify' THEN
         original := o;
         before_booking := pg_temp.snapshot(o);
-        PERFORM public.request_desk_update(mode,coalesce(o.enrollment_id,o.leads_id),o.id,o.updated_at,
-          'Requested',coalesce(o.email,''),'9876543210',1300,400,'cash receipt');
+        PERFORM public.submit_desk_details(mode,coalesce(o.enrollment_id,o.leads_id),o.id,o.updated_at,
+          'Requested',coalesce(o.email,''),'9876543210',1300);
         SELECT * INTO STRICT o FROM public.orders_v2 WHERE id=original.id;
         ASSERT pg_temp.snapshot(o)=before_booking AND o.full_name=original.full_name AND o.paid_amount=amount
-          AND o.locked_price=1200 AND o.notes LIKE '%Update Request%Paid Fee%cash receipt%';
+          AND o.locked_price=1200 AND o.notes LIKE '%Update Request%'
+          AND EXISTS (SELECT FROM public.desk_review_events WHERE invoice=o.id AND resolution IS NULL);
         IF mode='online' THEN
           BEGIN
             PERFORM public.moderate_desk_admission(o.id,o.updated_at,before_booking,amount,0,true,'correct','confirm',
