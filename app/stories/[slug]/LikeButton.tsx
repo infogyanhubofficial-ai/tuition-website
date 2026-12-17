@@ -24,13 +24,17 @@ export default function LikeButton({
   const [likes, setLikes] = useState(initialLikes);
   const [hasLiked, setHasLiked] = useState(initialHasLiked);
   const [isLiking, setIsLiking] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
     setIsMounted(true);
     if (!userId) {
-      const localLikeId = localStorage.getItem(`gyanhub_like_${storyId}`);
-      if (localLikeId) setHasLiked(true);
+      try {
+        if (localStorage.getItem(`gyanhub_like_${storyId}`)) setHasLiked(true);
+      } catch {
+        // The reader still works when the browser blocks local storage.
+      }
     }
   }, [storyId, userId]);
 
@@ -40,10 +44,14 @@ export default function LikeButton({
         storyId: number;
         likes: number;
         hasLiked: boolean;
+        pending: boolean;
+        failed: boolean;
       }>;
       if (custom.detail?.storyId === storyId) {
         setLikes(custom.detail.likes);
         setHasLiked(custom.detail.hasLiked);
+        setIsLiking(custom.detail.pending);
+        setSaveFailed(custom.detail.failed);
       }
     };
     window.addEventListener("sync-likes", handleSync);
@@ -52,41 +60,48 @@ export default function LikeButton({
 
   const handleLike = async () => {
     if (isLiking) return;
-    setIsLiking(true);
-
     const newHasLiked = !hasLiked;
     const newLikes = Math.max(0, newHasLiked ? likes + 1 : likes - 1);
-
-    setHasLiked(newHasLiked);
-    setLikes(newLikes);
-    window.dispatchEvent(
-      new CustomEvent("sync-likes", {
-        detail: { storyId, likes: newLikes, hasLiked: newHasLiked },
-      })
-    );
-
-    if (newHasLiked) {
-      const payload: { story_id: number; user_id?: string } = { story_id: storyId };
-      if (userId) payload.user_id = userId;
-      const { data } = await supabase
-        .from("story_likes")
-        .insert(payload)
-        .select("id")
-        .single();
-      if (!userId && data) {
-        localStorage.setItem(`gyanhub_like_${storyId}`, data.id.toString());
+    const key = `gyanhub_like_${storyId}`;
+    // Both controls must agree while a write is in flight and after a failed save.
+    const sync = (pending: boolean, failed = false) => {
+      window.dispatchEvent(new CustomEvent("sync-likes", {
+        detail: {
+          storyId, pending, failed,
+          likes: failed ? likes : newLikes,
+          hasLiked: failed ? hasLiked : newHasLiked,
+        },
+      }));
+    };
+    sync(true);
+    let savedId: string | undefined;
+    try {
+      if (newHasLiked) {
+        const payload: { story_id: number; user_id?: string } = { story_id: storyId };
+        if (userId) payload.user_id = userId;
+        const { data, error } = await supabase.from("story_likes").insert(payload).select("id").single();
+        if (error || data?.id == null) throw new Error("Like unavailable");
+        savedId = String(data.id);
+      } else {
+        const localId = userId ? null : localStorage.getItem(key);
+        if (!userId && !localId) throw new Error("Like unavailable");
+        const removal = supabase.from("story_likes").delete({ count: "exact" }).eq("story_id", storyId);
+        const { error, count } = await (userId ? removal.eq("user_id", userId) : removal.eq("id", localId));
+        if (error || count === 0) throw new Error("Unlike unavailable");
       }
-    } else if (userId) {
-      await supabase.from("story_likes").delete().match({ story_id: storyId, user_id: userId });
-    } else {
-      const localLikeId = localStorage.getItem(`gyanhub_like_${storyId}`);
-      if (localLikeId) {
-        await supabase.from("story_likes").delete().eq("id", localLikeId);
-        localStorage.removeItem(`gyanhub_like_${storyId}`);
+    } catch {
+      sync(false, true);
+      return;
+    }
+    sync(false);
+    if (!userId) {
+      try {
+        if (savedId) localStorage.setItem(key, savedId);
+        else localStorage.removeItem(key);
+      } catch {
+        // A blocked browser cache cannot undo a confirmed server write.
       }
     }
-
-    setIsLiking(false);
   };
 
   if (!isMounted) {
@@ -113,6 +128,7 @@ export default function LikeButton({
         aria-hidden="true"
       />
       <span className="gh-num">{likes.toLocaleString("en-NP")}</span>
+      {saveFailed && <span role="status" className="text-[#991B1B]">Not saved</span>}
     </button>
   );
 }

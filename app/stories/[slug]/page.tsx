@@ -95,7 +95,7 @@ async function getStoryDetails(slug: string) {
 
   if (error || !story) return { story: null, relatedStories: [], user, hasLiked: false };
 
-  await supabase.from("story_views").insert({
+  const { error: viewError } = await supabase.from("story_views").insert({
     story_id: story.id,
     user_id: user?.id || null,
     ip_address: "server_render",
@@ -122,7 +122,7 @@ async function getStoryDetails(slug: string) {
     .neq("id", story.id)
     .limit(3);
 
-  return { story, relatedStories: relatedStories || [], user, hasLiked };
+  return { story, relatedStories: relatedStories || [], user, hasLiked, viewRecorded: !viewError };
 }
 
 export default async function StoryDetailPage({
@@ -133,7 +133,7 @@ export default async function StoryDetailPage({
   const resolvedParams = await params;
   const safeSlug = decodeURIComponent(resolvedParams.slug);
 
-  const { story, relatedStories, user, hasLiked } = await getStoryDetails(safeSlug);
+  const { story, relatedStories, user, hasLiked, viewRecorded } = await getStoryDetails(safeSlug);
 
   if (!story) {
     return (
@@ -163,7 +163,7 @@ export default async function StoryDetailPage({
 
   const isValidUrl = (url: string) =>
     Boolean(url) && typeof url === "string" && url.startsWith("http");
-  const currentViews = (story.views_count || 0) + 1;
+  const currentViews = (story.views_count || 0) + (viewRecorded ? 1 : 0);
   const articleHtml = sanitizeStoryHtml(story.content);
 
   return (
