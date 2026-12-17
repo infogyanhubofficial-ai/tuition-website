@@ -492,22 +492,7 @@ export default function HomeClient({
     });
   }, []);
 
-  // Preserve Section 6 automatic 1.5s first-visit trigger and sessionStorage dismissal persistence
-  useEffect(() => {
-    try {
-      const hasSeenPromo = sessionStorage.getItem("has_seen_home_promo");
-      if (!hasSeenPromo) {
-        const timer = setTimeout(() => {
-          lastFocusedRef.current = document.activeElement as HTMLElement | null;
-          setShowPromoPopup(true);
-        }, 1500);
-        return () => clearTimeout(timer);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
+  // P0-R1 (Approved): Course Help & Offers dialog is strictly user-initiated via CTA (no unsolicited 1.5s auto-popup).
   // Synchronize Course help native <dialog> for focus trapping, backdrop, and Escape handling
   useEffect(() => {
     const dialog = promoDialogRef.current;
@@ -794,10 +779,10 @@ export default function HomeClient({
                 <button
                   type="button"
                   onClick={openPromoPopup}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-[#2563C9] transition-colors hover:bg-[#EEF4FD]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#FED7AA] bg-[#FFF4EC] px-3.5 py-2 text-sm font-semibold text-[#B44209] transition-colors hover:border-[#F59E0B] hover:bg-[#FFEDD5]"
                 >
                   <HelpCircle className="h-4 w-4" aria-hidden="true" />
-                  Course help
+                  Course help &amp; offers
                 </button>
               </div>
 
@@ -1517,8 +1502,8 @@ export default function HomeClient({
       </section>
 
       {/* ============================================================
-          NATIVE <dialog> — COURSE HELP CHOOSER
-          (Preserves Section 6 1.5s automatic trigger + sessionStorage persistence)
+          NATIVE <dialog> — USER-INITIATED COURSE HELP & OFFERS CHOOSER
+          (P0-R1 Approved: opened strictly on user click; zero auto-interruption)
          ============================================================ */}
       <dialog
         ref={promoDialogRef}

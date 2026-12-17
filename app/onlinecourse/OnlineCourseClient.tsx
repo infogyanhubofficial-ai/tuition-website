@@ -155,8 +155,7 @@ export default function OnlineCoursesPage({
     [courses]
   );
 
-  // NOTE (Audit F1 / Section 6): Preserve exact existing sort comparator without behavioral change
-  // until approved separately by the user.
+  // P1-R13 (Approved): Sort ascending/descending by the exact effective payable fee displayed to students.
   const filteredAndSortedCourses = useMemo(() => {
     let result = [...courses];
     if (debouncedSearch) {
@@ -168,16 +167,7 @@ export default function OnlineCoursesPage({
     if (selectedCategory !== "All") {
       result = result.filter((course) => course.category === selectedCategory);
     }
-    return result.sort((a, b) => {
-      if (sortBy === "price_low" || sortBy === "price_high") {
-        const priceA = a.fee * (1 - (a.discount || 0) / 100);
-        const priceB = b.fee * (1 - (b.discount || 0) / 100);
-        return sortBy === "price_low" ? priceA - priceB : priceB - priceA;
-      }
-      const timeA = a.start_datetime ? new Date(a.start_datetime).getTime() : NaN;
-      const timeB = b.start_datetime ? new Date(b.start_datetime).getTime() : NaN;
-      return (Number.isNaN(timeA) ? Infinity : timeA) - (Number.isNaN(timeB) ? Infinity : timeB);
-    });
+    return sortLiveCourses(result, sortBy);
   }, [courses, debouncedSearch, selectedCategory, sortBy]);
 
   return (
@@ -373,19 +363,52 @@ const CountdownTimer = React.memo(({ startDatetime }: { startDatetime: string })
 });
 CountdownTimer.displayName = "CountdownTimer";
 
+export function getEffectivePayableFee(course: Pick<Course, "fee">): number {
+  const fee = Number(course?.fee);
+  return Number.isFinite(fee) && fee >= 0 ? fee : 0;
+}
+
+export function getOriginalStandardFee(fee: number, discount?: number | null): number {
+  const effectiveFee = Number.isFinite(Number(fee)) && Number(fee) >= 0 ? Number(fee) : 0;
+  const pct = Number(discount);
+  if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) return effectiveFee;
+  return Math.round(effectiveFee / (1 - pct / 100));
+}
+
+export function sortLiveCourses(courses: Course[], sortBy: string): Course[] {
+  return [...courses].sort((a, b) => {
+    if (sortBy === "price_low" || sortBy === "price_high") {
+      const priceA = getEffectivePayableFee(a);
+      const priceB = getEffectivePayableFee(b);
+      if (priceA !== priceB) {
+        return sortBy === "price_low" ? priceA - priceB : priceB - priceA;
+      }
+      return (a.title || "").localeCompare(b.title || "");
+    }
+    const timeA = a.start_datetime ? new Date(a.start_datetime).getTime() : NaN;
+    const timeB = b.start_datetime ? new Date(b.start_datetime).getTime() : NaN;
+    return (Number.isNaN(timeA) ? Infinity : timeA) - (Number.isNaN(timeB) ? Infinity : timeB);
+  });
+}
+
 const CourseCard = React.memo(({ course }: { course: Course }) => {
+  const outcomeBullets = useMemo(
+    () => (course ? extractOutcomeBullets(course) : []),
+    [course]
+  );
+  const nepaliStartDate = useMemo(
+    () => (course ? getBikramSambatDate(course.start_datetime) : null),
+    [course]
+  );
+
   if (!course) return null;
 
-  const offerFee = course.fee || 0;
-  const discountPercent = course.discount || 0;
-  const fullFee =
-    discountPercent > 0 ? Math.round(offerFee / (1 - discountPercent / 100)) : offerFee;
-
-  const outcomeBullets = useMemo(() => extractOutcomeBullets(course), [course]);
-  const nepaliStartDate = useMemo(
-    () => getBikramSambatDate(course.start_datetime),
-    [course.start_datetime]
-  );
+  const offerFee = getEffectivePayableFee(course);
+  const discountPercent =
+    typeof course.discount === "number" && Number.isFinite(course.discount) && course.discount > 0 && course.discount < 100
+      ? course.discount
+      : 0;
+  const fullFee = getOriginalStandardFee(offerFee, course.discount);
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-[#DCE3ED] bg-white shadow-[0_1px_2px_rgba(18,50,107,0.05)] transition-colors hover:border-[#2563C9]/55">
