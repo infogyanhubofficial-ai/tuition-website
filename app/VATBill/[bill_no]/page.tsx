@@ -1444,11 +1444,11 @@ function VATBillContent({ billId }: { billId: string }) {
             position: "relative",
           }}
         >
-          <div className="absolute top-0 left-0 origin-top-left" style={{ transform: `scale(${scale})` }}>
+          <div className="absolute top-0 left-0 origin-top-left border border-[#DCE3ED] shadow-xl print:border-none print:shadow-none" style={{ transform: `scale(${scale})` }}>
             <div
               ref={invoiceRef}
               style={{ width: `${A4_WIDTH_PX}px`, height: `${A4_HEIGHT_PX}px` }}
-              className="bg-white shadow-xl border border-[#DCE3ED] print:border-none relative overflow-hidden print:shadow-none z-0 mx-auto flex flex-col"
+              className="bg-white relative overflow-hidden z-0 mx-auto flex flex-col"
             >
               <div className="absolute top-0 left-0 w-full h-[6px] bg-gradient-to-r from-[#0A2A66] via-[#3d5a99] to-[#F26522] z-10"></div>
 

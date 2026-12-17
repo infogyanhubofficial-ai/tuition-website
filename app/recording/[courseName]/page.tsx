@@ -20,6 +20,7 @@ import {
   ChevronLeft,
 } from "lucide-react";
 import { CourseIllustration } from "@/components/ui/CourseIllustration";
+import { BottomDockOffset } from "@/components/ui/BottomDockOffset";
 
 interface RecordingCourse {
   id: string;
@@ -376,6 +377,7 @@ export default async function RecordingDetailPage(props: PageProps) {
       </div>
 
       {/* Mobile Sticky CTA — identical verb ("Buy recording") & exact price as desktop */}
+      <BottomDockOffset offset="76px" maxWidth={768} />
       <div
         className="fixed bottom-0 left-0 right-0 z-40 border-t border-[#DCE3ED] bg-white/95 px-4 py-3 backdrop-blur-md md:hidden"
         style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}

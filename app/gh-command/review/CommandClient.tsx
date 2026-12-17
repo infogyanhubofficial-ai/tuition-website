@@ -1576,6 +1576,9 @@ function ReviewsManager({
         />
       </div>
 
+      {/* Collapsible Insights Panel — Visible directly below stats when toggled */}
+      {showInsights && <InsightsPanel reviews={filteredBase} />}
+
       {/* Filters */}
       <div className="space-y-3 w-full">
         <div className="flex flex-col xl:flex-row gap-3 w-full">
@@ -2163,9 +2166,6 @@ function ReviewsManager({
           </>
         )}
       </div>
-
-      {/* Collapsible Insights Panel — Placed BELOW Review Queue */}
-      {showInsights && <InsightsPanel reviews={filteredBase} />}
 
       {showAddModal && (
         <ReviewFormModal

@@ -141,11 +141,9 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
   return (
     <dialog
       ref={dialogRef}
+      aria-modal="true"
       aria-labelledby="story-editor-heading"
-      onClick={(e) => {
-        if (e.target === dialogRef.current) handleClose();
-      }}
-      className="m-auto w-[min(960px,calc(100vw-24px))] max-h-[90dvh] rounded-2xl border border-[#DCE3ED] bg-white p-0 text-[#111827] shadow-[0_24px_64px_rgba(18,50,107,0.22)] backdrop:bg-[#0D2350]/55"
+      className="print:hidden m-auto w-[min(960px,calc(100vw-24px))] max-h-[90dvh] rounded-2xl border border-[#DCE3ED] bg-white p-0 text-[#111827] shadow-[0_24px_64px_rgba(18,50,107,0.22)] backdrop:bg-[#0D2350]/55"
     >
       <div className="flex max-h-[90dvh] flex-col overflow-hidden">
         {/* Sticky Header */}

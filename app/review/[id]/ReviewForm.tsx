@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -66,7 +66,110 @@ const RECOMMEND_OPTIONS = [
   },
 ] as const;
 
+function HeroStarRating({
+  label,
+  field,
+  value,
+  onSelect,
+}: {
+  label: string;
+  field: 'overallRating';
+  value: number;
+  onSelect: (field: 'overallRating', star: number) => void;
+}) {
+  const [hovered, setHovered] = useState(0);
+  const display = hovered || value;
+  return (
+    <fieldset className="p-5 sm:p-6 mb-5 bg-[#EEF4FD] border border-[#DCE3ED] rounded-xl">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+        <legend className="text-base font-bold text-[#111827]">{label}</legend>
+        <span className="text-sm font-semibold text-[#12326B] min-w-[130px] sm:text-right">
+          {display ? `${display}/5 · ${RATING_LABELS[display - 1]}` : 'Choose a rating'}
+        </span>
+      </div>
+      <div className="flex items-center gap-2 sm:gap-3" onMouseLeave={() => setHovered(0)}>
+        {[1, 2, 3, 4, 5].map((star) => {
+          const filled = star <= display;
+          const selected = value === star;
+          return (
+            <button
+              key={star}
+              type="button"
+              aria-label={`${label}: ${star} out of 5 stars (${RATING_LABELS[star - 1]})`}
+              aria-pressed={selected}
+              onClick={() => onSelect(field, star)}
+              onMouseEnter={() => setHovered(star)}
+              className={`min-w-[48px] min-h-[48px] inline-flex items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
+                selected ? 'bg-[#FEF3C7] border-[#D97706]' : 'bg-white border-[#DCE3ED] hover:bg-[#F7F9FC]'
+              }`}
+            >
+              <Star
+                aria-hidden="true"
+                className={`w-7 h-7 transition-colors ${
+                  filled ? 'fill-[#D97706] text-[#B45309]' : 'fill-transparent text-[#64748B] stroke-[1.8]'
+                }`}
+              />
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function StarRating({
+  label,
+  field,
+  value,
+  onSelect,
+}: {
+  label: string;
+  field: 'tutorRating' | 'contentRating' | 'skillRating' | 'materialsRating';
+  value: number;
+  onSelect: (field: 'tutorRating' | 'contentRating' | 'skillRating' | 'materialsRating', star: number) => void;
+}) {
+  const [hovered, setHovered] = useState(0);
+  const display = hovered || value;
+  return (
+    <fieldset className="p-4 bg-[#F7F9FC] border border-[#DCE3ED] rounded-lg space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <legend className="text-sm font-semibold text-[#111827] leading-snug">{label}</legend>
+        <span className="text-xs font-semibold text-[#12326B] min-w-[78px] text-right shrink-0">
+          {display ? RATING_LABELS[display - 1] : 'Choose'}
+        </span>
+      </div>
+      <div className="flex items-center gap-1" onMouseLeave={() => setHovered(0)}>
+        {[1, 2, 3, 4, 5].map((star) => {
+          const filled = star <= display;
+          const selected = value === star;
+          return (
+            <button
+              key={star}
+              type="button"
+              aria-label={`${label}: ${star} out of 5 stars (${RATING_LABELS[star - 1]})`}
+              aria-pressed={selected}
+              onClick={() => onSelect(field, star)}
+              onMouseEnter={() => setHovered(star)}
+              className={`min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
+                selected ? 'bg-[#FEF3C7] border-[#D97706]' : 'bg-white border-transparent hover:border-[#DCE3ED]'
+              }`}
+            >
+              <Star
+                aria-hidden="true"
+                className={`w-6 h-6 transition-colors ${
+                  filled ? 'fill-[#D97706] text-[#B45309]' : 'fill-transparent text-[#64748B] stroke-[1.8]'
+                }`}
+              />
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormProps) {
+  const statusNoticeRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
   const [mounted, setMounted] = useState(false);
@@ -242,103 +345,11 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
     };
   };
 
-  const HeroStarRating = ({
-    label,
-    field,
-    value,
-  }: {
-    label: string;
-    field: 'overallRating';
-    value: number;
-  }) => {
-    const [hovered, setHovered] = useState(0);
-    const display = hovered || value;
-    return (
-      <fieldset className="p-5 sm:p-6 mb-5 bg-[#EEF4FD] border border-[#DCE3ED] rounded-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
-          <legend className="text-base font-bold text-[#111827]">{label}</legend>
-          <span className="text-sm font-semibold text-[#12326B] min-w-[130px] sm:text-right">
-            {display ? `${display}/5 · ${RATING_LABELS[display - 1]}` : 'Choose a rating'}
-          </span>
-        </div>
-        <div className="flex items-center gap-2 sm:gap-3" onMouseLeave={() => setHovered(0)}>
-          {[1, 2, 3, 4, 5].map((star) => {
-            const filled = star <= display;
-            const selected = value === star;
-            return (
-              <button
-                key={star}
-                type="button"
-                aria-label={`${label}: ${star} out of 5 stars (${RATING_LABELS[star - 1]})`}
-                aria-pressed={selected}
-                onClick={() => updateField(field, star)}
-                onMouseEnter={() => setHovered(star)}
-                className={`min-w-[48px] min-h-[48px] inline-flex items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
-                  selected ? 'bg-[#FEF3C7] border-[#D97706]' : 'bg-white border-[#DCE3ED] hover:bg-[#F7F9FC]'
-                }`}
-              >
-                <Star
-                  aria-hidden="true"
-                  className={`w-7 h-7 transition-colors ${
-                    filled ? 'fill-[#D97706] text-[#B45309]' : 'fill-transparent text-[#64748B] stroke-[1.8]'
-                  }`}
-                />
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
-    );
-  };
-
-  const StarRating = ({
-    label,
-    field,
-    value,
-  }: {
-    label: string;
-    field: 'tutorRating' | 'contentRating' | 'skillRating' | 'materialsRating';
-    value: number;
-  }) => {
-    const [hovered, setHovered] = useState(0);
-    const display = hovered || value;
-    return (
-      <fieldset className="p-4 bg-[#F7F9FC] border border-[#DCE3ED] rounded-lg space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <legend className="text-sm font-semibold text-[#111827] leading-snug">{label}</legend>
-          <span className="text-xs font-semibold text-[#12326B] min-w-[78px] text-right shrink-0">
-            {display ? RATING_LABELS[display - 1] : 'Choose'}
-          </span>
-        </div>
-        <div className="flex items-center gap-1" onMouseLeave={() => setHovered(0)}>
-          {[1, 2, 3, 4, 5].map((star) => {
-            const filled = star <= display;
-            const selected = value === star;
-            return (
-              <button
-                key={star}
-                type="button"
-                aria-label={`${label}: ${star} out of 5 stars (${RATING_LABELS[star - 1]})`}
-                aria-pressed={selected}
-                onClick={() => updateField(field, star)}
-                onMouseEnter={() => setHovered(star)}
-                className={`min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
-                  selected ? 'bg-[#FEF3C7] border-[#D97706]' : 'bg-white border-transparent hover:border-[#DCE3ED]'
-                }`}
-              >
-                <Star
-                  aria-hidden="true"
-                  className={`w-6 h-6 transition-colors ${
-                    filled ? 'fill-[#D97706] text-[#B45309]' : 'fill-transparent text-[#64748B] stroke-[1.8]'
-                  }`}
-                />
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
-    );
-  };
+  useEffect(() => {
+    if (statusNotice && statusNoticeRef.current) {
+      statusNoticeRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [statusNotice]);
 
   if (isLoadingCourse || !mounted) {
     return (
@@ -467,13 +478,13 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
               </div>
             </div>
 
-            <HeroStarRating label="Overall course rating" field="overallRating" value={formData.overallRating} />
+            <HeroStarRating label="Overall course rating" field="overallRating" value={formData.overallRating} onSelect={updateField} />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <StarRating label="Tutor's teaching style" field="tutorRating" value={formData.tutorRating} />
-              <StarRating label="Course content and flow" field="contentRating" value={formData.contentRating} />
-              <StarRating label="Knowledge and skills improvement" field="skillRating" value={formData.skillRating} />
-              <StarRating label="Recordings and study materials" field="materialsRating" value={formData.materialsRating} />
+              <StarRating label="Tutor's teaching style" field="tutorRating" value={formData.tutorRating} onSelect={updateField} />
+              <StarRating label="Course content and flow" field="contentRating" value={formData.contentRating} onSelect={updateField} />
+              <StarRating label="Knowledge and skills improvement" field="skillRating" value={formData.skillRating} onSelect={updateField} />
+              <StarRating label="Recordings and study materials" field="materialsRating" value={formData.materialsRating} onSelect={updateField} />
             </div>
           </section>
 
@@ -657,6 +668,7 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
 
             {statusNotice && (
               <div
+                ref={statusNoticeRef}
                 role={statusNotice.type === 'error' ? 'alert' : 'status'}
                 aria-live="polite"
                 className={`p-4 rounded-lg border text-sm font-medium flex items-start gap-2.5 ${
@@ -696,7 +708,19 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
       </div>
 
       {/* MOBILE FIXED SUBMIT BAR */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#DCE3ED] px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(18,50,107,0.08)]">
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#DCE3ED] px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(18,50,107,0.08)] space-y-2">
+        {statusNotice && (
+          <p
+            role={statusNotice.type === 'error' ? 'alert' : 'status'}
+            className={`text-xs font-semibold px-3 py-2 rounded-lg border ${
+              statusNotice.type === 'success'
+                ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#14532D]'
+                : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+            }`}
+          >
+            {statusNotice.message}
+          </p>
+        )}
         <button
           type="submit"
           form="course-review-form"

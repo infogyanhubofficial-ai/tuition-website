@@ -555,7 +555,7 @@ export default function BulkUploadPage() {
                       <tr key={index} className={row.isValid ? "bg-white hover:bg-[#F7F9FC]" : "bg-[#FEF2F2]/40 hover:bg-[#FEF2F2]/70"}>
                         <th
                           scope="row"
-                          className="sticky left-0 z-10 bg-inherit p-3 text-left font-mono text-xs font-semibold text-[#5B6472] border-r border-[#EEF2F7]"
+                          className={`sticky left-0 z-10 p-3 text-left font-mono text-xs font-semibold text-[#5B6472] border-r border-[#EEF2F7] ${row.isValid ? "bg-white" : "bg-[#FEF2F2]"}`}
                         >
                           #{index + 1}
                         </th>

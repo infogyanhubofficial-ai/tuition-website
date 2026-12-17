@@ -196,22 +196,34 @@ function ModalInner({
   leadingAction?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const previousRef = useRef<HTMLElement | null>(null);
+  const unmountingRef = useRef(false);
+  const backdropDownRef = useRef(false);
+  const onCloseRef = useRef(onClose);
   const id = useId();
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const previous = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
+    unmountingRef.current = false;
+    if (!previousRef.current && document.activeElement instanceof HTMLElement) {
+      previousRef.current = document.activeElement;
+    }
     if (!node.open) {
       node.showModal();
     }
-    document.body.style.overflow = 'hidden';
+    closeBtnRef.current?.focus({ preventScroll: true });
     return () => {
+      unmountingRef.current = true;
       if (node.open) node.close();
-      document.body.style.overflow = overflow;
-      if (previous && typeof previous.focus === 'function') {
-        previous.focus({ preventScroll: true });
+      const prev = previousRef.current;
+      if (prev && prev.isConnected && typeof prev.focus === 'function') {
+        prev.focus({ preventScroll: true });
       }
     };
   }, []);
@@ -229,13 +241,22 @@ function ModalInner({
       ref={ref}
       aria-modal="true"
       aria-labelledby={id}
-      className={'gh-modal' + sizeClass}
+      className={'gh-modal print:hidden' + sizeClass}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
+      }}
+      onClose={() => {
+        if (!unmountingRef.current) onCloseRef.current();
+      }}
+      onPointerDown={(e) => {
+        backdropDownRef.current = e.target === e.currentTarget;
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (backdropDownRef.current && e.target === e.currentTarget) {
+          onCloseRef.current();
+        }
+        backdropDownRef.current = false;
       }}
     >
       <div className="gh-modal-head">
@@ -249,8 +270,8 @@ function ModalInner({
         <div className="gh-actions shrink-0">
           {actions}
           <button
+            ref={closeBtnRef}
             type="button"
-            autoFocus
             className="gh-btn"
             onClick={onClose}
             aria-label={'Close ' + title}

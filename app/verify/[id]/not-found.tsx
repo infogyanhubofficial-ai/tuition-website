@@ -1,11 +1,9 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AlertTriangle, Search } from 'lucide-react';
 import { Logo } from '@/components/ui/learning-ui';
+import { privatePage } from '@/lib/page-metadata';
 
-export const metadata: Metadata = {
-  title: 'Certificate not found | GyanHub Verification',
-};
+export const metadata = privatePage('Certificate not found');
 
 export default function VerifyNotFound() {
   return (

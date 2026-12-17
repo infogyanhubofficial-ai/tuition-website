@@ -335,9 +335,12 @@ const CountdownTimer = React.memo(({ startDatetime }: { startDatetime: string })
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
-    setNow(Date.now());
+    const rafId = requestAnimationFrame(() => setNow(Date.now()));
     const timer = setInterval(() => setNow(Date.now()), 60000);
-    return () => clearInterval(timer);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearInterval(timer);
+    };
   }, []);
 
   if (now === null) {

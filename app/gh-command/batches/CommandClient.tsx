@@ -816,16 +816,14 @@ function OnlineBatchManager({
 
                 {/* Nepali (BS) Calendar Start Date & Time Picker */}
                 <fieldset className="rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-3.5 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <legend className="text-xs font-extrabold uppercase tracking-wider text-[#12326B]">
-                      Start Date &amp; Time · Nepali BS · Kathmandu (NPT)
-                    </legend>
-                    {previewIso && (
-                      <span className="text-xs font-bold text-[#B44209]">
-                        {formatBsDisplay(previewIso)} NPT
-                      </span>
-                    )}
-                  </div>
+                  <legend className="text-xs font-extrabold uppercase tracking-wider text-[#12326B] px-1">
+                    Start Date &amp; Time · Nepali BS · Kathmandu (NPT)
+                  </legend>
+                  {previewIso && (
+                    <p className="text-xs font-bold text-[#B44209]">
+                      Selected: {formatBsDisplay(previewIso)} NPT
+                    </p>
+                  )}
                   <div className="grid grid-cols-3 gap-2">
                     <label>
                       <span className="block text-[11px] font-bold text-[#5B6472] mb-1">

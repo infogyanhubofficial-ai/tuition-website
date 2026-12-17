@@ -14,6 +14,8 @@ const HIDDEN_ROUTES = [
   "/order",
   "/maintenance",
   "/priya-mam",
+  "/invoice",
+  "/VATBill",
 ];
 
 export default function LayoutWrapper({
@@ -33,11 +35,7 @@ export default function LayoutWrapper({
         Skip to main content
       </a>
 
-      {!hideLayout && (
-        <div className="print:hidden">
-          <Navbar />
-        </div>
-      )}
+      {!hideLayout && <Navbar />}
 
       <main id="main-content" tabIndex={-1} className="flex-grow w-full outline-none">
         {children}

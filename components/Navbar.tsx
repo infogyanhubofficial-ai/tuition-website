@@ -5,7 +5,6 @@ import Image from "next/image";
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { motion, useScroll, useSpring } from "framer-motion";
 import {
   Menu,
   X,
@@ -81,20 +80,23 @@ export default function Navbar() {
   const searchDialogRef = useRef<HTMLDialogElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchOpenerRef = useRef<HTMLElement | null>(null);
+  const searchBackdropDownRef = useRef(false);
+  const searchUnmountingRef = useRef(false);
+  const navigatingRef = useRef(false);
 
   // Mobile Menu Native Dialog Refs
   const mobileDialogRef = useRef<HTMLDialogElement>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const mobileOpenerRef = useRef<HTMLButtonElement>(null);
+  const mobileBackdropDownRef = useRef(false);
+  const mobileUnmountingRef = useRef(false);
 
   const [logoError, setLogoError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const progressBarRef = useRef<HTMLDivElement>(null);
 
   const [supabase] = useState(() => createClient());
-
-  const { scrollYProgress } = useScroll();
-  const scaleX = useSpring(scrollYProgress, { stiffness: 120, damping: 32, restDelta: 0.001 });
 
   const fetchUserActivity = useCallback(
     async (currentUser: any) => {
@@ -331,7 +333,15 @@ export default function Navbar() {
   }, [showNotifications]);
 
   useEffect(() => {
-    const handleScroll = () => setIsScrolled(window.scrollY > 4);
+    const handleScroll = () => {
+      const y = window.scrollY;
+      setIsScrolled(y > 4);
+      if (progressBarRef.current) {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        const ratio = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
+        progressBarRef.current.style.transform = `scaleX(${ratio})`;
+      }
+    };
     handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
@@ -348,6 +358,7 @@ export default function Navbar() {
         e.preventDefault();
         if (!isSearchOpen) {
           searchOpenerRef.current = document.activeElement as HTMLElement | null;
+          setMobileOpen(false);
         }
         setIsSearchOpen((prev) => !prev);
       }
@@ -362,16 +373,21 @@ export default function Navbar() {
     if (!dialog) return;
 
     if (isSearchOpen) {
-      const prevOverflow = document.body.style.overflow;
+      searchUnmountingRef.current = false;
+      navigatingRef.current = false;
       if (!dialog.open) dialog.showModal();
-      document.body.style.overflow = "hidden";
       setActiveSearchIdx(0);
-      requestAnimationFrame(() => searchInputRef.current?.focus());
+      const rafId = requestAnimationFrame(() => searchInputRef.current?.focus());
 
       return () => {
+        cancelAnimationFrame(rafId);
+        searchUnmountingRef.current = true;
         if (dialog.open) dialog.close();
-        document.body.style.overflow = prevOverflow;
-        searchOpenerRef.current?.focus({ preventScroll: true });
+        setSearchQuery("");
+        if (!navigatingRef.current) {
+          const opener = searchOpenerRef.current;
+          if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+        }
       };
     }
   }, [isSearchOpen]);
@@ -382,21 +398,26 @@ export default function Navbar() {
     if (!dialog) return;
 
     if (mobileOpen) {
-      const prevOverflow = document.body.style.overflow;
+      mobileUnmountingRef.current = false;
+      navigatingRef.current = false;
+      const opener = mobileOpenerRef.current;
       if (!dialog.open) dialog.showModal();
-      document.body.style.overflow = "hidden";
-      requestAnimationFrame(() => mobileCloseRef.current?.focus());
+      const rafId = requestAnimationFrame(() => mobileCloseRef.current?.focus());
 
       return () => {
+        cancelAnimationFrame(rafId);
+        mobileUnmountingRef.current = true;
         if (dialog.open) dialog.close();
-        document.body.style.overflow = prevOverflow;
-        mobileOpenerRef.current?.focus({ preventScroll: true });
+        if (!navigatingRef.current && opener && opener.isConnected) {
+          opener.focus({ preventScroll: true });
+        }
       };
     }
   }, [mobileOpen]);
 
   // Close overlays on route change
   useEffect(() => {
+    navigatingRef.current = true;
     setMobileOpen(false);
     setIsSearchOpen(false);
     setShowNotifications(false);
@@ -404,10 +425,12 @@ export default function Navbar() {
 
   const openSearchPalette = (triggerEl?: HTMLElement | null) => {
     searchOpenerRef.current = triggerEl || (document.activeElement as HTMLElement | null);
+    setMobileOpen(false);
     setIsSearchOpen(true);
   };
 
   const handleLogin = () => {
+    navigatingRef.current = true;
     setMobileOpen(false);
     router.push(`/login?next=${encodeURIComponent(pathname)}`);
   };
@@ -425,6 +448,7 @@ export default function Navbar() {
   }, [searchQuery]);
 
   const executeSearchAction = (href: string) => {
+    navigatingRef.current = true;
     setIsSearchOpen(false);
     setSearchQuery("");
     setMobileOpen(false);
@@ -449,14 +473,15 @@ export default function Navbar() {
   return (
     <>
       {/* Decorative scroll reading strip — stationary / hidden under prefers-reduced-motion */}
-      <motion.div
+      <div
+        ref={progressBarRef}
         aria-hidden="true"
-        className="fixed top-0 left-0 right-0 h-[2px] bg-[#12326B] origin-left z-[70] motion-reduce:hidden pointer-events-none"
-        style={{ scaleX }}
+        className="print:hidden fixed top-0 left-0 right-0 h-[2px] bg-[#12326B] origin-left z-[70] motion-reduce:hidden pointer-events-none"
+        style={{ transform: "scaleX(0)" }}
       />
 
       <header
-        className={`sticky top-0 z-50 w-full bg-white/95 backdrop-blur-md border-b transition-shadow duration-150 ${
+        className={`print:hidden sticky top-0 z-50 w-full overflow-x-clip bg-white/95 backdrop-blur-md border-b transition-shadow duration-150 ${
           isScrolled ? "border-[#DCE3ED] shadow-[0_2px_10px_rgba(18,50,107,0.06)]" : "border-[#DCE3ED]"
         }`}
       >
@@ -465,7 +490,7 @@ export default function Navbar() {
           <Link
             href="/"
             aria-label="GyanHub Home"
-            className="flex shrink-0 items-center rounded-lg py-1 min-h-[44px] focus-visible:outline-none"
+            className="flex shrink-0 items-center rounded-lg py-1 min-h-[44px]"
           >
             {logoError ? (
               <span className="inline-flex items-center gap-2 font-bold tracking-tight text-[#12326B]">
@@ -492,7 +517,7 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop Navigation — equal weight, 3px solid navy active baseline */}
-          <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1 xl:gap-2">
+          <nav aria-label="Primary navigation" className="hidden lg:flex min-w-0 flex-wrap items-center justify-center gap-0.5 xl:gap-2">
             {NAV_LINKS.map((item) => {
               const active = isActive(item.href);
               return (
@@ -500,7 +525,7 @@ export default function Navbar() {
                   key={item.href}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative inline-flex min-h-[44px] items-center px-3 py-2 text-[14px] whitespace-nowrap transition-colors duration-150 ${
+                  className={`relative inline-flex min-h-[44px] items-center px-2.5 xl:px-3 py-2 text-[14px] whitespace-nowrap transition-colors duration-150 ${
                     active
                       ? "font-semibold text-[#12326B]"
                       : "font-medium text-[#5B6472] hover:text-[#12326B]"
@@ -576,7 +601,7 @@ export default function Navbar() {
                             notifTriggerRef.current?.focus();
                           }}
                           aria-label="Close activity updates"
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE3ED] bg-white text-[#5B6472] hover:text-[#12326B]"
+                          className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#DCE3ED] bg-white text-[#5B6472] hover:text-[#12326B]"
                         >
                           <X size={16} aria-hidden="true" />
                         </button>
@@ -654,9 +679,9 @@ export default function Navbar() {
               )}
 
               {loadingUser ? (
-                <div className="h-11 w-[96px] rounded-[10px] bg-[#E8EDF4]" aria-hidden="true" />
+                <div className="h-11 w-[82px] rounded-[10px] bg-[#E8EDF4]" aria-hidden="true" />
               ) : !user ? (
-                <button type="button" onClick={handleLogin} className="site-account-button">
+                <button type="button" onClick={handleLogin} className="site-account-button min-w-[82px]">
                   Sign in
                 </button>
               ) : (
@@ -693,12 +718,12 @@ export default function Navbar() {
             </button>
 
             {loadingUser ? (
-              <div className="h-11 w-16 rounded-[10px] bg-[#E8EDF4]" aria-hidden="true" />
+              <div className="h-11 w-[72px] rounded-[10px] bg-[#E8EDF4]" aria-hidden="true" />
             ) : !user ? (
               <button
                 type="button"
                 onClick={handleLogin}
-                className="site-account-button !px-3 text-[13px] sm:!px-4 sm:text-[14px]"
+                className="site-account-button min-w-[72px] !px-3 text-[13px] sm:!px-4 sm:text-[14px]"
               >
                 Sign in
               </button>
@@ -714,7 +739,10 @@ export default function Navbar() {
             <button
               ref={mobileOpenerRef}
               type="button"
-              onClick={() => setMobileOpen(true)}
+              onClick={() => {
+                setIsSearchOpen(false);
+                setMobileOpen(true);
+              }}
               aria-label="Open navigation menu"
               aria-expanded={mobileOpen}
               aria-controls="gh-mobile-drawer"
@@ -735,10 +763,17 @@ export default function Navbar() {
           e.preventDefault();
           setIsSearchOpen(false);
         }}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) setIsSearchOpen(false);
+        onClose={() => {
+          if (!searchUnmountingRef.current) setIsSearchOpen(false);
         }}
-        className="m-auto mt-[8dvh] w-[min(560px,calc(100vw-24px))] max-h-[82dvh] overflow-hidden rounded-[16px] border border-[#DCE3ED] bg-white p-0 text-[#111827] shadow-[0_12px_32px_rgba(18,50,107,0.2)] backdrop:bg-[#0C2350]/70 open:flex open:flex-col"
+        onPointerDown={(e) => {
+          searchBackdropDownRef.current = e.target === e.currentTarget;
+        }}
+        onClick={(e) => {
+          if (searchBackdropDownRef.current && e.target === e.currentTarget) setIsSearchOpen(false);
+          searchBackdropDownRef.current = false;
+        }}
+        className="print:hidden m-auto mt-[8dvh] w-[min(560px,calc(100vw-24px))] max-h-[82dvh] overflow-hidden rounded-[16px] border border-[#DCE3ED] bg-white p-0 text-[#111827] shadow-[0_12px_32px_rgba(18,50,107,0.2)] backdrop:bg-[#0C2350]/70 open:flex open:flex-col"
       >
         <div className="flex items-center justify-between border-b border-[#DCE3ED] bg-[#F7F9FC] px-4 py-3">
           <div className="flex items-center gap-2">
@@ -768,6 +803,13 @@ export default function Navbar() {
               id="gh-goto-input"
               ref={searchInputRef}
               type="search"
+              role="combobox"
+              aria-expanded={filteredSearchData.length > 0}
+              aria-controls="gh-goto-listbox"
+              aria-activedescendant={
+                filteredSearchData[activeSearchIdx] ? `gh-goto-option-${activeSearchIdx}` : undefined
+              }
+              aria-autocomplete="list"
               placeholder="Where do you want to go?"
               value={searchQuery}
               onChange={(e) => {
@@ -782,11 +824,11 @@ export default function Navbar() {
 
         <div className="flex-1 overflow-y-auto p-2" role="region" aria-label="Matching pages">
           {filteredSearchData.length > 0 ? (
-            <ul className="flex flex-col gap-1">
+            <ul id="gh-goto-listbox" role="listbox" aria-label="Site destinations" className="flex flex-col gap-1">
               {filteredSearchData.map((item, idx) => {
                 const isSelected = idx === activeSearchIdx;
                 return (
-                  <li key={item.href}>
+                  <li key={item.href} id={`gh-goto-option-${idx}`} role="option" aria-selected={isSelected}>
                     <button
                       type="button"
                       onClick={() => executeSearchAction(item.href)}
@@ -838,10 +880,17 @@ export default function Navbar() {
           e.preventDefault();
           setMobileOpen(false);
         }}
-        onClick={(e) => {
-          if (e.target === e.currentTarget) setMobileOpen(false);
+        onClose={() => {
+          if (!mobileUnmountingRef.current) setMobileOpen(false);
         }}
-        className="m-0 mt-auto mb-0 mx-auto w-full max-w-[540px] max-h-[88dvh] overflow-hidden rounded-t-[16px] border-t border-[#DCE3ED] bg-white p-0 text-[#111827] shadow-[0_-12px_32px_rgba(18,50,107,0.18)] backdrop:bg-[#0C2350]/70 open:flex open:flex-col"
+        onPointerDown={(e) => {
+          mobileBackdropDownRef.current = e.target === e.currentTarget;
+        }}
+        onClick={(e) => {
+          if (mobileBackdropDownRef.current && e.target === e.currentTarget) setMobileOpen(false);
+          mobileBackdropDownRef.current = false;
+        }}
+        className="print:hidden m-0 mt-auto mb-0 mx-auto w-full max-w-[540px] max-h-[88dvh] overflow-hidden rounded-t-[16px] border-t border-[#DCE3ED] bg-white p-0 text-[#111827] shadow-[0_-12px_32px_rgba(18,50,107,0.18)] backdrop:bg-[#0C2350]/70 open:flex open:flex-col"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#DCE3ED] bg-white px-4 py-3">
           <div className="flex items-center gap-2">
@@ -872,10 +921,13 @@ export default function Navbar() {
               {NAV_LINKS.map((item) => {
                 const active = isActive(item.href);
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => {
+                        navigatingRef.current = true;
+                        setMobileOpen(false);
+                      }}
                     aria-current={active ? "page" : undefined}
                     className={`flex min-h-[48px] w-full items-center justify-between rounded-[10px] px-3 py-2.5 text-[15px] transition-colors ${
                       active
@@ -902,7 +954,10 @@ export default function Navbar() {
               </p>
               <Link
                 href="/dashboard"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  navigatingRef.current = true;
+                  setMobileOpen(false);
+                }}
                 className="flex min-h-[48px] w-full items-center justify-between rounded-[10px] border border-[#DCE3ED] bg-[#F7F9FC] px-4 py-3 text-[15px] font-semibold text-[#12326B] hover:bg-[#EEF4FD]"
               >
                 <span className="flex items-center gap-3">
@@ -922,7 +977,10 @@ export default function Navbar() {
             <div className="flex flex-col gap-2.5">
               <Link
                 href="/onlinecourse"
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  navigatingRef.current = true;
+                  setMobileOpen(false);
+                }}
                 className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] border border-[#12326B] bg-white px-4 py-3 text-[15px] font-semibold text-[#12326B] hover:bg-[#EEF4FD]"
               >
                 <MonitorPlay className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />

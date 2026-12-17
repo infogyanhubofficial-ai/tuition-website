@@ -3,6 +3,7 @@ import Script from 'next/script';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
+import { BottomDockOffset } from '@/components/ui/BottomDockOffset';
 import {
   ArrowLeft,
   Clock,
@@ -898,12 +899,13 @@ export default async function CourseSyllabusPage({ params }: { params: Promise<a
       </div>
 
       {/* MOBILE STICKY CTA BAR — safe-area padded */}
+      <BottomDockOffset offset="80px" maxWidth={1024} />
       <div
         className="fixed bottom-0 left-0 right-0 z-40 border-t border-[#DCE3ED] bg-white/95 px-4 py-3 backdrop-blur-md lg:hidden"
         style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
       >
         <a
-          href="https://wa.me/9763695665"
+          href="https://wa.me/9779763695665"
           target="_blank"
           rel="noopener noreferrer"
           className="focus-ring flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#12326B] px-5 text-sm font-bold text-white transition-colors hover:bg-[#0C2350]"
@@ -919,12 +921,6 @@ export default async function CourseSyllabusPage({ params }: { params: Promise<a
       <Script id="page-interactivity" strategy="afterInteractive">
         {`
           if (typeof window !== 'undefined') {
-            var setDockOffset = function () {
-              document.documentElement.style.setProperty('--gh-bottom-dock-offset', window.innerWidth < 1024 ? '80px' : '0px');
-            };
-            setDockOffset();
-            window.addEventListener('resize', setDockOffset, { passive: true });
-
             var reviewsExpanded = false;
 
             function applyReviewVisibility() {

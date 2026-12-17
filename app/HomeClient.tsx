@@ -349,28 +349,33 @@ function PhysicalClassCard({ item }: { item: PhysicalClass }) {
           )}
           {item.timing && (
             <div className="flex items-center gap-2">
+              <dt className="sr-only">Timing</dt>
               <Clock className="h-3.5 w-3.5 shrink-0 text-[#12326B]" aria-hidden="true" />
               <dd className="truncate">{item.timing}</dd>
             </div>
           )}
           <div className="flex items-center gap-2">
+            <dt className="sr-only">Location</dt>
             <MapPin className="h-3.5 w-3.5 shrink-0 text-[#12326B]" aria-hidden="true" />
             <dd className="truncate">{item.location || "New Baneshwor, Kathmandu"}</dd>
           </div>
           {formatDurationWeeks(item.duration_weeks) && (
             <div className="flex items-center gap-2">
+              <dt className="sr-only">Duration</dt>
               <Layers className="h-3.5 w-3.5 shrink-0 text-[#12326B]" aria-hidden="true" />
               <dd className="truncate">{formatDurationWeeks(item.duration_weeks)}</dd>
             </div>
           )}
           {item.instructor_name && (
             <div className="flex items-center gap-2">
+              <dt className="sr-only">Instructor</dt>
               <GraduationCap className="h-3.5 w-3.5 shrink-0 text-[#12326B]" aria-hidden="true" />
               <dd className="truncate">{item.instructor_name}</dd>
             </div>
           )}
           {seatsLeft !== null && !isFull && (
             <div className="flex items-center gap-2">
+              <dt className="sr-only">Seat availability</dt>
               <Users className="h-3.5 w-3.5 shrink-0 text-[#166534]" aria-hidden="true" />
               <dd className="gh-num truncate font-semibold text-[#166534]">
                 {seatsLeft} of {item.max_seats} seats open
@@ -409,18 +414,22 @@ function PhysicalClassCard({ item }: { item: PhysicalClass }) {
             >
               Details
             </Link>
-            <Link
-              href={isFull ? "#" : `/offline-class?type=physical&classId=${encodeURIComponent(item.id)}`}
-              aria-disabled={isFull}
-              aria-label={`Enroll in ${item.title}`}
-              className={`inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors ${
-                isFull
-                  ? "pointer-events-none cursor-not-allowed bg-[#E5E7EB] text-[#6B7280]"
-                  : "bg-[#12326B] text-white hover:bg-[#0C2350]"
-              }`}
-            >
-              {isFull ? "Full" : "Enroll"}
-            </Link>
+            {isFull ? (
+              <span
+                aria-disabled="true"
+                className="inline-flex min-h-[44px] flex-1 cursor-not-allowed items-center justify-center rounded-lg bg-[#E8EDF4] px-3 text-xs font-semibold text-[#475569]"
+              >
+                Full
+              </span>
+            ) : (
+              <Link
+                href={`/offline-class?type=physical&classId=${encodeURIComponent(item.id)}`}
+                aria-label={`Enroll in ${item.title}`}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#12326B] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#0C2350]"
+              >
+                Enroll
+              </Link>
+            )}
           </div>
         </div>
       </div>
@@ -439,6 +448,8 @@ export default function HomeClient({
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const promoDialogRef = useRef<HTMLDialogElement>(null);
   const lastFocusedRef = useRef<HTMLElement | null>(null);
+  const promoBackdropDownRef = useRef(false);
+  const promoUnmountingRef = useRef(false);
 
   const promoCourses: CoursePromo[] = useMemo(
     () =>
@@ -502,10 +513,16 @@ export default function HomeClient({
     const dialog = promoDialogRef.current;
     if (!dialog) return;
     if (showPromoPopup) {
+      promoUnmountingRef.current = false;
       if (!dialog.open) dialog.showModal();
     } else if (dialog.open) {
+      promoUnmountingRef.current = true;
       dialog.close();
     }
+    return () => {
+      promoUnmountingRef.current = true;
+      if (dialog.open) dialog.close();
+    };
   }, [showPromoPopup]);
 
   useEffect(() => {
@@ -564,18 +581,7 @@ export default function HomeClient({
     return results.slice(0, 6);
   }, [search, promoCourses, physicalClasses, recordings]);
 
-  const [featuredRecordings, setFeaturedRecordings] = useState<RecordingCourse[]>(() =>
-    recordings.slice(0, 4)
-  );
-
-  useEffect(() => {
-    const shuffled = [...recordings];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    setFeaturedRecordings(shuffled.slice(0, 4));
-  }, [recordings]);
+  const featuredRecordings = useMemo(() => recordings.slice(0, 4), [recordings]);
 
   const sortedPhysicalClasses = useMemo(() => {
     const withStatus = physicalClasses.map((c) => ({ ...c, _status: resolveStatus(c) }));
@@ -655,8 +661,9 @@ export default function HomeClient({
             <div className="lg:col-span-7">
               <p className="gh-eyebrow">Engineering Training · Kathmandu &amp; Online</p>
 
-              <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[#111827] sm:text-5xl sm:leading-[1.08]">
-                Learn online anywhere.{" "}
+              <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[#111827] sm:text-[2.625rem] lg:text-[2.75rem] sm:leading-[1.1]">
+                Learn online anywhere.
+                <br className="hidden sm:inline" />{" "}
                 <span className="text-[#12326B]">Train hands-on in Kathmandu.</span>
               </h1>
 
@@ -678,7 +685,7 @@ export default function HomeClient({
                     className={`flex items-center gap-2 rounded-xl border bg-white p-1.5 transition-colors ${
                       isSearchFocused
                         ? "border-[#2563C9] ring-2 ring-[#2563C9]/15"
-                        : "border-[#DCE3ED] shadow-[0_1px_2px_rgba(18,50,107,0.05)]"
+                        : "border-[#64748B] shadow-[0_1px_2px_rgba(18,50,107,0.05)]"
                     }`}
                   >
                     <Search
@@ -711,13 +718,10 @@ export default function HomeClient({
                           Matching courses
                         </p>
                         {instantMatches.map((item) => (
-                          <button
+                          <Link
                             key={`${item.format}-${item.href}`}
-                            type="button"
-                            onMouseDown={() => {
-                              setIsSearchFocused(false);
-                              router.push(item.href);
-                            }}
+                            href={item.href}
+                            onClick={() => setIsSearchFocused(false)}
                             className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-[#F7F9FC]"
                           >
                             <span className="truncate font-semibold text-[#111827]">
@@ -726,7 +730,7 @@ export default function HomeClient({
                             <span className="shrink-0 rounded-md bg-[#EEF4FD] px-2 py-0.5 text-[11px] font-semibold text-[#12326B]">
                               {item.format}
                             </span>
-                          </button>
+                          </Link>
                         ))}
                       </>
                     ) : (
@@ -734,39 +738,30 @@ export default function HomeClient({
                         <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#5B6472]">
                           Browse by format
                         </p>
-                        <button
-                          type="button"
-                          onMouseDown={() => {
-                            setIsSearchFocused(false);
-                            router.push("/onlinecourse");
-                          }}
+                        <Link
+                          href="/onlinecourse"
+                          onClick={() => setIsSearchFocused(false)}
                           className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[#111827] hover:bg-[#F7F9FC]"
                         >
                           <MonitorPlay className="h-4 w-4 text-[#12326B]" aria-hidden="true" />
                           Live Online Courses
-                        </button>
-                        <button
-                          type="button"
-                          onMouseDown={() => {
-                            setIsSearchFocused(false);
-                            router.push("/offline-class");
-                          }}
+                        </Link>
+                        <Link
+                          href="/offline-class"
+                          onClick={() => setIsSearchFocused(false)}
                           className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[#111827] hover:bg-[#F7F9FC]"
                         >
                           <MapPin className="h-4 w-4 text-[#12326B]" aria-hidden="true" />
                           Physical Classes (New Baneshwor)
-                        </button>
-                        <button
-                          type="button"
-                          onMouseDown={() => {
-                            setIsSearchFocused(false);
-                            router.push("/recording");
-                          }}
+                        </Link>
+                        <Link
+                          href="/recording"
+                          onClick={() => setIsSearchFocused(false)}
                           className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[#111827] hover:bg-[#F7F9FC]"
                         >
                           <Play className="h-4 w-4 text-[#B44209]" aria-hidden="true" />
                           Recorded Courses
-                        </button>
+                        </Link>
                       </>
                     )}
                   </div>
@@ -1010,6 +1005,7 @@ export default function HomeClient({
 
                     <dl className="mt-3 flex flex-col gap-1.5 text-xs text-[#5B6472]">
                       <div className="flex items-center gap-2">
+                        <dt className="sr-only">Start date</dt>
                         <Calendar className="h-3.5 w-3.5 shrink-0 text-[#12326B]" aria-hidden="true" />
                         <dd className="truncate font-medium text-[#111827]">
                           {course.start_date ? `Starts ${course.start_date}` : "Enrollment open"}
@@ -1017,12 +1013,14 @@ export default function HomeClient({
                       </div>
                       {course.duration && (
                         <div className="flex items-center gap-2">
+                          <dt className="sr-only">Duration</dt>
                           <Layers className="h-3.5 w-3.5 shrink-0 text-[#12326B]" aria-hidden="true" />
                           <dd className="truncate">{course.duration}</dd>
                         </div>
                       )}
                       {course.timing && (
                         <div className="flex items-center gap-2">
+                          <dt className="sr-only">Timing</dt>
                           <Clock className="h-3.5 w-3.5 shrink-0 text-[#12326B]" aria-hidden="true" />
                           <dd className="truncate">{course.timing}</dd>
                         </div>
@@ -1230,7 +1228,7 @@ export default function HomeClient({
                     <span
                       className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
                         isNavy
-                          ? "bg-[#F26B1D] text-white"
+                          ? "bg-[#B44209] text-white"
                           : "border border-[#FED7AA] bg-[#FFF7ED] text-[#B44209]"
                       }`}
                     >
@@ -1524,15 +1522,23 @@ export default function HomeClient({
          ============================================================ */}
       <dialog
         ref={promoDialogRef}
+        aria-modal="true"
         aria-labelledby="course-help-heading"
         onCancel={(e) => {
           e.preventDefault();
           closePromoPopup();
         }}
-        onClick={(e) => {
-          if (e.target === promoDialogRef.current) closePromoPopup();
+        onClose={() => {
+          if (!promoUnmountingRef.current && showPromoPopup) closePromoPopup();
         }}
-        className="m-auto w-[min(440px,calc(100vw-24px))] max-h-[86dvh] rounded-2xl border border-[#DCE3ED] bg-white p-0 text-[#111827] shadow-[0_24px_64px_rgba(18,50,107,0.22)] backdrop:bg-[#0D2350]/55"
+        onPointerDown={(e) => {
+          promoBackdropDownRef.current = e.target === promoDialogRef.current;
+        }}
+        onClick={(e) => {
+          if (promoBackdropDownRef.current && e.target === promoDialogRef.current) closePromoPopup();
+          promoBackdropDownRef.current = false;
+        }}
+        className="print:hidden m-auto w-[min(440px,calc(100vw-24px))] max-h-[86dvh] rounded-2xl border border-[#DCE3ED] bg-white p-0 text-[#111827] shadow-[0_24px_64px_rgba(18,50,107,0.22)] backdrop:bg-[#0D2350]/55"
       >
         <div className="flex max-h-[86dvh] flex-col overflow-hidden">
           <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[#DCE3ED] bg-white px-4 py-3">
@@ -1632,7 +1638,7 @@ export default function HomeClient({
                 </button>
 
                 <a
-                  href="https://wa.me/9763695665"
+                  href="https://wa.me/9779763695665"
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={closePromoPopup}

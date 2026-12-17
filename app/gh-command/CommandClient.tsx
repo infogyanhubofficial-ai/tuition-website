@@ -2079,19 +2079,19 @@ function AccountsManager({ supabase }: { supabase: any }) {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            {/* Grayscale & mobile accessible series key */}
+            {/* Accessible series key matching rendered chart bars */}
             <div className="mt-3 pt-3 border-t border-[#EEF2F7] flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[#374151]">
               <span className="inline-flex items-center gap-1.5 font-semibold">
                 <span className="w-3 h-3 rounded-xs bg-[#1E8F6F] border border-[#0F5132]" aria-hidden="true" />
-                Revenue (solid)
+                Revenue (green)
               </span>
               <span className="inline-flex items-center gap-1.5 font-semibold">
-                <span className="w-3 h-3 rounded-xs bg-[#F37021] border-2 border-dashed border-[#9A3412]" aria-hidden="true" />
-                Expense (dashed)
+                <span className="w-3 h-3 rounded-xs bg-[#F37021] border border-[#9A3412]" aria-hidden="true" />
+                Expense (orange)
               </span>
               <span className="inline-flex items-center gap-1.5 font-semibold">
-                <span className="w-3 h-3 rounded-xs bg-[#2563EB] border-2 border-dotted border-[#1E3A8A]" aria-hidden="true" />
-                Withdrawal (dotted)
+                <span className="w-3 h-3 rounded-xs bg-[#2563EB] border border-[#1E3A8A]" aria-hidden="true" />
+                Withdrawal (blue)
               </span>
             </div>
           </div>

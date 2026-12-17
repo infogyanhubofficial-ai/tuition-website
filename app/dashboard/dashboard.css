@@ -130,7 +130,8 @@
   font-size: clamp(1.25rem, 2.2vw, 1.5rem);
   line-height: 1.3;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .gh-notice {
   background: var(--blue-soft);
@@ -440,9 +441,14 @@
     gap: 8px;
   }
   .gh-summary button {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
+    gap: 4px 12px;
+  }
+  .gh-summary button > span:last-child {
+    grid-column: 1 / -1;
+    margin-top: 2px;
   }
   .gh-summary strong {
     margin: 0;

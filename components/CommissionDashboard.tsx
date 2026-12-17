@@ -206,15 +206,9 @@ export default function CommissionDashboard({
         </div>
       </div>
 
-      {message && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="rounded-lg border border-[#DCE3ED] bg-[#EEF4FD] px-3.5 py-2.5 text-sm font-medium text-[#12326B]"
-        >
-          {message}
-        </div>
-      )}
+      <div role="status" aria-live="polite" className={message ? "rounded-lg border border-[#DCE3ED] bg-[#EEF4FD] px-3.5 py-2.5 text-sm font-medium text-[#12326B]" : "sr-only"}>
+        {message || ""}
+      </div>
 
       {summary && (
         <>

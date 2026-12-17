@@ -149,7 +149,7 @@ export default function StoriesAdminDashboard() {
             <div key={stat.label} className="rounded-xl border border-[#DCE3ED] bg-white p-4">
               <dt className="text-xs font-semibold text-[#5B6472]">{stat.label}</dt>
               <dd className="gh-num mt-1 text-2xl font-extrabold text-[#12326B]">{stat.value}</dd>
-              <p className="mt-0.5 text-[11px] text-[#5B6472]">Illustrative preview data</p>
+              <dd className="mt-0.5 text-[11px] text-[#5B6472]">Illustrative preview data</dd>
             </div>
           ))}
         </dl>

@@ -82,6 +82,7 @@ interface CategoryAverages {
 
 const ReviewStars = ({ rating }: { rating: number }) => (
   <div
+    role="img"
     className="inline-flex items-center gap-0.5 text-[#B44209]"
     aria-label={`${rating.toFixed(1)} out of 5 stars`}
   >
@@ -259,16 +260,38 @@ export function CourseDetailClient({
 
   useEffect(() => {
     if (!urlCourseCode) return;
+    let active = true;
+    const controller = new AbortController();
+
+    setLoading(true);
+    setError(false);
+    setReviews([]);
+    setAverageRating(null);
+    setCatAverages(null);
+    setCertifiedStudentsCount(0);
+    setVerifiedSeatsLeft(null);
 
     async function fetchCourseAndDynamicData() {
+      let courseData: Course;
       try {
-        const res = await fetch(`/api/online_courses/${urlCourseCode}`);
+        const res = await fetch(`/api/online_courses/${urlCourseCode}`, {
+          signal: controller.signal,
+        });
         if (!res.ok) throw new Error("Course not found");
-        const courseData = await res.json();
+        courseData = await res.json();
+        if (!active) return;
         setCourse(courseData);
         setLoading(false);
+      } catch (err) {
+        if (!active || (err instanceof DOMException && err.name === "AbortError")) return;
+        setError(true);
+        setLoading(false);
+        return;
+      }
 
-        if (courseData.syllabus_id) {
+      // Ancillary enrichment runs independently so a transient RPC/network error never tears down the loaded course
+      if (courseData.syllabus_id) {
+        try {
           const { data: reviewsData } = await supabase
             .from("reviews")
             .select(
@@ -277,12 +300,16 @@ export function CourseDetailClient({
             .eq("syllabus_id", courseData.syllabus_id)
             .eq("status", "approved");
 
+          if (!active) return;
+
           if (reviewsData && reviewsData.length > 0) {
             const allValidReviews = reviewsData as Review[];
 
             const { data: profiles } = await supabase.rpc("registry_review_profiles", {
               course_id: courseData.syllabus_id,
             });
+            if (!active) return;
+
             const profileMap = new Map<string, string>(
               (profiles ?? []).map((p: { review_id: string; avatar_url: string }) => [
                 p.review_id,
@@ -358,39 +385,45 @@ export function CourseDetailClient({
               });
             }
           }
+        } catch {
+          // non-fatal: keep loaded course visible without review stats
+        }
 
+        try {
           const sid = Number(courseData.syllabus_id);
           let targetIds = [sid];
           if ([6, 13, 16].includes(sid)) targetIds = [6, 13, 16];
           else if ([1, 8, 7].includes(sid)) targetIds = [1, 8, 7];
 
           const { data: certCount } = await publicCertificateCount(targetIds);
-          if (certCount !== null && certCount > 0) {
+          if (active && certCount !== null && certCount > 0) {
             setCertifiedStudentsCount(certCount);
           }
+        } catch {
+          // non-fatal
         }
+      }
 
-        // Real-time batch seat count only when active_batch_id returns a verified value
-        if (courseData.active_batch_id) {
-          try {
-            const { data: count, error: countError } = await supabase.rpc(
-              "published_batch_enrollment_count",
-              { batch: courseData.active_batch_id }
-            );
-            if (!countError && typeof count === "number") {
-              setVerifiedSeatsLeft(Math.max(0, 15 - count));
-            }
-          } catch {
-            // omit seat count when unavailable
+      // Real-time batch seat count only when active_batch_id returns a verified value
+      if (courseData.active_batch_id) {
+        try {
+          const { data: count, error: countError } = await supabase.rpc(
+            "published_batch_enrollment_count",
+            { batch: courseData.active_batch_id }
+          );
+          if (active && !countError && typeof count === "number") {
+            setVerifiedSeatsLeft(Math.max(0, 15 - count));
           }
+        } catch {
+          // omit seat count when unavailable
         }
-      } catch {
-        setError(true);
-      } finally {
-        setLoading(false);
       }
     }
     void fetchCourseAndDynamicData();
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [urlCourseCode, supabase]);
 
   useEffect(() => {
@@ -543,7 +576,41 @@ export function CourseDetailClient({
                 </div>
               </div>
 
-              {/* Verified Learner Proof — only render verified numbers */}
+              {/* Primary Hero Actions — placed above async learner proof so CTAs never shift after hydration */}
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleBookSeat}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-white px-6 text-sm font-bold text-[#12326B] transition-colors hover:bg-[#EEF4FD]"
+                >
+                  Reserve seat · {formatPrice(finalPrice)}
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+
+                {course.syllabus_url && (
+                  <a
+                    href={course.syllabus_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/10 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/20"
+                  >
+                    <BookOpen className="h-4 w-4" aria-hidden="true" />
+                    View syllabus
+                    <ExternalLink className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
+                  </a>
+                )}
+
+                {course.syllabus_id && (
+                  <Link
+                    href={`/syllabus/${course.syllabus_id}`}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/5 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/15"
+                  >
+                    Day-wise outline
+                  </Link>
+                )}
+              </div>
+
+              {/* Verified Learner Proof — only render verified numbers (below CTA to prevent shift) */}
               {(certifiedStudentsCount > 0 || (averageRating && reviews.length > 0)) && (
                 <div className="mt-5 flex flex-wrap items-center gap-4 text-sm text-white/90">
                   {displayAvatars.length > 0 && (
@@ -587,40 +654,6 @@ export function CourseDetailClient({
                   </div>
                 </div>
               )}
-
-              {/* Primary Hero Actions — Syllabus available right beside Reserve seat */}
-              <div className="mt-6 flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleBookSeat}
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-[#F26B1D] px-6 text-sm font-bold text-white transition-colors hover:bg-[#D95911]"
-                >
-                  Reserve seat · {formatPrice(finalPrice)}
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-
-                {course.syllabus_url && (
-                  <a
-                    href={course.syllabus_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/10 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/20"
-                  >
-                    <BookOpen className="h-4 w-4" aria-hidden="true" />
-                    View syllabus
-                    <ExternalLink className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
-                  </a>
-                )}
-
-                {course.syllabus_id && (
-                  <Link
-                    href={`/syllabus/${course.syllabus_id}`}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/5 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/15"
-                  >
-                    Day-wise outline
-                  </Link>
-                )}
-              </div>
             </div>
 
             {/* Right: Demo Video or Cover */}
@@ -943,19 +976,6 @@ export function CourseDetailClient({
                 </p>
               )}
 
-              {verifiedSeatsLeft !== null && (
-                <div className="mt-4 rounded-lg border border-[#DCE3ED] bg-[#EEF4FD] px-3.5 py-2.5 text-xs font-semibold text-[#12326B]">
-                  {verifiedSeatsLeft > 0 ? (
-                    <span className="gh-num">
-                      {verifiedSeatsLeft} seat{verifiedSeatsLeft === 1 ? "" : "s"} currently open in
-                      active batch
-                    </span>
-                  ) : (
-                    <span>Current batch is full — enroll to join the next intake</span>
-                  )}
-                </div>
-              )}
-
               <dl className="mt-5 space-y-2.5 border-t border-[#DCE3ED] pt-4 text-sm">
                 <div className="flex justify-between gap-3">
                   <dt className="text-[#5B6472]">Format</dt>
@@ -982,6 +1002,19 @@ export function CourseDetailClient({
               >
                 Reserve seat <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
+
+              {verifiedSeatsLeft !== null && (
+                <div className="mt-3 rounded-lg border border-[#DCE3ED] bg-[#EEF4FD] px-3.5 py-2.5 text-xs font-semibold text-[#12326B]">
+                  {verifiedSeatsLeft > 0 ? (
+                    <span className="gh-num">
+                      {verifiedSeatsLeft} seat{verifiedSeatsLeft === 1 ? "" : "s"} currently open in
+                      active batch
+                    </span>
+                  ) : (
+                    <span>Current batch is full — enroll to join the next intake</span>
+                  )}
+                </div>
+              )}
 
               <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-[#5B6472]">
                 <ShieldCheck className="h-4 w-4 text-[#166534]" aria-hidden="true" />

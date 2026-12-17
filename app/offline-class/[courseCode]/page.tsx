@@ -386,6 +386,9 @@ export default function OfflineCourseDetailPage() {
     async function fetchData() {
       setLoading(true);
       setNotFound(false);
+      setStudentCount(0);
+      setReviews([]);
+      setAvgRating(0);
 
       const { data: courseData, error } = await supabase
         .from("physicalcourses")
@@ -406,43 +409,52 @@ export default function OfflineCourseDetailPage() {
 
       if (courseData.syllabus_id) {
         const syllabusId = courseData.syllabus_id;
-        const { data: certCount } = await publicCertificateCount([syllabusId]);
-        if (active) setStudentCount(certCount || 0);
+        try {
+          const { data: certCount } = await publicCertificateCount([syllabusId]);
+          if (active) setStudentCount(certCount || 0);
+        } catch {
+          // non-fatal
+        }
 
-        const { data: revsData } = await supabase
-          .from("reviews")
-          .select("id, overall_rating, testimonial, name, email")
-          .eq("syllabus_id", syllabusId)
-          .eq("status", "approved")
-          .order("overall_rating", { ascending: false })
-          .limit(10);
+        try {
+          const { data: revsData } = await supabase
+            .from("reviews")
+            .select("id, overall_rating, testimonial, name, email")
+            .eq("syllabus_id", syllabusId)
+            .eq("status", "approved")
+            .order("overall_rating", { ascending: false })
+            .limit(10);
 
-        if (revsData && revsData.length > 0 && active) {
-          const { data: profilesData } = await supabase.rpc("registry_review_profiles", {
-            course_id: syllabusId,
-          });
-          const combinedReviews = revsData.map((r) => {
-            const profile = profilesData?.find(
-              (p: { review_id: string }) => p.review_id === String(r.id)
-            );
-            return {
-              id: r.id,
-              overall_rating: r.overall_rating || 5,
-              testimonial: r.testimonial || "Great course!",
-              name: profile?.full_name || r.name || "Verified Student",
-              email: r.email,
-              avatar_url: profile?.avatar_url || null,
-              course: courseData.title,
-            };
-          });
+          if (!active) return;
 
-          setReviews(combinedReviews);
-          const sum = combinedReviews.reduce((acc, curr) => acc + curr.overall_rating, 0);
-          setAvgRating(sum / combinedReviews.length);
+          if (revsData && revsData.length > 0) {
+            const { data: profilesData } = await supabase.rpc("registry_review_profiles", {
+              course_id: syllabusId,
+            });
+            if (!active) return;
+            const combinedReviews = revsData.map((r) => {
+              const profile = profilesData?.find(
+                (p: { review_id: string }) => p.review_id === String(r.id)
+              );
+              return {
+                id: r.id,
+                overall_rating: r.overall_rating || 5,
+                testimonial: r.testimonial || "Great course!",
+                name: profile?.full_name || r.name || "Verified Student",
+                email: r.email,
+                avatar_url: profile?.avatar_url || null,
+                course: courseData.title,
+              };
+            });
+
+            setReviews(combinedReviews);
+            const sum = combinedReviews.reduce((acc, curr) => acc + curr.overall_rating, 0);
+            setAvgRating(sum / combinedReviews.length);
+          }
+        } catch {
+          // non-fatal
         }
       }
-
-      setLoading(false);
     }
 
     if (courseCode) void fetchData();
@@ -630,9 +642,29 @@ export default function OfflineCourseDetailPage() {
                     "Hands-on classroom training at New Baneshwor with practical exercises, session recordings, and a verifiable completion certificate."}
                 </p>
 
-                {/* Verified counts only */}
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowInstantModal(true)}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-[#12326B] px-6 text-sm font-bold text-white transition-colors hover:bg-[#0C2350]"
+                  >
+                    Reserve seat · {formatNPR(bookingAmount)} deposit
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  {course.syllabus_id && (
+                    <Link
+                      href={`/syllabus/${course.syllabus_id}`}
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-[#DCE3ED] bg-white px-5 text-sm font-semibold text-[#12326B] hover:bg-[#EEF4FD]"
+                    >
+                      <BookOpen className="h-4 w-4" aria-hidden="true" />
+                      View syllabus
+                    </Link>
+                  )}
+                </div>
+
+                {/* Verified counts only (placed below CTA to avoid post-hydration CTA shift) */}
                 {(studentCount > 0 || avgRating > 0) && (
-                  <div className="mt-5 flex flex-wrap items-center gap-6 border-y border-[#DCE3ED] py-4 text-sm">
+                  <div className="mt-5 flex flex-wrap items-center gap-6 border-t border-[#DCE3ED] pt-4 text-sm">
                     {studentCount > 0 && (
                       <div>
                         <span className="gh-num block text-lg font-extrabold text-[#12326B]">
@@ -653,26 +685,6 @@ export default function OfflineCourseDetailPage() {
                     )}
                   </div>
                 )}
-
-                <div className="mt-6 flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowInstantModal(true)}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-[#12326B] px-6 text-sm font-bold text-white transition-colors hover:bg-[#0C2350]"
-                  >
-                    Reserve seat · {formatNPR(bookingAmount)} deposit
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                  {course.syllabus_id && (
-                    <Link
-                      href={`/syllabus/${course.syllabus_id}`}
-                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-[#DCE3ED] bg-white px-5 text-sm font-semibold text-[#12326B] hover:bg-[#EEF4FD]"
-                    >
-                      <BookOpen className="h-4 w-4" aria-hidden="true" />
-                      View syllabus
-                    </Link>
-                  )}
-                </div>
               </div>
             </section>
 
@@ -844,6 +856,7 @@ export default function OfflineCourseDetailPage() {
                       className="flex flex-col rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] p-4"
                     >
                       <div
+                        role="img"
                         className="mb-2 flex gap-0.5 text-[#F26B1D]"
                         aria-label={`${review.overall_rating} out of 5 stars`}
                       >

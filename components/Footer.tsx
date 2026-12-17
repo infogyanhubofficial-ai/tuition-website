@@ -93,7 +93,11 @@ export default function Footer() {
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) return;
+    if (!cleanEmail) {
+      setSubscribeError("Enter your email address to subscribe.");
+      setSubscribeStatus("error");
+      return;
+    }
 
     if (!EMAIL_REGEX.test(cleanEmail)) {
       setSubscribeError("Enter a valid email address.");
@@ -132,10 +136,10 @@ export default function Footer() {
       />
 
       <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
-        {/* 4 / 3 / 3 / 2 structured grid — Student help appears first on mobile for quick access */}
+        {/* 4 / 3 / 2 / 3 structured grid — DOM order matches visual reading & keyboard Tab order */}
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-12 pb-12 border-b border-white/12">
           {/* Brand, Location & Socials (4 cols) */}
-          <div className="order-1 sm:col-span-2 lg:col-span-4 space-y-5 lg:pr-6">
+          <div className="sm:col-span-2 lg:col-span-4 space-y-5 lg:pr-6">
             <Link
               href="/"
               className="inline-flex items-center gap-2 text-2xl font-bold tracking-tight text-white rounded-lg focus-visible:outline-white"
@@ -196,8 +200,63 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Student Help (3 cols — order-2 on phone so learners reach support first, order-4 on lg) */}
-          <div className="order-2 lg:order-4 lg:col-span-3">
+          {/* Programs (3 cols) */}
+          <div className="lg:col-span-3">
+            <h3 className="mb-4 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-white">
+              Programs
+            </h3>
+            <ul className="space-y-1.5 text-[14px]">
+              {OUR_PROGRAMS.map((link) => {
+                const Icon = link.icon;
+                return (
+                  <li key={link.label}>
+                    <Link
+                      href={link.href}
+                      className="inline-flex items-center gap-2 py-1 text-[#CBD5E1] hover:text-white hover:underline underline-offset-4 transition-colors"
+                    >
+                      <Icon className="h-4 w-4 text-[#93C5FD] shrink-0" aria-hidden="true" />
+                      <span>{link.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {/* Company (2 cols) */}
+          <div className="lg:col-span-2">
+            <h3 className="mb-4 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-white">
+              Company
+            </h3>
+            <ul className="space-y-1.5 text-[14px]">
+              {COMPANY_LINKS.map((link) => (
+                <li key={link.label}>
+                  {link.isLocked ? (
+                    <span
+                      className="inline-flex items-center gap-2 py-1 text-[#94A3B8] cursor-default"
+                      title="Coming soon"
+                    >
+                      <span>{link.label}</span>
+                      <span className="inline-flex items-center gap-1 rounded-[6px] border border-white/15 bg-white/5 px-1.5 py-0.5 text-[11px] font-semibold text-[#CBD5E1]">
+                        <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                        Soon
+                      </span>
+                    </span>
+                  ) : (
+                    <Link
+                      href={link.href}
+                      className="inline-flex items-center py-1 text-[#CBD5E1] hover:text-white hover:underline underline-offset-4 transition-colors"
+                    >
+                      {link.label}
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Student Help (3 cols) */}
+          <div className="lg:col-span-3">
             <h3 className="mb-4 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-white">
               Student help
             </h3>
@@ -230,61 +289,6 @@ export default function Footer() {
                   <span>admin@gyanhub.com</span>
                 </a>
               </li>
-            </ul>
-          </div>
-
-          {/* Programs (3 cols) */}
-          <div className="order-3 lg:order-2 lg:col-span-3">
-            <h3 className="mb-4 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-white">
-              Programs
-            </h3>
-            <ul className="space-y-1.5 text-[14px]">
-              {OUR_PROGRAMS.map((link) => {
-                const Icon = link.icon;
-                return (
-                  <li key={link.label}>
-                    <Link
-                      href={link.href}
-                      className="inline-flex items-center gap-2 py-1 text-[#CBD5E1] hover:text-white hover:underline underline-offset-4 transition-colors"
-                    >
-                      <Icon className="h-4 w-4 text-[#93C5FD] shrink-0" aria-hidden="true" />
-                      <span>{link.label}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-
-          {/* Company (2 cols) */}
-          <div className="order-4 lg:order-3 lg:col-span-2">
-            <h3 className="mb-4 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-white">
-              Company
-            </h3>
-            <ul className="space-y-1.5 text-[14px]">
-              {COMPANY_LINKS.map((link) => (
-                <li key={link.label}>
-                  {link.isLocked ? (
-                    <span
-                      className="inline-flex items-center gap-2 py-1 text-[#94A3B8] cursor-default"
-                      title="Coming soon"
-                    >
-                      <span>{link.label}</span>
-                      <span className="inline-flex items-center gap-1 rounded-[6px] border border-white/15 bg-white/5 px-1.5 py-0.5 text-[11px] font-semibold text-[#CBD5E1]">
-                        <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-                        Soon
-                      </span>
-                    </span>
-                  ) : (
-                    <Link
-                      href={link.href}
-                      className="inline-flex items-center py-1 text-[#CBD5E1] hover:text-white hover:underline underline-offset-4 transition-colors"
-                    >
-                      {link.label}
-                    </Link>
-                  )}
-                </li>
-              ))}
             </ul>
           </div>
         </div>
@@ -325,7 +329,7 @@ export default function Footer() {
                   aria-invalid={subscribeStatus === "error"}
                   aria-describedby="footer-newsletter-status"
                   className={`min-h-[48px] w-full rounded-[10px] border bg-[#091A3D] px-4 text-[16px] text-white placeholder:text-[#94A3B8] transition-colors focus-visible:outline-3 focus-visible:outline-[#93C5FD] focus-visible:outline-offset-2 disabled:opacity-60 ${
-                    subscribeStatus === "error" ? "border-[#FDA4AF]" : "border-white/25 focus:border-[#93C5FD]"
+                    subscribeStatus === "error" ? "border-[#FDA4AF]" : "border-white/50 focus:border-[#93C5FD]"
                   }`}
                 />
               </div>
@@ -407,6 +411,8 @@ export default function Footer() {
               <img
                 src="https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/fonepay_payments_fatafat.png"
                 alt="Fonepay"
+                width={92}
+                height={16}
                 className="h-4 w-auto object-contain brightness-125"
                 loading="lazy"
               />

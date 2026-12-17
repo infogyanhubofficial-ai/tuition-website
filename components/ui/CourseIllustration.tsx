@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 type SubjectKind = 'cad' | 'gis' | 'structural' | 'bim' | 'estimation' | 'general';
 
@@ -24,6 +24,8 @@ export function CourseIllustration({
   className?: string;
 }) {
   const kind = detectSubject(title, category);
+  const uid = useId().replace(/:/g, '');
+  const patternId = `grid-${kind}-${uid}`;
 
   return (
     <div
@@ -37,12 +39,12 @@ export function CourseIllustration({
         className="w-full h-full"
       >
         <defs>
-          <pattern id={`grid-${kind}`} width="24" height="24" patternUnits="userSpaceOnUse">
+          <pattern id={patternId} width="24" height="24" patternUnits="userSpaceOnUse">
             <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#12326B" strokeOpacity="0.08" strokeWidth="1" />
           </pattern>
         </defs>
         <rect width="400" height="225" fill="#EEF4FD" />
-        <rect width="400" height="225" fill={`url(#grid-${kind})`} />
+        <rect width="400" height="225" fill={`url(#${patternId})`} />
 
         {/* Engineering registration marks */}
         <path d="M18 28 V18 H28" stroke="#F26B1D" strokeWidth="2" />
@@ -132,7 +134,7 @@ export function CourseIllustration({
             x="32"
             y="204"
             fill="#12326B"
-            fillOpacity="0.65"
+            fillOpacity="0.82"
             fontSize="11"
             fontFamily="monospace"
             fontWeight="600"

@@ -85,6 +85,7 @@ interface LearningItem {
     whatsappLink?: string;
     recordingLink?: string;
     original_bundle?: string;
+    sourceOrderId?: string;
   };
 }
 
@@ -357,10 +358,11 @@ function DashboardContent() {
         return courses.map((name, idx) => ({
           ...o,
           id: `${o.id}-${idx}`,
+          sourceOrderId: String(o.id),
           order_name: name,
           original_bundle: o.order_name,
         }));
-      return [o];
+      return [{ ...o, sourceOrderId: String(o.id) }];
     });
   }, [orders]);
 
@@ -432,7 +434,11 @@ function DashboardContent() {
         currentDueToPay: st === "rejected" ? Math.round(r.paid_amount || 0) : 0,
         isFullyPaid: st === "verified",
         hasUnverifiedPayment: st === "pending" || st === "processing",
-        meta: { recordingLink: matched?.recording_link, original_bundle: r.original_bundle },
+        meta: {
+          recordingLink: matched?.recording_link,
+          original_bundle: r.original_bundle,
+          sourceOrderId: r.sourceOrderId,
+        },
       };
     });
 
@@ -508,7 +514,14 @@ function DashboardContent() {
   }, [learningItems]);
 
   const totalRemainingBalance = useMemo(() => {
-    return learningItems.reduce((sum, item) => sum + (Number(item.remainingAmount) || 0), 0);
+    const seenRecordingOrders = new Set<string>();
+    return learningItems.reduce((sum, item) => {
+      if (item.courseType === "recording" && item.meta?.sourceOrderId) {
+        if (seenRecordingOrders.has(item.meta.sourceOrderId)) return sum;
+        seenRecordingOrders.add(item.meta.sourceOrderId);
+      }
+      return sum + (Number(item.remainingAmount) || 0);
+    }, 0);
   }, [learningItems]);
 
   const filterCounts = useMemo(
@@ -738,7 +751,7 @@ function OverviewView({
     {
       label: 'Courses',
       value: String(totalCourses),
-      sub: totalCourses === 1 ? '1 active record' : `${totalCourses} records`,
+      sub: totalCourses === 1 ? '1 course record' : `${totalCourses} records`,
       tab: 'learning' as NavKey,
       Icon: BookOpen,
     },

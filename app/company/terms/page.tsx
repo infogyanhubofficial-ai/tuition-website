@@ -473,7 +473,7 @@ export default function TermsAndConditionsPage() {
         <nav
           id="clause-index"
           aria-label="Clause index"
-          className={`${navOpen ? "block" : "hidden"} shrink-0 lg:sticky lg:top-24 lg:block lg:h-fit lg:w-72`}
+          className={`${navOpen ? "block" : "hidden"} shrink-0 lg:sticky lg:top-24 lg:block lg:h-fit lg:w-[272px]`}
         >
           <div className="max-h-[75vh] overflow-y-auto rounded-xl border border-[#DCE3ED] bg-white p-5">
             <p className="mb-3 text-xs font-bold uppercase tracking-wider text-[#5B6472]">
@@ -499,7 +499,7 @@ export default function TermsAndConditionsPage() {
         </nav>
 
         {/* Clauses — No nested <main> */}
-        <article className="min-w-0 max-w-[68ch] flex-1 space-y-10 rounded-xl border border-[#DCE3ED] bg-white p-6 sm:p-10">
+        <article className="min-w-0 max-w-full lg:max-w-[68ch] flex-1 space-y-10 overflow-wrap-anywhere break-words rounded-xl border border-[#DCE3ED] bg-white p-6 sm:p-10">
           {sections.map((s) => (
             <section
               key={s.id}

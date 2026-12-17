@@ -172,7 +172,7 @@ function CourseCard({ cls }: { cls: PhysicalClass }) {
         </div>
 
         {percentage !== null && (
-          <span className="absolute right-3 top-3 rounded-md bg-[#F26B1D] px-2 py-1 text-[11px] font-bold text-white">
+          <span className="absolute right-3 top-3 rounded-md bg-[#B44209] px-2 py-1 text-[11px] font-bold text-white">
             Save {percentage}%
           </span>
         )}
@@ -648,7 +648,7 @@ export default function OfflineClassesPage() {
             <p className="text-sm text-[#5B6472]">
               Need the next intake date?{" "}
               <a
-                href="https://wa.me/9763695665"
+                href="https://wa.me/9779763695665"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-semibold text-[#2563C9] hover:underline"
@@ -811,6 +811,7 @@ export default function OfflineClassesPage() {
                     className="flex flex-col rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-5"
                   >
                     <div
+                      role="img"
                       className="mb-3 flex gap-0.5 text-[#F26B1D]"
                       aria-label={`${rating} out of 5 stars`}
                     >

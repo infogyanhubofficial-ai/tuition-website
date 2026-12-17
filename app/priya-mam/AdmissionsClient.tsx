@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/learning-ui";
  */
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { createClient, saveEntry, setCrmShowAll, getLastCrmFullCount } from '@/lib/admissions-client';
 import { deskFields } from '@/lib/admissions-fields';
 import { AnimatePresence, motion } from "framer-motion";
@@ -710,17 +711,50 @@ function CourseMultiSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [showOthers, setShowOthers] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
+    if (!open) return;
+    const syncPos = () => {
+      const rect = ref.current?.getBoundingClientRect();
+      if (!rect) return;
+      const menuWidth = Math.min(288, window.innerWidth - 24);
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top = spaceBelow < 240 && rect.top > 240 ? Math.max(12, rect.top - 294) : rect.bottom + 6;
+      setMenuPos({ top, left, width: menuWidth });
+    };
+    syncPos();
     const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        ref.current &&
+        !ref.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
+        setOpen(false);
+        setShowOthers(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
         setOpen(false);
         setShowOthers(false);
       }
     };
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, []);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", syncPos, true);
+    window.addEventListener("resize", syncPos);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", syncPos, true);
+      window.removeEventListener("resize", syncPos);
+    };
+  }, [open]);
   const toggle = (id: number) => {
     onChange(
       selected.includes(id)
@@ -810,14 +844,20 @@ function CourseMultiSelect({
           )}
         />
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={MOTION}
-            className="absolute left-0 z-30 mt-1.5 max-h-72 w-72 max-w-[85vw] overflow-y-auto rounded-[var(--radius-control)] border border-slate-200 bg-white p-1.5 shadow-lg"
+      {open &&
+        menuPos &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={{
+              position: "fixed",
+              top: menuPos.top,
+              left: menuPos.left,
+              width: menuPos.width,
+              zIndex: 80,
+            }}
+            className="max-h-72 overflow-y-auto rounded-[var(--radius-control,10px)] border border-slate-200 bg-white p-1.5 shadow-lg"
           >
             {selected.length > 0 && (
               <p className="px-2 py-1 text-[11px] font-semibold text-[#12326B] bg-[#EEF4FD] rounded mb-1">
@@ -879,9 +919,9 @@ function CourseMultiSelect({
                 Clear selection
               </button>
             )}
-          </motion.div>
+          </div>,
+          document.body
         )}
-      </AnimatePresence>
     </div>
   );
 }
@@ -938,18 +978,52 @@ function ChipSelect<T extends string>({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const current = options.find((o) => o.value === value) ?? options[0];
   useEffect(() => {
+    if (!open) return;
+    const syncPos = () => {
+      const rect = ref.current?.getBoundingClientRect();
+      if (!rect) return;
+      const menuWidth = 176;
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top = spaceBelow < 180 && rect.top > 180 ? Math.max(12, rect.top - 168) : rect.bottom + 6;
+      setMenuPos({ top, left });
+    };
+    syncPos();
     const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (
+        ref.current &&
+        !ref.current.contains(target) &&
+        (!menuRef.current || !menuRef.current.contains(target))
+      ) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
     };
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, []);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", syncPos, true);
+    window.addEventListener("resize", syncPos);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", syncPos, true);
+      window.removeEventListener("resize", syncPos);
+    };
+  }, [open]);
   return (
     <div className="relative w-full" ref={ref}>
       <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="listbox"
         onClick={() => !disabled && setOpen(!open)}
         disabled={disabled}
         className={cn(
@@ -962,17 +1036,23 @@ function ChipSelect<T extends string>({
         <span className="truncate">{current.label}</span>
         <ChevronDown size={ICON.sm} className="ml-auto shrink-0 opacity-60" />
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={MOTION}
-            className="absolute left-0 z-30 mt-1.5 w-44 overflow-hidden rounded-[var(--radius-control)] border border-slate-200 bg-white p-1 shadow-lg"
+      {open &&
+        menuPos &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={{
+              position: "fixed",
+              top: menuPos.top,
+              left: menuPos.left,
+              zIndex: 80,
+            }}
+            className="w-44 overflow-hidden rounded-[var(--radius-control,10px)] border border-slate-200 bg-white p-1 shadow-lg"
           >
             {options.map((o) => (
               <button
+                type="button"
                 key={o.value}
                 onClick={() => {
                   onChange(o.value);
@@ -993,9 +1073,9 @@ function ChipSelect<T extends string>({
                 )}
               </button>
             ))}
-          </motion.div>
+          </div>,
+          document.body
         )}
-      </AnimatePresence>
     </div>
   );
 }
@@ -2528,10 +2608,10 @@ function AdmissionsView({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-bold uppercase tracking-wider text-[#12326B]">
-              Latest {ADMISSIONS_MAX_LATEST_BATCHES} batch numbers
+              Active courses ({desk === "online" ? "Online" : "Physical"})
             </p>
             <p className="text-xs text-[#5B6472]">
-              Showing the most recent {ADMISSIONS_MAX_LATEST_BATCHES} batches in this desk
+              Showing active desk courses · use Others below for archived courses
             </p>
           </div>
 
@@ -2720,10 +2800,10 @@ function AdmissionsView({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-bold uppercase tracking-wider text-[#12326B]">
-              Latest {ADMISSIONS_MAX_LATEST_BATCHES} batch numbers
+              Active courses ({desk === "online" ? "Online" : "Physical"})
             </p>
             <p className="text-xs text-[#5B6472]">
-              Showing the most recent {ADMISSIONS_MAX_LATEST_BATCHES} batches in this desk
+              Showing active desk courses · use Others below for archived courses
             </p>
           </div>
 
@@ -2970,6 +3050,45 @@ function AdmissionsView({
                           ? entry.email
                           : "No email supplied"}
                       </p>
+                      {entry.pending_changes && (
+                        <div className="mt-1.5 rounded-md border border-amber-200 bg-amber-50/70 px-2.5 py-2 text-[11px] text-amber-900 space-y-0.5">
+                          <p className="font-semibold text-amber-800">
+                            Submitted for Registrar Review:
+                          </p>
+                          {entry.pending_changes.full_name &&
+                            entry.pending_changes.full_name !== entry.full_name && (
+                              <p>
+                                Name: <span className="font-semibold">{entry.pending_changes.full_name}</span>
+                              </p>
+                            )}
+                          {entry.pending_changes.email &&
+                            entry.pending_changes.email.toLowerCase() !== entry.email.toLowerCase() && (
+                              <p>
+                                Email: <span className="font-semibold">{entry.pending_changes.email}</span>
+                              </p>
+                            )}
+                          {entry.pending_changes.whatsapp_number &&
+                            entry.pending_changes.whatsapp_number !== entry.phone && (
+                              <p>
+                                Phone: <span className="font-semibold">{entry.pending_changes.whatsapp_number}</span>
+                              </p>
+                            )}
+                          {entry.pending_changes.locked_price !== undefined &&
+                            entry.pending_changes.locked_price !== entry.locked_price && (
+                              <p>
+                                Fee: <span className="font-semibold">NPR {entry.pending_changes.locked_price.toLocaleString()}</span>
+                              </p>
+                            )}
+                          {entry.pending_changes.activities.includes("intake") && (
+                            <p>New admission awaiting confirmation</p>
+                          )}
+                          {entry.pending_amount > 0 && (
+                            <p>
+                              Pending Payment: <span className="font-semibold">NPR {entry.pending_amount.toLocaleString()}</span>
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5 text-xs">
@@ -4858,9 +4977,9 @@ export default function CrmLeadsDashboard() {
                     Show All Leads
                     <span className="ml-1.5 text-[11px] font-semibold text-slate-600 tabular-nums">
                       {showAllLeads
-                        ? `(All ${fullLeadCount.toLocaleString()} loaded)`
+                        ? `(All ${fullLeadCount.toLocaleString()})`
                         : fullLeadCount > INITIAL_LEAD_LIMIT
-                        ? `(Loaded ${Math.min(leads.length, INITIAL_LEAD_LIMIT).toLocaleString()} of ${fullLeadCount.toLocaleString()})`
+                        ? `(Latest ${effectiveTotalCount.toLocaleString()} of ${fullLeadCount.toLocaleString()})`
                         : `(${fullLeadCount.toLocaleString()})`}
                     </span>
                   </button>

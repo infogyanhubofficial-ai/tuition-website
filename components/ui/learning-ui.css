@@ -1,4 +1,6 @@
-.gh-ui {
+.gh-ui,
+.gh-modal,
+.gh-toast {
   --navy: var(--gh-navy, #12326b);
   --navy-dark: var(--gh-navy-hover, #0c2350);
   --blue: var(--gh-link, #2563c9);
@@ -13,6 +15,9 @@
   --input-edge: var(--gh-input-border, #64748b);
   --text: var(--gh-ink, #111827);
   --muted: var(--gh-secondary, #5b6472);
+}
+
+.gh-ui {
   color-scheme: light;
   min-height: 100vh;
   background: var(--page);
@@ -114,9 +119,9 @@
   justify-content: center;
   gap: 8px;
   min-height: 44px;
-  border: 1px solid var(--border-strong);
-  color: var(--navy);
-  background: var(--surface);
+  border: 1px solid var(--border-strong, var(--gh-border-strong, #c2cee0));
+  color: var(--navy, var(--gh-navy, #12326b));
+  background: var(--surface, var(--gh-surface, #ffffff));
   border-radius: var(--gh-radius-control, 10px);
   padding: 8px 16px;
   font-weight: 600;
@@ -131,8 +136,8 @@
 }
 
 .gh-btn:hover:not(:disabled) {
-  background: var(--blue-soft);
-  border-color: var(--navy);
+  background: var(--blue-soft, var(--gh-info-bg, #eef4fd));
+  border-color: var(--navy, var(--gh-navy, #12326b));
 }
 
 .gh-btn.primary {
@@ -294,14 +299,14 @@
 .gh-modal {
   margin: auto;
   padding: 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border, var(--gh-border, #dce3ed));
   border-radius: var(--gh-radius-dialog, 16px);
   max-width: min(600px, calc(100vw - 32px));
   width: 100%;
   max-height: 88dvh;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--gh-shadow-dialog);
+  background: var(--surface, var(--gh-surface, #ffffff));
+  color: var(--text, var(--gh-ink, #111827));
+  box-shadow: var(--gh-shadow-dialog, 0 12px 32px rgba(18, 50, 107, 0.18));
   overflow: hidden;
 }
 
@@ -335,8 +340,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 16px 20px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  background: var(--surface, var(--gh-surface, #ffffff));
+  border-bottom: 1px solid var(--border, var(--gh-border, #dce3ed));
   flex-shrink: 0;
 }
 
@@ -344,7 +349,7 @@
   font-size: 18px;
   line-height: 24px;
   font-weight: 700;
-  color: var(--navy);
+  color: var(--navy, var(--gh-navy, #12326b));
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -430,6 +435,13 @@
     transform: translateX(-50%);
     width: max-content;
     max-width: calc(100% - 32px);
+  }
+}
+
+@media print {
+  .gh-modal,
+  .gh-toast {
+    display: none !important;
   }
 }
 

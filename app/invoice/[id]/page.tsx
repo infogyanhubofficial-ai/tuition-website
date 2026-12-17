@@ -505,11 +505,12 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
             style={{ transform: `scale(${scale})` }}
           >
             {/* Responsive Document Container (Forced Desktop A4 Dimension) */}
+            <div className="border border-[#DCE3ED] shadow-xl print:border-none print:shadow-none">
             <div
               id="invoice-paper"
               style={{ "--paper-zoom": Math.min(0.98, 1110 / invoiceHeight) } as React.CSSProperties}
               ref={invoiceRef}
-              className="w-[800px] min-w-[800px] max-w-[800px] min-h-[1131px] bg-white shadow-xl border border-[#DCE3ED] print:border-none relative overflow-hidden print:shadow-none print:w-full print:h-auto print:min-w-0 z-0 mx-auto"
+              className="w-[800px] min-w-[800px] max-w-[800px] min-h-[1131px] bg-white relative overflow-hidden print:w-full print:h-auto print:min-w-0 z-0 mx-auto"
             >
               {/* Subtle Top Accent Bar */}
               <div className="absolute top-0 left-0 w-full h-[6px] bg-gradient-to-r from-[#0A2A66] via-[#3d5a99] to-[#F26522] z-10"></div>
@@ -729,6 +730,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
               <div className="absolute bottom-4 w-full text-center text-[9px] text-gray-400 font-medium tracking-widest">
                 REG NO: 363467/81/82 &nbsp; | &nbsp; PAN NO: 622327826
               </div>
+            </div>
             </div>
           </div>
         </div>

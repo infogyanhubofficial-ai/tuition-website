@@ -104,8 +104,6 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <meta name="color-scheme" content="light only" />
-
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -123,7 +121,7 @@ export default function RootLayout({
 
     
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-[#F7F9FC] text-[#111827] min-h-screen flex flex-col overflow-x-clip`}
+        className="antialiased bg-[#F7F9FC] text-[#111827] min-h-screen flex flex-col overflow-x-clip"
       >
         <LayoutWrapper>
           {children}

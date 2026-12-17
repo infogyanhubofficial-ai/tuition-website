@@ -93,21 +93,25 @@ export default function ClassCard({ cls }: { cls: PhysicalClass }) {
         {/* Schedule Grid */}
         <dl className="mt-5 grid grid-cols-2 gap-x-3 gap-y-2.5 text-sm text-[#5B6472]">
           <div className="flex items-start gap-2">
+            <dt className="sr-only">Start date</dt>
             <Calendar size={14} className="mt-0.5 shrink-0 text-[#12326B]" aria-hidden="true" />
             <dd className="line-clamp-2 leading-snug text-[#111827]">
               {formatStartDate(cls.start_date)}
             </dd>
           </div>
           <div className="flex items-start gap-2">
+            <dt className="sr-only">Timing</dt>
             <Clock size={14} className="mt-0.5 shrink-0 text-[#12326B]" aria-hidden="true" />
             <dd className="line-clamp-2 leading-snug">{cls.timing || "Schedule TBA"}</dd>
           </div>
           <div className="flex items-start gap-2">
+            <dt className="sr-only">Location</dt>
             <MapPin size={14} className="mt-0.5 shrink-0 text-[#12326B]" aria-hidden="true" />
             <dd className="line-clamp-2 leading-snug">{cls.location || "Kathmandu"}</dd>
           </div>
           {cls.duration_weeks ? (
             <div className="flex items-start gap-2">
+              <dt className="sr-only">Duration</dt>
               <Hourglass size={14} className="mt-0.5 shrink-0 text-[#12326B]" aria-hidden="true" />
               <dd className="line-clamp-2 leading-snug">{cls.duration_weeks} weeks</dd>
             </div>

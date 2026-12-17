@@ -448,7 +448,7 @@ export default function CourseEnrollmentClient() {
 
           <div className="flex items-center gap-3 min-w-0">
             <span className="text-sm font-semibold text-[#111827] truncate">Course enrollment</span>
-            <div className="hidden sm:flex items-center gap-1.5" aria-label={`${filledRequiredCount} of 3 required fields completed`}>
+            <div role="img" className="hidden sm:flex items-center gap-1.5" aria-label={`${filledRequiredCount} of 3 required fields completed`}>
               {[1, 2, 3].map((step) => (
                 <span
                   key={step}
@@ -572,7 +572,7 @@ export default function CourseEnrollmentClient() {
                   type="button"
                   onClick={handleEnrollment}
                   disabled={submitting || !course}
-                  className="w-full min-h-[48px] bg-[#F26B1D] hover:bg-[#D85A12] disabled:bg-[#475569] disabled:text-white text-white font-semibold px-5 py-3.5 rounded-lg transition-colors flex items-center justify-center gap-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#12326B]"
+                  className="w-full min-h-[48px] bg-white hover:bg-[#EEF4FD] disabled:bg-[#475569] disabled:text-white text-[#12326B] font-bold px-5 py-3.5 rounded-lg transition-colors flex items-center justify-center gap-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#12326B]"
                 >
                   {submitting ? (
                     <>

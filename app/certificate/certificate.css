@@ -29,7 +29,7 @@
   height: 100%;
   object-fit: contain;
 }
-.gh-document span {
+.gh-document > span {
   display: grid;
   justify-items: center;
   gap: 8px;
@@ -162,17 +162,6 @@
     position: static;
     transform: none;
     width: 100%;
-    margin-top: 10px;
-  }
-  .gh-result-noimg {
-    display: flex;
-    flex-direction: column-reverse;
-  }
-  .gh-result-noimg .gh-thumb {
-    aspect-ratio: auto;
-    padding: 10px 12px;
-    justify-items: start;
-    text-align: left;
   }
 }
 @media print {

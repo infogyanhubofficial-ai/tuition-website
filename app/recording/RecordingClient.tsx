@@ -3,6 +3,7 @@
 import { publicRecordingFields } from "@/lib/recording-catalog";
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { createClient } from "@/lib/supabase/client";
 import {
   Search,
@@ -385,30 +386,38 @@ export default function RecordingClient() {
             </div>
           </div>
 
-          {categories.length > 1 && (
+          {(isLoading || categories.length > 1) && (
             <div
               role="group"
               aria-label="Course categories"
-              className="flex flex-wrap items-center gap-2 pt-1"
+              className="flex min-h-[44px] flex-wrap items-center gap-2 pt-1"
             >
-              {categories.map((cat) => {
-                const active = activeCategory === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setActiveCategory(cat)}
-                    className={`inline-flex min-h-[40px] items-center rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
-                      active
-                        ? "border-[#12326B] bg-[#12326B] text-white"
-                        : "border-[#DCE3ED] bg-[#F7F9FC] text-[#111827] hover:border-[#2563C9]"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
+              {isLoading && categories.length <= 1 ? (
+                <>
+                  <span className="h-10 w-16 rounded-lg bg-[#E8EDF4]" aria-hidden="true" />
+                  <span className="h-10 w-28 rounded-lg bg-[#E8EDF4]" aria-hidden="true" />
+                  <span className="h-10 w-24 rounded-lg bg-[#E8EDF4]" aria-hidden="true" />
+                </>
+              ) : (
+                categories.map((cat) => {
+                  const active = activeCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setActiveCategory(cat)}
+                      className={`inline-flex min-h-[40px] items-center rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? "border-[#12326B] bg-[#12326B] text-white"
+                          : "border-[#DCE3ED] bg-[#F7F9FC] text-[#111827] hover:border-[#2563C9]"
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })
+              )}
             </div>
           )}
         </div>
@@ -459,7 +468,7 @@ export default function RecordingClient() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredAndSortedCourses.map((course) => {
+            {filteredAndSortedCourses.map((course, idx) => {
               const price = calculateSalePrice(course.standard_fee, course.discount);
               const savings = Number(course.standard_fee) - price;
               const features = parseDescription(course.description);
@@ -479,12 +488,13 @@ export default function RecordingClient() {
                     className="relative block aspect-[16/9] w-full overflow-hidden border-b border-[#DCE3ED] bg-[#0D2350]"
                   >
                     {course.cover_pic_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
+                      <Image
                         src={course.cover_pic_url}
                         alt={course.course_name}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                        loading="lazy"
+                        fill
+                        sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
+                        priority={idx < 3}
+                        className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     ) : (
                       <CourseIllustration title={course.course_name} />
@@ -688,7 +698,7 @@ export default function RecordingClient() {
                     <span
                       className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
                         isNavy
-                          ? "bg-[#F26B1D] text-white"
+                          ? "bg-[#B44209] text-white"
                           : "border border-[#FED7AA] bg-[#FFF7ED] text-[#B44209]"
                       }`}
                     >

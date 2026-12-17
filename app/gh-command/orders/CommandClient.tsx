@@ -13,7 +13,6 @@ import {
   CalendarDays,
   CalendarRange,
   CheckSquare,
-  ChevronDown,
   FileText,
   Layers,
   Loader2,
@@ -808,6 +807,31 @@ function OrdersManager({
                   </div>
                 </div>
 
+                {order.admission_confirmed === true ? (
+                  <p className="w-full rounded-lg border border-[#BBF7D0] bg-[#DCFCE7] px-2.5 py-1.5 text-center text-xs font-semibold text-[#166534]">
+                    Admission confirmed
+                  </p>
+                ) : (
+                  order.admission_confirmed === false &&
+                  order.pending_amount === 0 &&
+                  ["pending", "verified"].includes(order.status) &&
+                  ((["enrollment", "Online Course"].includes(order.order_type) &&
+                    order.enrollment_id &&
+                    !order.leads_id) ||
+                    (order.order_type === "Physical Class" &&
+                      order.leads_id &&
+                      !order.enrollment_id)) && (
+                    <button
+                      type="button"
+                      disabled={confirmingOrderId === order.id}
+                      onClick={() => handleManualConfirmation(order)}
+                      className="min-h-[44px] w-full rounded-lg border border-[#12326B] bg-white px-3 py-2 text-xs font-semibold text-[#12326B] hover:bg-[#EEF4FD] disabled:opacity-50"
+                    >
+                      {confirmingOrderId === order.id ? "Confirming…" : "Confirm admission"}
+                    </button>
+                  )
+                )}
+
                 {hasArchiveErr && (
                   <p role="alert" className="text-xs font-semibold text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-2.5">
                     {archiveError.message}
@@ -893,7 +917,7 @@ function OrdersManager({
                       {timeAgo(order.updated_at || order.created_at)}
                     </p>
                     <p className="text-[11px] font-mono text-[#5B6472] mt-1">
-                      Ref: {order.id.slice(0, 8)}
+                      Ref: {String(order.id ?? "").slice(0, 8)}
                     </p>
                   </td>
                   <td className="p-4 align-top">
@@ -928,7 +952,32 @@ function OrdersManager({
                         <strong className="text-[#111827]">NPR {remainingAmount.toLocaleString()}</strong>
                       </div>
                     </div>
-                    {hasArchiveErr && (
+                    {order.admission_confirmed === true ? (
+                  <p className="w-full rounded-lg border border-[#BBF7D0] bg-[#DCFCE7] px-2.5 py-1.5 text-center text-xs font-semibold text-[#166534]">
+                    Admission confirmed
+                  </p>
+                ) : (
+                  order.admission_confirmed === false &&
+                  order.pending_amount === 0 &&
+                  ["pending", "verified"].includes(order.status) &&
+                  ((["enrollment", "Online Course"].includes(order.order_type) &&
+                    order.enrollment_id &&
+                    !order.leads_id) ||
+                    (order.order_type === "Physical Class" &&
+                      order.leads_id &&
+                      !order.enrollment_id)) && (
+                    <button
+                      type="button"
+                      disabled={confirmingOrderId === order.id}
+                      onClick={() => handleManualConfirmation(order)}
+                      className="min-h-[44px] w-full rounded-lg border border-[#12326B] bg-white px-3 py-2 text-xs font-semibold text-[#12326B] hover:bg-[#EEF4FD] disabled:opacity-50"
+                    >
+                      {confirmingOrderId === order.id ? "Confirming…" : "Confirm admission"}
+                    </button>
+                  )
+                )}
+
+                {hasArchiveErr && (
                       <p role="alert" className="mt-2 text-xs font-semibold text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-2.5 py-1.5">
                         {archiveError.message}
                       </p>
@@ -1003,7 +1052,7 @@ function OrdersManager({
                       <button
                         type="button"
                         onClick={() => setSelectedOrder(order)}
-                        aria-label={`Open details for order ${order.id.slice(0, 8)} (${order.full_name})`}
+                        aria-label={`Open details for order ${String(order.id ?? "").slice(0, 8)} (${order.full_name})`}
                         className="min-h-[44px] px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#EEF4FD] text-xs font-semibold text-[#12326B] whitespace-nowrap"
                       >
                         Details
@@ -1011,7 +1060,7 @@ function OrdersManager({
                       <button
                         type="button"
                         onClick={() => handleDelete(order.id)}
-                        aria-label={`Archive order ${order.id.slice(0, 8)} (${order.full_name})`}
+                        aria-label={`Archive order ${String(order.id ?? "").slice(0, 8)} (${order.full_name})`}
                         className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg hover:bg-[#FEE2E2] transition-colors"
                         title="Archive order"
                       >

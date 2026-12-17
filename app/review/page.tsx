@@ -41,6 +41,80 @@ type FormState = {
   recommend: string;
 };
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const RATING_FIELDS = new Set<keyof FormState>([
+  'overallRating',
+  'tutorRating',
+  'contentRating',
+  'skillRating',
+  'materialsRating',
+]);
+
+function StarRatingRow({
+  label,
+  field,
+  value,
+  onSelect,
+}: {
+  label: string;
+  field: 'overallRating' | 'tutorRating' | 'contentRating' | 'skillRating' | 'materialsRating';
+  value: number;
+  onSelect: (field: 'overallRating' | 'tutorRating' | 'contentRating' | 'skillRating' | 'materialsRating', star: number) => void;
+}) {
+  const [hovered, setHovered] = useState(0);
+  const activeDisplay = hovered || value;
+
+  return (
+    <fieldset className="border border-[#DCE3ED] rounded-lg p-4 bg-[#F7F9FC]/60">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
+          <legend className="text-sm font-semibold text-[#111827] leading-snug">
+            {label} <span className="text-[#B44209]" aria-hidden="true">*</span>
+          </legend>
+          <p className="text-xs text-[#5B6472] mt-0.5 min-h-[1rem]">
+            {activeDisplay ? `${activeDisplay}/5 · ${RATING_LABELS[activeDisplay - 1]}` : 'Choose a rating from 1 to 5'}
+          </p>
+        </div>
+
+        <div
+          className="flex items-center gap-1 shrink-0"
+          onMouseLeave={() => setHovered(0)}
+        >
+          {[1, 2, 3, 4, 5].map((star) => {
+            const filled = star <= activeDisplay;
+            const isSelected = value === star;
+            return (
+              <button
+                key={star}
+                type="button"
+                aria-label={`${label}: ${star} out of 5 stars (${RATING_LABELS[star - 1]})`}
+                aria-pressed={isSelected}
+                onClick={() => onSelect(field, star)}
+                onMouseEnter={() => setHovered(star)}
+                className={`min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
+                  isSelected
+                    ? 'bg-[#FEF3C7] border-[#D97706]'
+                    : 'bg-white border-transparent hover:bg-[#EEF4FD] hover:border-[#DCE3ED]'
+                }`}
+              >
+                <Star
+                  aria-hidden="true"
+                  className={`w-6 h-6 transition-colors ${
+                    filled
+                      ? 'fill-[#D97706] text-[#B45309]'
+                      : 'fill-transparent text-[#64748B] stroke-[1.8]'
+                  }`}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </fieldset>
+  );
+}
+
 export default function StudentReviewPage() {
   const [formData, setFormData] = useState<FormState>({
     overallRating: 0,
@@ -63,13 +137,23 @@ export default function StudentReviewPage() {
 
   const updateField = <K extends keyof FormState>(field: K, value: FormState[K]) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
-    if (fieldErrors[field]) {
-      setFieldErrors((prev) => {
-        const next = { ...prev };
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      if (next[field]) {
         delete next[field];
-        return next;
-      });
-    }
+        changed = true;
+      }
+      if (RATING_FIELDS.has(field) && next.ratings) {
+        delete next.ratings;
+        changed = true;
+      }
+      if ((field === 'name' || field === 'email' || field === 'testimonial') && next.testimonialIdentity) {
+        delete next.testimonialIdentity;
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -87,8 +171,13 @@ export default function StudentReviewPage() {
     if (!formData.recommend) {
       nextErrors.recommend = 'Please select whether you would recommend this course.';
     }
-    if (showTestimonial && formData.testimonial.trim() && (!formData.name.trim() || !formData.email.trim())) {
-      nextErrors.testimonialIdentity = 'Please provide both your full name and email address to publish a testimonial.';
+    if (
+      showTestimonial &&
+      formData.testimonial.trim() &&
+      (!formData.name.trim() || !EMAIL_REGEX.test(formData.email.trim()))
+    ) {
+      nextErrors.testimonialIdentity =
+        'Please provide both your full name and a valid email address to publish a testimonial.';
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -161,68 +250,6 @@ export default function StudentReviewPage() {
     }
   };
 
-  const StarRatingRow = ({
-    label,
-    field,
-    value,
-  }: {
-    label: string;
-    field: 'overallRating' | 'tutorRating' | 'contentRating' | 'skillRating' | 'materialsRating';
-    value: number;
-  }) => {
-    const [hovered, setHovered] = useState(0);
-    const activeDisplay = hovered || value;
-
-    return (
-      <fieldset className="border border-[#DCE3ED] rounded-lg p-4 bg-[#F7F9FC]/60">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="min-w-0">
-            <legend className="text-sm font-semibold text-[#111827] leading-snug">
-              {label} <span className="text-[#B44209]" aria-hidden="true">*</span>
-            </legend>
-            <p className="text-xs text-[#5B6472] mt-0.5 min-h-[1rem]">
-              {activeDisplay ? `${activeDisplay}/5 · ${RATING_LABELS[activeDisplay - 1]}` : 'Choose a rating from 1 to 5'}
-            </p>
-          </div>
-
-          <div
-            className="flex items-center gap-1 shrink-0"
-            onMouseLeave={() => setHovered(0)}
-          >
-            {[1, 2, 3, 4, 5].map((star) => {
-              const filled = star <= activeDisplay;
-              const isSelected = value === star;
-              return (
-                <button
-                  key={star}
-                  type="button"
-                  aria-label={`${label}: ${star} out of 5 stars (${RATING_LABELS[star - 1]})`}
-                  aria-pressed={isSelected}
-                  onClick={() => updateField(field, star)}
-                  onMouseEnter={() => setHovered(star)}
-                  className={`min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
-                    isSelected
-                      ? 'bg-[#FEF3C7] border-[#D97706]'
-                      : 'bg-white border-transparent hover:bg-[#EEF4FD] hover:border-[#DCE3ED]'
-                  }`}
-                >
-                  <Star
-                    aria-hidden="true"
-                    className={`w-6 h-6 transition-colors ${
-                      filled
-                        ? 'fill-[#D97706] text-[#B45309]'
-                        : 'fill-transparent text-[#64748B] stroke-[1.8]'
-                    }`}
-                  />
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </fieldset>
-    );
-  };
-
   return (
     <div className="min-h-[calc(100dvh-5rem)] bg-[#F7F9FC] text-[#111827]">
       {/* COMPACT NAVY MASTHEAD */}
@@ -261,6 +288,7 @@ export default function StudentReviewPage() {
                   label={dim.label}
                   field={dim.field}
                   value={formData[dim.field]}
+                  onSelect={updateField}
                 />
               ))}
             </div>

@@ -3354,34 +3354,59 @@ function TaxManager({ supabase }: { supabase: any }) {
                   className={`p-4 space-y-3 ${cancelled ? "opacity-60" : ""}`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {isIncoming ? (
-                          <button
-                            type="button"
-                            onClick={() => router.push(vatBillHref(bill))}
-                            className="font-mono font-black text-sm text-[#12326B] hover:underline"
-                          >
-                            {bill.bill_no}
-                          </button>
-                        ) : (
-                          <span className="font-mono font-black text-sm text-[#12326B]">
-                            {bill.bill_no}
-                          </span>
-                        )}
-                        <DirectionBadge direction={bill.direction} />
-                      </div>
-                      <p className="text-sm font-bold text-[#111827] break-words">
-                        {bill.party_name}
-                      </p>
-                      <p className="text-xs text-[#5B6472]">
-                        BS: {formatBsDate(bill.date)} · AD: {bill.date}
-                      </p>
-                      {bill.party_pan_vat && (
-                        <p className="text-xs font-mono text-[#5B6472]">
-                          PAN/VAT: {bill.party_pan_vat}
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select bill ${bill.bill_no}`}
+                        checked={selectedUids.includes(bill.uid)}
+                        onChange={(e) =>
+                          setSelectedUids((prev) =>
+                            e.target.checked
+                              ? [...prev, bill.uid]
+                              : prev.filter((id) => id !== bill.uid)
+                          )
+                        }
+                        className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300"
+                      />
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {isIncoming ? (
+                            <button
+                              type="button"
+                              onClick={() => router.push(vatBillHref(bill))}
+                              className="font-mono font-black text-sm text-[#12326B] hover:underline"
+                            >
+                              {bill.bill_no}
+                            </button>
+                          ) : (
+                            <span className="font-mono font-black text-sm text-[#12326B]">
+                              {bill.bill_no}
+                            </span>
+                          )}
+                          <DirectionBadge direction={bill.direction} />
+                          {bill.unverified_payment_amount > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded bg-[#FFF4EB] border border-[#F5C29B] px-1.5 py-0.5 text-[10px] font-bold text-[#B44209]">
+                              Unverified payment
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm font-bold text-[#111827] break-words">
+                          {bill.party_name}
                         </p>
-                      )}
+                        {(bill.type || bill.description) && (
+                          <p className="text-xs text-[#5B6472] break-words">
+                            {[bill.type, bill.description].filter(Boolean).join(" · ")}
+                          </p>
+                        )}
+                        <p className="text-xs text-[#5B6472]">
+                          BS: {formatBsDate(bill.date)} · AD: {bill.date}
+                        </p>
+                        {bill.party_pan_vat && (
+                          <p className="text-xs font-mono text-[#5B6472]">
+                            PAN/VAT: {bill.party_pan_vat}
+                          </p>
+                        )}
+                      </div>
                     </div>
                     <div className="flex flex-col items-end gap-1">
                       <StatusBadge status={bill.payment_status} />
@@ -3440,6 +3465,15 @@ function TaxManager({ supabase }: { supabase: any }) {
                         <Eye size={14} /> Invoice
                       </button>
                     )}
+                    {isIncoming && (
+                      <button
+                        type="button"
+                        onClick={() => setAdjustBill(bill)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE3ED] bg-white px-3 text-xs font-bold text-[#12326B]"
+                      >
+                        <Pencil size={13} /> Adjust Paid
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -3450,6 +3484,30 @@ function TaxManager({ supabase }: { supabase: any }) {
                     >
                       <Edit2 size={14} /> Edit
                     </button>
+                    {isIncoming && (
+                      <button
+                        type="button"
+                        disabled={cancelled}
+                        aria-label={`Cancel sales invoice ${bill.bill_no}`}
+                        onClick={() =>
+                          setConfirm({
+                            title: `Cancel ${bill.bill_no}?`,
+                            tone: "danger",
+                            confirmLabel: "Cancel Bill",
+                            onConfirm: () => handleCancelBill(bill),
+                            body: (
+                              <p>
+                                Soft-cancels the bill and removes {npr(out)} from remaining
+                                totals while preserving the VAT record.
+                              </p>
+                            ),
+                          })
+                        }
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 text-xs font-bold text-[#B91C1C] disabled:opacity-40"
+                      >
+                        <Ban size={14} /> Cancel
+                      </button>
+                    )}
                   </div>
                 </div>
               );

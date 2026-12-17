@@ -2013,6 +2013,8 @@ Confirm only after checking the actual payment records.`
         </div>
       </div>
 
+      <div ref={sheetTableRef} className="scroll-mt-4" />
+
       {/* MOBILE STACKED LABELED CARDS (< 768px — prevents 1,128px overflow!) */}
       <div className="md:hidden space-y-3">
         {paginatedEnrollments.map((enr) => {
@@ -2163,7 +2165,6 @@ Confirm only after checking the actual payment records.`
 
       {/* DESKTOP TABLE IN KEYBOARD-SCROLLABLE REGION */}
       <div
-        ref={sheetTableRef}
         tabIndex={0}
         role="region"
         aria-label={`Online enrollments for ${selectedCourse.title}`}
@@ -3664,6 +3665,8 @@ Confirm only after checking the actual payment records.`
         </div>
       </div>
 
+      <div ref={sheetTableRef} className="scroll-mt-4" />
+
       {/* MOBILE STACKED PHYSICAL LEAD CARDS (< 768px) */}
       <div className="md:hidden space-y-3">
         {paginatedLeads.map((lead) => {
@@ -3812,7 +3815,6 @@ Confirm only after checking the actual payment records.`
 
       {/* DESKTOP PHYSICAL TABLE */}
       <div
-        ref={sheetTableRef}
         tabIndex={0}
         role="region"
         aria-label={`Physical leads for ${selectedCourse.title}`}
