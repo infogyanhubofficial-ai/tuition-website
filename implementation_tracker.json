@@ -1,7 +1,7 @@
 {
   "branch": "antigravity/next-gen-frontend-redesign",
   "baselineCommit": "c3a3f79484b09cbb0b6deee2b1754670b8e11f31",
-  "updatedAt": "2026-12-17T08:04:05.175Z",
+  "updatedAt": "2026-12-17T14:40:07.281Z",
   "counts": {
     "pages": 41,
     "recommendations": 615,
@@ -16,10 +16,15 @@
       "Verified": 43,
       "Implemented": 26
     },
-    "changedFilesCount": 74,
-    "scope": "Through b65e84f before release documentation. Verified includes 343 historical recommendation labels plus two current acceptances. Independent audit objects describe the prior review."
+    "changedFilesCount": 83,
+    "scope": "Through e5e4ee3 against c3a3f79. Retained all historical scores and recommendation and component classifications. Local workflow labels cover the specific observations in pages only.",
+    "pageEvidence": {
+      "priorPublicReview": 23,
+      "localWorkflowVerified": 17,
+      "provisional": 1
+    }
   },
-  "code": "b65e84f",
+  "code": "e5e4ee3",
   "issues": [
     [
       "RC-01",
@@ -54,38 +59,50 @@
     [
       "RC-06",
       "Older SQL suites conflict with later safeguards",
-      "Open",
-      "Admissions privilege check, open review moderation guard and changed 036 messages"
+      "Resolved locally",
+      "98de8e4 · 011, 030 and 035 pass under 036. Role restrictions, open moderation, payment separation and optional email retained."
     ],
     [
       "RC-07",
       "Real Auth, Storage and story publishing coverage",
-      "Blocked",
-      "Synthetic equivalents only. Story admin is a preview."
+      "Verified locally with limits",
+      "Local Auth, verified passwords, token refresh and private Storage passed. OAuth, Realtime and live production configuration remain unverified. Stories management UI uses demo records."
     ],
     [
       "RC-08",
       "Staff and financial action coverage",
-      "Partial",
-      "See workflow table. No page-wide promotion from single states."
+      "Core flows exercised",
+      "All 18 former provisional routes exercised at 390 and 1440 CSS px. Seventeen core paths verified locally. Story reader engagement persistence still unconfirmed."
     ],
     [
       "RC-10",
       "Unapproved story visible to anonymous database role",
-      "Blocked",
-      "Synthetic schema returned one unapproved published row. Verify current policies before release."
+      "Local fix, production unknown",
+      "cee78d2 · 037 restricted public reads. The configured live catalog login failed before any query. Compare a current schema before approval."
     ],
     [
       "RC-11",
       "Author draft creation denied",
-      "Blocked",
-      "Synthetic writer got HTTP 403 and SQLSTATE 42501 when creating the initial blank draft."
+      "Resolved locally",
+      "cee78d2 and 2a97fe6 · Owner drafts, autosave, isolation and moderator publication passed."
     ],
     [
       "RC-09",
       "Browser console exceptions and blocked resources",
-      "Review",
-      "Expected missing records, anonymous dashboard 404, external frames and read RPCs blocked by test harness, Firefox cookie and WebKit sandbox diagnostics."
+      "Known preview limits",
+      "External images and embeds blocked. Realtime unavailable. Enrollment retested successfully after allowing the local WebSocket address in the preview CSP."
+    ],
+    [
+      "RC-12",
+      "Contrast in protected states",
+      "Resolved locally",
+      "4f97b3f · 14 focused axe scans clean after invoice, orders and batches adjustments."
+    ],
+    [
+      "RC-13",
+      "Story engagement counters",
+      "Fallback tested",
+      "e5e4ee3 · Failed views no longer inflate the displayed count. Failed likes reset both controls and show Not saved. The two backing tables are absent in the isolated schema."
     ]
   ],
   "pages": [
@@ -197,7 +214,10 @@
       "desktop": 9,
       "mobile": 8.9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Real password login, session refresh and dashboard in four engines. Both widths showed a rejected online payment, courses, credential and billing. All three tabs were empty for the second account. Switching removed order access.",
+      "remaining": "Google callback, Realtime notifications and rejected recording bundles."
     },
     {
       "id": "p11",
@@ -207,7 +227,10 @@
       "desktop": 9,
       "mobile": 9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Guest and owner checkout. Valid WebP accepted. Wrong quote, duplicate, oversized body, wrong type and invalid signature refused. Owner download matched bytes.",
+      "remaining": "Proof validation checks headers and signature. It does not decode the entire WebP."
     },
     {
       "id": "p12",
@@ -217,7 +240,10 @@
       "desktop": 9.1,
       "mobile": 9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Student, guest and registrar records. Two PDF downloads of 300,906 bytes. Nonowner API returned 404.",
+      "remaining": "Physical printer output and complex multi-page invoices."
     },
     {
       "id": "p13",
@@ -227,7 +253,10 @@
       "desktop": 9.1,
       "mobile": 9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Valid and invalid tokens. Wrong token 404, excessive amount 409, malformed image 415. Valid proof 200. Staff-only file.",
+      "remaining": "Confirm real browser sharing and external QR behavior."
     },
     {
       "id": "p14",
@@ -247,7 +276,10 @@
       "desktop": 9.1,
       "mobile": 9,
       "independent": 9.1,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Valid public code, unknown image 404, private PNG and generated JPEG downloads. Revoked and restored views rendered the respective status.",
+      "remaining": "Real production artwork and policy for revoked downloads."
     },
     {
       "id": "p16",
@@ -277,7 +309,10 @@
       "desktop": 9,
       "mobile": 9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Linked course loaded with and without student login. Both widths submitted one synthetic response apiece. Two records persisted.",
+      "remaining": "Long comments, duplicate policies and screen reader testing."
     },
     {
       "id": "p19",
@@ -367,7 +402,10 @@
       "desktop": 8.8,
       "mobile": 8.8,
       "independent": 8.8,
-      "tier": "Provisional"
+      "tier": "Provisional",
+      "priorTier": "Provisional",
+      "previewEvidence": "Approved Nepali content and formatting rendered. Event attribute absent. Unapproved story unavailable in page, metadata and anonymous REST. A real failed write restored both like controls at each width. Successful counter changes tested with simulated responses only.",
+      "remaining": "The snapshot has no story_likes or story_views. Obtain current table definitions and access rules before claiming persistence."
     },
     {
       "id": "p28",
@@ -377,7 +415,10 @@
       "desktop": 8.9,
       "mobile": 8.9,
       "independent": 8.9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "New drafts saved and survived reload at both widths. Second account saw an unavailable, disabled editor. Direct approval and ownership changes denied.",
+      "remaining": "Concurrent editing and loss of connection during autosave."
     },
     {
       "id": "p29",
@@ -407,7 +448,10 @@
       "desktop": 9,
       "mobile": 8.9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Registrar posted an NPR 80 test entry. Database contained one entry. Reports opened on mobile and desktop.",
+      "remaining": "Month-end and tutor reconciliation."
     },
     {
       "id": "p32",
@@ -417,7 +461,10 @@
       "desktop": 9,
       "mobile": 8.9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Course schedules and new batch dialog opened on both widths. A synthetic second batch persisted with HTTP 201.",
+      "remaining": "Reassignment of existing students and calendar boundaries."
     },
     {
       "id": "p33",
@@ -427,7 +474,10 @@
       "desktop": 9,
       "mobile": 9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Registrar opened course and batch detail at both widths. Verified NPR 750 paid and NPR 5,750 due. Linked invoice opened. Archived two unpaid synthetic bookings, one per width. Both returned 200 and their linked orders were marked deleted.",
+      "remaining": "Recovery UI and stale concurrent edits."
     },
     {
       "id": "p34",
@@ -437,7 +487,10 @@
       "desktop": 9,
       "mobile": 9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Details and proof review at both widths. Desktop verification 200 and stale retry 409. Mobile rejection 200 preserved NPR 750 verified and NPR 5,750 due.",
+      "remaining": "Registrar confirmation flows under interrupted connectivity."
     },
     {
       "id": "p35",
@@ -447,7 +500,10 @@
       "desktop": 9,
       "mobile": 9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Insights, moderation and commission tabs at both widths. Two eligible rows settled for NPR 200, pending NPR 100 excluded. Paid history shown. Student balances unchanged. Switching the default Interested filter to All Statuses showed the new admissions note on both widths.",
+      "remaining": "Decline warnings and conflicting edits."
     },
     {
       "id": "p36",
@@ -457,7 +513,10 @@
       "desktop": 9,
       "mobile": 8.9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Add Review dialog at both widths. Phone approval and desktop rejection persisted as one approved and one rejected row.",
+      "remaining": "Mass actions and large filtered lists."
     },
     {
       "id": "p37",
@@ -467,7 +526,10 @@
       "desktop": 9,
       "mobile": 9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Both payment adjustment controls opened. Excess amount warned. Saved 150 verified with 250 unverified against 10,170 total.",
+      "remaining": "Cancellation, export and multi-user adjustment conflicts."
     },
     {
       "id": "p38",
@@ -477,7 +539,10 @@
       "desktop": 9,
       "mobile": 8.9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Credential preview and audit dialog at both widths. Anonymous issue 401, inactive course 400, signed staff issue 201. Revocation and reactivation verified.",
+      "remaining": "Real issuer assets, external delivery and account-wide audit expectations."
     },
     {
       "id": "p39",
@@ -487,7 +552,10 @@
       "desktop": 9,
       "mobile": 8.9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "At both widths the CSV produced one valid row and three errors on an invalid row. Export and valid-only issuance returned downloads and HTTP 201. Two-row API issue also passed.",
+      "remaining": "Mid-batch storage failure recovery and large files."
     },
     {
       "id": "p40",
@@ -497,7 +565,10 @@
       "desktop": 9,
       "mobile": 8.9,
       "independent": 9,
-      "tier": "Provisional"
+      "tier": "Local workflow verified",
+      "priorTier": "Provisional",
+      "previewEvidence": "Bad PIN 401. The correct PIN loaded the lead table. A call note from each viewport persisted, with two notes in PostgreSQL.",
+      "remaining": "Long idle expiry, large data volumes and concurrent staff UI."
     }
   ],
   "report": "GyanHub-Final-Release-Readiness.html",
@@ -5225,5 +5296,38 @@
       "summary": "admission rows · sparse statesKeep section heading and column context visible when a list is empty",
       "status": "Implemented"
     }
-  ]
+  ],
+  "preview": {
+    "date": "2026-12-17",
+    "url": "http://localhost:3218/__preview",
+    "guide": "docs/ISOLATED_RELEASE_PREVIEW.md",
+    "mode": "Private loopback production build with synthetic data",
+    "storyPlan": "docs/STORY_SECURITY_037.md",
+    "migration": "cee78d2",
+    "liveSchemaCompared": false,
+    "productionDecision": "Hold. Live story schema unknown. Production changes require separate authorization.",
+    "build": {
+      "staticPages": 62,
+      "typeScript": "pass",
+      "nodeTests": 6,
+      "lintErrors": 189,
+      "lintWarnings": 54,
+      "newLintCounts": 0
+    },
+    "evidence": {
+      "protectedRoutesExercised": 18,
+      "widths": [
+        390,
+        1440
+      ],
+      "axeScans": 14,
+      "violationsAfterFix": 0,
+      "securitySqlChecks": 33,
+      "moderationCases": 12,
+      "release035Cases": 12,
+      "parallelSettlementTests": 4,
+      "identity": "Local Supabase Auth with synthetic passwords",
+      "storage": "Private Supabase Storage with local S3-compatible backend"
+    }
+  }
 }
