@@ -687,18 +687,18 @@ export default function Navbar() {
               ) : (
                 <Link href="/dashboard" className="site-account-button">
                   <span className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full bg-white/15 ring-1 ring-white/30">
-                    <Image
-                      src={
-                        avatarError
-                          ? "/images/default-avatar.png"
-                          : user?.user_metadata?.avatar_url || "/images/default-avatar.png"
-                      }
-                      alt=""
-                      fill
-                      sizes="28px"
-                      className="object-cover"
-                      onError={() => setAvatarError(true)}
-                    />
+                    {avatarError || !user.user_metadata?.avatar_url ? (
+                      <LayoutDashboard className="m-1.5 h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Image
+                        src={user.user_metadata.avatar_url}
+                        alt=""
+                        fill
+                        sizes="28px"
+                        className="object-cover"
+                        onError={() => setAvatarError(true)}
+                      />
+                    )}
                   </span>
                   <span className="text-[14px] font-semibold text-white">Dashboard</span>
                 </Link>

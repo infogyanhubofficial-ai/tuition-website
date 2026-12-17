@@ -754,7 +754,8 @@ export default function HomeClient({
               </div>
 
               {/* Three Clear Format Actions + Course Help */}
-              <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              {/* Leave room for the wider loaded font so help stays on the same row. */}
+              <div className="mt-5 flex flex-wrap items-center gap-2.5 min-[1200px]:[&>a]:px-3">
                 <Link
                   href="/onlinecourse"
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#12326B] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0C2350]"
