@@ -68,7 +68,13 @@
 .gh-sidebar button[aria-current],
 .gh-mobile-nav button[aria-current] {
   background: var(--navy);
-  color: white;
+  color: #ffffff;
+}
+.gh-sidebar button[aria-current] {
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+.gh-mobile-nav button[aria-current] {
+  box-shadow: inset 0 3px 0 var(--orange);
 }
 .gh-main {
   width: 100%;
@@ -121,8 +127,10 @@
   display: block;
   margin-top: 8px;
   color: var(--navy);
-  font-size: 24px;
-  line-height: 32px;
+  font-size: clamp(1.25rem, 2.2vw, 1.5rem);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .gh-notice {
   background: var(--blue-soft);
@@ -289,10 +297,13 @@
 }
 .gh-chat input {
   flex: 1;
-  min-height: 44px;
-  border: 1px solid var(--border);
+  min-height: 48px;
+  border: 1px solid var(--input-edge, #64748b);
   border-radius: 10px;
-  padding: 8px 12px;
+  padding: 10px 14px;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--surface);
 }
 .gh-messages {
   flex: 1;
@@ -379,11 +390,12 @@
   .gh-mobile-nav button {
     flex-direction: column;
     justify-content: center;
-    gap: 2px;
-    padding: 4px 2px;
-    font-size: 12px;
-    line-height: 16px;
+    gap: 3px;
+    padding: 6px 4px;
+    font-size: 11px;
+    line-height: 13px;
     text-align: center;
+    min-height: 52px;
   }
   .gh-shell .gh-toast {
     bottom: calc(80px + env(safe-area-inset-bottom));

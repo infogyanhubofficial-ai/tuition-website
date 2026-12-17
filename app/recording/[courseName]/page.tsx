@@ -1,16 +1,26 @@
-import { publicRecordingFields } from '@/lib/recording-catalog';
+import { publicRecordingFields } from "@/lib/recording-catalog";
 import React from "react";
 import { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/client"; 
-import { 
-  PlayCircle, Clock, CheckCircle2, ShoppingCart, 
-  ExternalLink, BarChart, BookOpen, ShieldCheck, 
-  Video, Infinity, Award, ChevronDown, HelpCircle, FileText
+import { createClient } from "@/lib/supabase/client";
+import {
+  Clock,
+  CheckCircle2,
+  ShoppingCart,
+  ExternalLink,
+  BarChart,
+  BookOpen,
+  ShieldCheck,
+  Infinity as InfinityIcon,
+  Award,
+  ChevronDown,
+  HelpCircle,
+  FileText,
+  ChevronLeft,
 } from "lucide-react";
+import { CourseIllustration } from "@/components/ui/CourseIllustration";
 
-// --- STRICT TYPES ---
 interface RecordingCourse {
   id: string;
   course_name: string;
@@ -23,8 +33,8 @@ interface RecordingCourse {
   cover_pic_url: string | null;
   demo_video_url: string | null;
   syllabus_url: string | null;
-  learning_outcomes: any;
-  faqs: any;
+  learning_outcomes: unknown;
+  faqs: unknown;
   is_active: boolean | null;
 }
 
@@ -32,63 +42,79 @@ interface PageProps {
   params: Promise<{ courseName: string }>;
 }
 
-// --- UTILITY FUNCTIONS ---
 const formatCurrency = (amount: number | string) => {
   const num = Number(amount) || 0;
-  return new Intl.NumberFormat('en-NP', { style: 'currency', currency: 'NPR', maximumFractionDigits: 0 }).format(num);
+  return `NPR ${Math.round(num).toLocaleString("en-NP")}`;
 };
 
 const calculateSalePrice = (fee: number | string, discount: number | null) => {
   const numericFee = Number(fee) || 0;
   const activeDiscount = Number(discount) || 0;
-  return numericFee - (numericFee * activeDiscount / 100);
+  return numericFee - (numericFee * activeDiscount) / 100;
 };
 
-const getLearningOutcomes = (data: any): string[] => {
+const getLearningOutcomes = (data: unknown): string[] => {
   if (!data) return [];
-  if (Array.isArray(data)) return data;
-  if (typeof data === 'object' && Array.isArray(data.learning_outcomes)) {
-    return data.learning_outcomes;
+  if (Array.isArray(data)) return data.map(String).filter(Boolean);
+  if (typeof data === "object" && data !== null) {
+    const rec = data as { learning_outcomes?: unknown };
+    if (Array.isArray(rec.learning_outcomes)) {
+      return rec.learning_outcomes.map(String).filter(Boolean);
+    }
   }
   return [];
 };
 
-const getFaqs = (data: any): { question: string; answer: string }[] => {
+const getFaqs = (data: unknown): { question: string; answer: string }[] => {
   if (!data) return [];
-  const arr = Array.isArray(data) ? data : (data.faqs && Array.isArray(data.faqs) ? data.faqs : []);
-  return arr.filter((item: any) => item && typeof item.question === 'string' && typeof item.answer === 'string');
+  const arr = Array.isArray(data)
+    ? data
+    : typeof data === "object" &&
+      data !== null &&
+      Array.isArray((data as { faqs?: unknown }).faqs)
+    ? ((data as { faqs: unknown[] }).faqs)
+    : [];
+  return arr.filter(
+    (item): item is { question: string; answer: string } =>
+      Boolean(item) &&
+      typeof item === "object" &&
+      typeof (item as { question?: unknown }).question === "string" &&
+      typeof (item as { answer?: unknown }).answer === "string"
+  );
 };
 
 const getYouTubeEmbedUrl = (url: string | null) => {
   if (!url) return null;
   const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
   const match = url.match(regExp);
-  return (match && match[2].length === 11) ? `https://www.youtube.com/embed/${match[2]}?autoplay=0&rel=0` : null;
+  return match && match[2].length === 11
+    ? `https://www.youtube.com/embed/${match[2]}?autoplay=0&rel=0`
+    : null;
 };
 
 const parseDescription = (desc: string | null) => {
   if (!desc) return [];
-  return desc.split('\n')
-    .map(line => line.replace(/✔️/g, '').trim())
-    .filter(line => line.length > 0);
+  return desc
+    .split("\n")
+    .map((line) => line.replace(/✔️|✔/g, "").trim())
+    .filter((line) => line.length > 0);
 };
 
-// --- DATA FETCHING ---
 async function getCourse(rawCourseName: string): Promise<RecordingCourse | null> {
   const supabase = createClient();
-  
+
   let searchName = rawCourseName;
   try {
     searchName = decodeURIComponent(rawCourseName);
-  } catch (e) {
-    // String is already fully decoded
+  } catch {
+    // already decoded
   }
 
   const { data, error } = await supabase
     .from("recordings")
     .select(publicRecordingFields)
-    .eq("is_active",true)
-    .ilike("course_name", searchName.replace(/[\\%_]/g, char => "\\" + char))
+    .eq("is_active", true)
+    .ilike("course_name", searchName.replace(/[\\%_]/g, (char) => "\\" + char))
     .limit(1)
     .maybeSingle();
 
@@ -96,39 +122,37 @@ async function getCourse(rawCourseName: string): Promise<RecordingCourse | null>
   return data as RecordingCourse;
 }
 
-// --- DYNAMIC SEO METADATA ---
 export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const resolvedParams = await props.params;
   const course = await getCourse(resolvedParams.courseName);
 
   if (!course) {
-    return { title: 'Course Not Found' };
+    return { title: "Course Not Found" };
   }
 
-  const plainDescription = course.description 
-    ? course.description.replace(/✔️|\n/g, ' ').substring(0, 160) + '...'
+  const plainDescription = course.description
+    ? course.description.replace(/✔️|\n/g, " ").substring(0, 160) + "..."
     : `Enroll in ${course.course_name} today.`;
 
   return {
-    title: `${course.course_name} | Premium Recording`,
+    title: `${course.course_name} | Recorded Course`,
     alternates: { canonical: "/recording/" + resolvedParams.courseName },
     description: plainDescription,
     openGraph: {
       title: course.course_name,
       description: plainDescription,
       images: course.cover_pic_url ? [{ url: course.cover_pic_url }] : [],
-      type: 'website',
+      type: "website",
     },
     twitter: {
-      card: 'summary_large_image',
+      card: "summary_large_image",
       title: course.course_name,
       description: plainDescription,
       images: course.cover_pic_url ? [course.cover_pic_url] : [],
-    }
+    },
   };
 }
 
-// --- MAIN SERVER COMPONENT ---
 export default async function RecordingDetailPage(props: PageProps) {
   const resolvedParams = await props.params;
   const course = await getCourse(resolvedParams.courseName);
@@ -141,219 +165,245 @@ export default async function RecordingDetailPage(props: PageProps) {
   const extractedFaqs = getFaqs(course.faqs);
   const activeDiscount = course.discount || 0;
   const salePrice = calculateSalePrice(course.standard_fee, activeDiscount);
-  
+  const embedUrl = getYouTubeEmbedUrl(course.demo_video_url);
   const orderUrl = `/order?type=recording&courseName=${encodeURIComponent(course.course_name)}`;
 
   return (
-    // Note the `pb-28 md:pb-24` ensuring mobile users can scroll completely past the fixed bottom bar
-    <div className="min-h-screen bg-slate-50/50 font-sans selection:bg-blue-100 pb-28 md:pb-24 relative">
-      
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 md:py-8">
-        <Link href="/recording" className="text-sm font-medium text-slate-500 hover:text-blue-600 transition-colors flex items-center gap-1.5 w-fit">
-           &larr; Back to all recordings
-        </Link>
-      </div>
-
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white rounded-2xl md:rounded-[28px] shadow-sm border border-slate-200/60 overflow-hidden flex flex-col md:flex-row">
-          
-          {/* Main Content Area */}
-          <div className="w-full md:w-[65%] flex flex-col">
-            
-            <div className="w-full aspect-video bg-slate-900 relative flex-shrink-0 border-b border-slate-100">
-              {course.demo_video_url ? (
-                <iframe 
-                  src={getYouTubeEmbedUrl(course.demo_video_url) || ''} 
-                  className="w-full h-full absolute inset-0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
-                  allowFullScreen
-                ></iframe>
-              ) : (
-                <img src={course.cover_pic_url || "/api/placeholder/800/450"} alt={`${course.course_name} Cover`} className="w-full h-full object-cover" />
-              )}
-            </div>
-
-            <div className="p-4 sm:p-5 md:p-10 flex-grow">
-              <div className="flex flex-wrap gap-2 mb-4 md:mb-6">
-                {course.category && (
-                  <span className="bg-blue-50/50 border border-blue-100/50 text-blue-600 text-[11px] md:text-xs font-semibold px-2.5 py-1 rounded-md">
-                    {course.category}
-                  </span>
-                )}
-                {course.difficulty_level && (
-                  <span className="flex items-center gap-1.5 bg-slate-50 border border-slate-100 text-slate-600 text-[11px] md:text-xs font-medium px-2.5 py-1 rounded-md">
-                    <BarChart size={14} className="stroke-[2] text-slate-400"/> {course.difficulty_level}
-                  </span>
-                )}
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold text-slate-900 mb-6 md:mb-10 tracking-tight leading-tight">
-                {course.course_name}
-              </h1>
-
-              {course.description && (
-                <div className="bg-slate-50/50 border border-slate-100 rounded-2xl p-4 sm:p-5 md:p-6 mb-8 md:mb-12 shadow-sm">
-                  <h3 className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 sm:mb-4">Included in this recording</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6">
-                    {parseDescription(course.description).map((feature, idx) => (
-                      <div key={idx} className="flex items-start gap-2.5">
-                        <CheckCircle2 size={16} className="text-emerald-500 flex-shrink-0 mt-0.5 stroke-[2.5]" />
-                        <span className="text-sm text-slate-700 font-medium leading-relaxed">{feature}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {extractedOutcomes.length > 0 && (
-                <div className="mb-4">
-                  <h2 className="text-lg md:text-xl font-bold text-slate-900 mb-4 sm:mb-5 flex items-center gap-2">
-                    <Award size={20} className="text-blue-600" /> What you will learn
-                  </h2>
-                  <ul className="space-y-3">
-                    {extractedOutcomes.map((outcome, idx) => (
-                      <li key={idx} className="flex gap-3 md:gap-4 p-4 md:p-5 bg-white border border-slate-100 rounded-xl shadow-sm transition-shadow hover:shadow-md">
-                        <div className="bg-slate-50 text-slate-500 border border-slate-100 font-semibold h-7 w-7 rounded-lg flex items-center justify-center flex-shrink-0 text-xs md:text-sm">
-                          {idx + 1}
-                        </div>
-                        <p className="text-slate-600 text-sm leading-relaxed pt-1">{outcome}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-            </div>
-          </div>
-
-          {/* Sidebar / Checkout Area */}
-          <div className="w-full md:w-[35%] bg-slate-50/50 border-t md:border-t-0 md:border-l border-slate-200 flex flex-col">
-            <div className="p-4 sm:p-5 md:p-8 lg:p-10 sticky top-6">
-              
-              {/* DESKTOP ONLY: Checkout block */}
-              <div className="hidden md:block mb-8">
-                {activeDiscount > 0 && (
-                  <div className="inline-block bg-blue-50 text-blue-600 font-semibold px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider mb-3">
-                    Limited Time {activeDiscount}% Off
-                  </div>
-                )}
-                <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-widest mb-1">Total Price</div>
-                <div className="flex flex-wrap items-end gap-2 mb-1">
-                  <span className="text-4xl lg:text-5xl font-bold text-slate-900 tracking-tight leading-none">
-                    {formatCurrency(salePrice)}
-                  </span>
-                </div>
-                {activeDiscount > 0 && (
-                  <div className="text-slate-400 font-medium text-sm mt-1.5">
-                    <span className="line-through">{formatCurrency(course.standard_fee)}</span>
-                  </div>
-                )}
-
-                <Link 
-                  href={orderUrl}
-                  className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-lg py-4 mt-6 rounded-xl shadow-sm hover:shadow-md transition-all active:scale-[0.98]"
-                >
-                  <ShoppingCart size={18} className="stroke-[2]" /> Buy Recording
-                </Link>
-              </div>
-
-              {/* Shared Options */}
-              {course.syllabus_url && course.syllabus_url !== "#" && (
-                <a 
-                  href={course.syllabus_url} 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="w-full flex items-center justify-center gap-2 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-900 font-medium text-sm md:text-base py-3 rounded-xl transition-colors mb-6 md:mb-8 shadow-sm"
-                >
-                  <BookOpen size={16} className="stroke-[2]" /> View Full Syllabus <ExternalLink size={14} className="text-slate-400" />
-                </a>
-              )}
-
-              <div className="space-y-3.5 pt-6 md:pt-0 md:border-t border-slate-200/80">
-                <div className="flex items-center gap-3 text-sm text-slate-600 font-medium">
-                  <Clock size={16} className="text-slate-400 stroke-[2]" />
-                  <span>{course.course_hours} Hours of HD Video</span>
-                </div>
-                <div className="flex items-center gap-3 text-sm text-slate-600 font-medium">
-                  <Infinity size={16} className="text-slate-400 stroke-[2]" />
-                  <span>Full Lifetime Access</span>
-                </div>
-                <div className="flex items-center gap-3 text-sm text-slate-600 font-medium">
-                  <ShieldCheck size={16} className="text-slate-400 stroke-[2]" />
-                  <span>Secure SSL Checkout</span>
-                </div>
-                <div className="flex items-start gap-3 text-sm text-slate-600 font-medium">
-                  <FileText size={16} className="text-slate-400 stroke-[2] shrink-0 mt-0.5" />
-                  <span className="leading-snug">Study materials like class notes, sheets, sample reports</span>
-                </div>
-              </div>
-
-              {extractedFaqs.length > 0 && (
-                <div className="mt-8 md:mt-10 pt-6 md:pt-8 border-t border-slate-200/80">
-                  <h2 className="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-                    <HelpCircle size={18} className="text-blue-600" /> FAQ
-                  </h2>
-                  <div className="space-y-2.5">
-                    {extractedFaqs.map((faq, idx) => (
-                      <details 
-                        key={idx} 
-                        className="group bg-white border border-slate-200 hover:border-slate-300 transition-colors duration-200 rounded-xl overflow-hidden [&_summary::-webkit-details-marker]:hidden shadow-sm"
-                      >
-                        <summary className="w-full text-left px-4 py-3 flex justify-between items-center cursor-pointer bg-white hover:bg-slate-50 focus:outline-none focus:bg-slate-50/80">
-                          <span className="font-semibold pr-4 leading-snug text-slate-700 group-open:text-slate-900 text-[13px] md:text-sm">
-                            {faq.question}
-                          </span>
-                          <div className="flex-shrink-0 w-6 h-6 rounded-md flex items-center justify-center bg-slate-50 text-slate-400 group-open:bg-slate-100 group-open:text-slate-600 transition-colors">
-                            <ChevronDown size={14} className="transition-transform duration-300 group-open:rotate-180" />
-                          </div>
-                        </summary>
-                        <div className="px-4 pb-4 pt-1">
-                          <p className="text-slate-500 text-[13px] leading-relaxed whitespace-pre-line">
-                            {faq.answer}
-                          </p>
-                        </div>
-                      </details>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-            </div>
-          </div>
-
+    <div className="min-h-screen bg-[#F7F9FC] pb-28 text-[#111827] md:pb-16">
+      <div className="border-b border-[#DCE3ED] bg-white">
+        <div className="gh-container-public py-4">
+          <Link
+            href="/recording"
+            className="inline-flex min-h-[40px] items-center gap-1.5 text-sm font-semibold text-[#5B6472] hover:text-[#12326B]"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            All recorded courses
+          </Link>
         </div>
       </div>
 
-      {/* --- MOBILE ONLY: STICKY BOTTOM CTA --- */}
-      <div className="md:hidden fixed bottom-0 left-0 w-full bg-white border-t border-slate-200/80 p-4 z-50 shadow-[0_-10px_20px_rgba(0,0,0,0.04)]">
-        <div className="flex items-center justify-between gap-4 max-w-6xl mx-auto">
-          <div className="flex flex-col">
-            {activeDiscount > 0 && (
-              <span className="text-[10px] font-bold text-blue-600 uppercase tracking-wider mb-0.5">
-                {activeDiscount}% Off
-              </span>
+      <div className="gh-container-public py-6 sm:py-10">
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+          {/* Left Content Column */}
+          <div className="min-w-0 space-y-6 lg:col-span-8">
+            <div className="overflow-hidden rounded-xl border border-[#DCE3ED] bg-white">
+              <div className="relative aspect-video w-full border-b border-[#DCE3ED] bg-[#0D2350]">
+                {embedUrl ? (
+                  <iframe
+                    src={embedUrl}
+                    title={`${course.course_name} preview video`}
+                    className="absolute inset-0 h-full w-full"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                ) : course.cover_pic_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={course.cover_pic_url}
+                    alt={course.course_name}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <CourseIllustration title={course.course_name} />
+                )}
+              </div>
+
+              <div className="p-6 sm:p-8">
+                <div className="mb-3 flex flex-wrap gap-2">
+                  <span className="rounded-md bg-[#12326B] px-2.5 py-1 text-xs font-semibold text-white">
+                    Self-paced recording
+                  </span>
+                  {course.category && (
+                    <span className="rounded-md border border-[#DCE3ED] bg-[#EEF4FD] px-2.5 py-1 text-xs font-semibold text-[#12326B]">
+                      {course.category}
+                    </span>
+                  )}
+                  {course.difficulty_level && (
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-[#DCE3ED] bg-[#F7F9FC] px-2.5 py-1 text-xs font-medium text-[#5B6472]">
+                      <BarChart size={13} aria-hidden="true" />
+                      {course.difficulty_level}
+                    </span>
+                  )}
+                </div>
+
+                <h1 className="text-balance text-2xl font-extrabold tracking-tight text-[#111827] sm:text-4xl">
+                  {course.course_name}
+                </h1>
+
+                {course.description && (
+                  <div className="mt-6 rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-5">
+                    <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-[#5B6472]">
+                      Included in this recording
+                    </h2>
+                    <ul className="grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
+                      {parseDescription(course.description).map((feature, idx) => (
+                        <li key={idx} className="flex items-start gap-2 text-sm text-[#111827]">
+                          <CheckCircle2
+                            size={16}
+                            className="mt-0.5 shrink-0 text-[#166534]"
+                            aria-hidden="true"
+                          />
+                          <span className="leading-relaxed">{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {extractedOutcomes.length > 0 && (
+                  <div className="mt-8">
+                    <h2 className="mb-4 flex items-center gap-2 text-lg font-extrabold text-[#111827]">
+                      <Award size={18} className="text-[#12326B]" aria-hidden="true" />
+                      What you will learn
+                    </h2>
+                    <ol className="space-y-2.5">
+                      {extractedOutcomes.map((outcome, idx) => (
+                        <li
+                          key={idx}
+                          className="flex items-start gap-3 rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] p-4"
+                        >
+                          <span className="gh-num flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#EEF4FD] font-mono text-xs font-bold text-[#12326B]">
+                            {idx + 1}
+                          </span>
+                          <p className="text-sm leading-relaxed text-[#111827]">{outcome}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right Checkout & FAQ Rail */}
+          <aside className="space-y-6 lg:sticky lg:top-24 lg:col-span-4">
+            <div className="rounded-xl border border-[#DCE3ED] bg-white p-6 shadow-[0_6px_24px_rgba(18,50,107,0.06)]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#2563C9]">
+                Self-paced recording
+              </p>
+
+              <div className="mt-2">
+                <p className="text-xs font-medium text-[#5B6472]">Recording fee</p>
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-2.5">
+                  <span className="gh-num text-3xl font-extrabold text-[#12326B]">
+                    {formatCurrency(salePrice)}
+                  </span>
+                  {activeDiscount > 0 && (
+                    <span className="gh-num text-sm text-[#5B6472] line-through">
+                      {formatCurrency(course.standard_fee)}
+                    </span>
+                  )}
+                </div>
+                {activeDiscount > 0 && (
+                  <p className="mt-1 text-xs font-semibold text-[#B44209]">
+                    {activeDiscount}% off standard fee
+                  </p>
+                )}
+              </div>
+
+              <Link
+                href={orderUrl}
+                className="mt-5 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-[#12326B] px-5 text-sm font-bold text-white transition-colors hover:bg-[#0C2350]"
+              >
+                <ShoppingCart size={16} aria-hidden="true" />
+                Buy recording
+              </Link>
+
+              {course.syllabus_url && course.syllabus_url !== "#" && (
+                <a
+                  href={course.syllabus_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`View full syllabus for ${course.course_name} (opens in new tab)`}
+                  className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#DCE3ED] bg-white px-4 text-sm font-semibold text-[#111827] hover:bg-[#F7F9FC]"
+                >
+                  <BookOpen size={15} aria-hidden="true" />
+                  View syllabus
+                  <ExternalLink size={13} className="text-[#5B6472]" aria-hidden="true" />
+                </a>
+              )}
+
+              <ul className="mt-6 space-y-3 border-t border-[#DCE3ED] pt-5 text-sm text-[#5B6472]">
+                <li className="flex items-center gap-2.5">
+                  <Clock size={16} className="shrink-0 text-[#12326B]" aria-hidden="true" />
+                  <span>{course.course_hours} hours of HD recorded lessons</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <InfinityIcon size={16} className="shrink-0 text-[#12326B]" aria-hidden="true" />
+                  <span>Full lifetime access on demand</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <ShieldCheck size={16} className="shrink-0 text-[#166534]" aria-hidden="true" />
+                  <span>Verified checkout &amp; invoice receipt</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <FileText size={16} className="mt-0.5 shrink-0 text-[#12326B]" aria-hidden="true" />
+                  <span>Includes class notes, sheets, and sample project files</span>
+                </li>
+              </ul>
+            </div>
+
+            {extractedFaqs.length > 0 && (
+              <div className="rounded-xl border border-[#DCE3ED] bg-white p-6">
+                <h2 className="mb-4 flex items-center gap-2 text-base font-bold text-[#111827]">
+                  <HelpCircle size={17} className="text-[#12326B]" aria-hidden="true" />
+                  Questions &amp; answers
+                </h2>
+                <div className="space-y-2.5">
+                  {extractedFaqs.map((faq, idx) => (
+                    <details
+                      key={idx}
+                      className="group overflow-hidden rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] [&_summary::-webkit-details-marker]:hidden"
+                    >
+                      <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left text-sm font-semibold text-[#111827] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563C9]">
+                        <span className="leading-snug">{faq.question}</span>
+                        <ChevronDown
+                          size={15}
+                          className="shrink-0 text-[#5B6472] transition-transform group-open:rotate-180"
+                          aria-hidden="true"
+                        />
+                      </summary>
+                      <div className="border-t border-[#DCE3ED] bg-white px-4 py-3 text-sm leading-relaxed text-[#5B6472] whitespace-pre-line">
+                        {faq.answer}
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              </div>
             )}
-            <div className="flex items-end gap-1.5">
-              <span className="text-xl sm:text-2xl font-bold text-slate-900 leading-none">
+          </aside>
+        </div>
+      </div>
+
+      {/* Mobile Sticky CTA — identical verb ("Buy recording") & exact price as desktop */}
+      <div
+        className="fixed bottom-0 left-0 right-0 z-40 border-t border-[#DCE3ED] bg-white/95 px-4 py-3 backdrop-blur-md md:hidden"
+        style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
+      >
+        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-medium text-[#5B6472]">Self-paced recording</p>
+            <div className="flex items-baseline gap-2">
+              <span className="gh-num text-lg font-extrabold text-[#12326B]">
                 {formatCurrency(salePrice)}
               </span>
               {activeDiscount > 0 && (
-                <span className="text-xs text-slate-400 line-through mb-0.5">
+                <span className="gh-num text-xs text-[#5B6472] line-through">
                   {formatCurrency(course.standard_fee)}
                 </span>
               )}
             </div>
           </div>
-          
-          <Link 
+
+          <Link
             href={orderUrl}
-            className="flex-shrink-0 flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm sm:text-base px-6 py-3.5 rounded-xl shadow-sm active:scale-[0.98] transition-transform"
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#12326B] px-5 text-sm font-bold text-white hover:bg-[#0C2350]"
           >
-            <ShoppingCart size={16} className="stroke-[2]" /> Buy Now
+            <ShoppingCart size={15} aria-hidden="true" />
+            Buy recording
           </Link>
         </div>
       </div>
-
     </div>
   );
 }

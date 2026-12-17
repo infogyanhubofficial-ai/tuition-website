@@ -1,17 +1,8 @@
 "use client";
 
 import { useState } from "react";
-
-/**
- * GyanHub — Terms & Conditions
- * Design notes:
- * - Palette drawn from engineering drafting tools rather than generic SaaS defaults:
- *   ink navy (#122033), blueprint blue (#2F5D8C), vellum (#F6F3EC), graphite (#4B5563), signal amber (#C9782E)
- * - Display face pairing: a slab serif for headings (drafting title-block feel) + a plain grotesque for body/UI
- * - Numbered sections are appropriate here: this is a real, ordered legal document.
- * - Signature element: a "clause index" rail styled like a blueprint title block, with a running
- *   section counter and a subtle grid backdrop echoing CAD drafting sheets.
- */
+import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 
 const sections = [
   {
@@ -23,7 +14,7 @@ const sections = [
         <p>
           By creating an account, enrolling in a course, making a payment, joining a live class,
           accessing a recording, receiving a certificate, or subscribing to our newsletters, you
-          confirm that you have read, understood, and agree to be bound by these Terms &
+          confirm that you have read, understood, and agree to be bound by these Terms &amp;
           Conditions and any policies referenced within them.
         </p>
         <p>
@@ -47,11 +38,14 @@ const sections = [
           ["Bundle", "A combination of two or more courses sold together at a discounted price."],
           ["Student", "Any registered learner using the platform."],
           ["Certificate", "A digital certificate issued upon satisfying course eligibility criteria."],
-          ["Content", "Videos, PDFs, quizzes, assignments, logos, graphics, and software demonstrations, among other materials owned or licensed by GyanHub."],
+          [
+            "Content",
+            "Videos, PDFs, quizzes, assignments, logos, graphics, and software demonstrations, among other materials owned or licensed by GyanHub.",
+          ],
         ].map(([term, def]) => (
-          <div key={term} className="grid grid-cols-[9rem_1fr] gap-4 sm:grid-cols-[11rem_1fr]">
-            <dt className="font-semibold text-[#122033]">{term}</dt>
-            <dd className="text-[#4B5563]">{def}</dd>
+          <div key={term} className="grid grid-cols-1 gap-1 sm:grid-cols-[11rem_1fr] sm:gap-4">
+            <dt className="font-semibold text-[#111827]">{term}</dt>
+            <dd className="text-[#5B6472]">{def}</dd>
           </div>
         ))}
       </dl>
@@ -93,7 +87,7 @@ const sections = [
     body: (
       <div className="space-y-6">
         <div>
-          <h4 className="mb-2 font-semibold text-[#122033]">A. Online Live Courses</h4>
+          <h3 className="mb-2 text-base font-bold text-[#111827]">A. Online Live Courses</h3>
           <ul className="list-disc space-y-2 pl-5">
             <li>Enrollment is tied to a specific batch and schedule.</li>
             <li>Schedules may change; students will be notified in advance where possible.</li>
@@ -102,22 +96,22 @@ const sections = [
           </ul>
         </div>
         <div>
-          <h4 className="mb-2 font-semibold text-[#122033]">B. Physical Training</h4>
+          <h3 className="mb-2 text-base font-bold text-[#111827]">B. Physical Training</h3>
           <ul className="list-disc space-y-2 pl-5">
             <li>Conducted at our training centre near Eyeplex Mall, New Baneshwor, Kathmandu.</li>
             <li>Seats are limited and allocated on enrollment and payment confirmation.</li>
-            <li>Late arrivals, absences, rescheduling, and cancellations follow the centre's attendance policy.</li>
+            <li>Late arrivals, absences, rescheduling, and cancellations follow the centre&apos;s attendance policy.</li>
           </ul>
         </div>
         <div>
-          <h4 className="mb-2 font-semibold text-[#122033]">C. Recorded Courses</h4>
+          <h3 className="mb-2 text-base font-bold text-[#111827]">C. Recorded Courses</h3>
           <ul className="list-disc space-y-2 pl-5">
             <li>Purchased recordings include lifetime access, unless removed for legal, copyright, or security reasons.</li>
             <li>Access is personal and may not be shared.</li>
           </ul>
         </div>
         <div>
-          <h4 className="mb-2 font-semibold text-[#122033]">D. Bundles</h4>
+          <h3 className="mb-2 text-base font-bold text-[#111827]">D. Bundles</h3>
           <ul className="list-disc space-y-2 pl-5">
             <li>Bundle pricing applies only when courses are purchased together.</li>
             <li>Refund calculations for individual courses within a bundle may differ from the bundle price.</li>
@@ -147,9 +141,9 @@ const sections = [
     body: (
       <p>
         Refunds, cancellations, transfers, and related matters are governed separately by our{" "}
-        <a href="/company/refund" className="font-semibold text-[#2F5D8C] underline underline-offset-2">
+        <Link href="/company/refund" className="font-semibold text-[#2563C9] underline underline-offset-2">
           Refund Policy
-        </a>
+        </Link>
         , which forms part of these Terms by reference.
       </p>
     ),
@@ -188,8 +182,11 @@ const sections = [
     title: "Recorded Courses",
     body: (
       <>
-        <p>“Lifetime access” means personal, non-transferable access for the purchasing student only.</p>
-        <p>Recordings may not be uploaded, sold, rehosted, shared publicly, downloaded via unauthorized tools, redistributed, mirrored, or screen-recorded for resale.</p>
+        <p>&ldquo;Lifetime access&rdquo; means personal, non-transferable access for the purchasing student only.</p>
+        <p>
+          Recordings may not be uploaded, sold, rehosted, shared publicly, downloaded via
+          unauthorized tools, redistributed, mirrored, or screen-recorded for resale.
+        </p>
       </>
     ),
   },
@@ -206,9 +203,9 @@ const sections = [
         </p>
         <p>
           Certificates can be verified publicly at{" "}
-          <a href="/certificate" className="font-semibold text-[#2F5D8C] underline underline-offset-2">
+          <Link href="/certificate" className="font-semibold text-[#2563C9] underline underline-offset-2">
             gyanhub.com.np/certificate
-          </a>
+          </Link>
           .
         </p>
       </>
@@ -283,9 +280,9 @@ const sections = [
       <p>
         Personal information — including name, email, phone number, payment details, course
         activity, and certificate information — is collected and handled in accordance with our{" "}
-        <a href="/company/privacy" className="font-semibold text-[#2F5D8C] underline underline-offset-2">
+        <Link href="/company/privacy-policy" className="font-semibold text-[#2563C9] underline underline-offset-2">
           Privacy Policy
-        </a>
+        </Link>
         .
       </p>
     ),
@@ -320,8 +317,8 @@ const sections = [
     title: "Indemnification",
     body: (
       <p>
-        If a user's misuse of the platform results in legal claims or losses, that user agrees to
-        indemnify and hold GyanHub harmless from any resulting claims, damages, or expenses.
+        If a user&apos;s misuse of the platform results in legal claims or losses, that user agrees
+        to indemnify and hold GyanHub harmless from any resulting claims, damages, or expenses.
       </p>
     ),
   },
@@ -343,8 +340,8 @@ const sections = [
     body: (
       <p>
         These Terms may be updated from time to time. The revised version will be posted on this
-        page with an updated “Last Updated” date. Continued use of the platform after changes take
-        effect constitutes acceptance of the revised Terms.
+        page with an updated &ldquo;Last Updated&rdquo; date. Continued use of the platform after
+        changes take effect constitutes acceptance of the revised Terms.
       </p>
     ),
   },
@@ -399,32 +396,34 @@ const sections = [
     n: "26",
     title: "Contact Us",
     body: (
-      <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+      <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
         <div>
-          <p className="text-xs uppercase tracking-wide text-[#8A93A3]">Company</p>
-          <p className="text-[#122033]">Gyan Hub Pvt. Ltd.</p>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-[#5B6472]">Company</dt>
+          <dd className="mt-0.5 font-medium text-[#111827]">Gyan Hub Pvt. Ltd.</dd>
         </div>
         <div>
-          <p className="text-xs uppercase tracking-wide text-[#8A93A3]">Office</p>
-          <p className="text-[#122033]">Near Eyeplex Mall, New Baneshwor, Kathmandu, Nepal</p>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-[#5B6472]">Office</dt>
+          <dd className="mt-0.5 font-medium text-[#111827]">
+            Near Eyeplex Mall, New Baneshwor, Kathmandu, Nepal
+          </dd>
         </div>
         <div>
-          <p className="text-xs uppercase tracking-wide text-[#8A93A3]">Email</p>
-          <p className="text-[#122033]">admin@gyanhub.com.np</p>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-[#5B6472]">Email</dt>
+          <dd className="mt-0.5 font-medium text-[#111827]">admin@gyanhub.com.np</dd>
         </div>
         <div>
-          <p className="text-xs uppercase tracking-wide text-[#8A93A3]">Phone</p>
-          <p className="text-[#122033]">01-4533246</p>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-[#5B6472]">Phone</dt>
+          <dd className="gh-num mt-0.5 font-medium text-[#111827]">01-4533246</dd>
         </div>
         <div>
-          <p className="text-xs uppercase tracking-wide text-[#8A93A3]">WhatsApp</p>
-          <p className="text-[#122033]">9763695665</p>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-[#5B6472]">WhatsApp</dt>
+          <dd className="gh-num mt-0.5 font-medium text-[#111827]">9763695665</dd>
         </div>
         <div>
-          <p className="text-xs uppercase tracking-wide text-[#8A93A3]">Website</p>
-          <p className="text-[#122033]">gyanhub.com.np</p>
+          <dt className="text-xs font-semibold uppercase tracking-wide text-[#5B6472]">Website</dt>
+          <dd className="mt-0.5 font-medium text-[#111827]">gyanhub.com.np</dd>
         </div>
-      </div>
+      </dl>
     ),
   },
 ];
@@ -433,61 +432,52 @@ export default function TermsAndConditionsPage() {
   const [navOpen, setNavOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#F6F3EC] text-[#1F2937]">
-      {/* Blueprint grid backdrop */}
-      <div
-        aria-hidden
-        className="pointer-events-none fixed inset-0 opacity-[0.05]"
-        style={{
-          backgroundImage:
-            "linear-gradient(#122033 1px, transparent 1px), linear-gradient(90deg, #122033 1px, transparent 1px)",
-          backgroundSize: "32px 32px",
-        }}
-      />
+    <div className="min-h-screen bg-[#F7F9FC] text-[#111827]">
+      {/* Cohesive White Legal Header */}
+      <header className="border-b border-[#DCE3ED] bg-white">
+        <div className="gh-container-public py-8 sm:py-10">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-2xl">
+              <p className="gh-eyebrow">Legal Document</p>
+              <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#111827] sm:text-4xl">
+                Terms &amp; Conditions
+              </h1>
+              <p className="mt-3 text-sm leading-relaxed text-[#5B6472] sm:text-base">
+                Welcome to GyanHub. These Terms govern your access to and use of the GyanHub
+                website, mobile services, online courses, physical training programs, recorded
+                courses, certificates, and related services. By accessing or using our platform, you
+                agree to comply with these Terms.
+              </p>
+              <p className="mt-3 text-xs font-semibold text-[#5B6472]">Last Updated: July 2026</p>
+            </div>
 
-      {/* Title block header */}
-      <header className="relative border-b-[3px] border-[#122033] bg-[#F6F3EC]">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-10 sm:px-10 sm:py-14">
-          <div className="flex items-center justify-between">
-            <a href="/" className="font-serif text-lg font-bold tracking-tight text-[#122033]">
-              GyanHub
-            </a>
             <button
+              type="button"
               onClick={() => setNavOpen((v) => !v)}
-              className="rounded border border-[#122033]/20 px-3 py-1.5 text-xs font-medium text-[#122033] lg:hidden"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] px-4 text-xs font-semibold text-[#12326B] lg:hidden"
               aria-expanded={navOpen}
               aria-controls="clause-index"
             >
               {navOpen ? "Hide index" : "Show index"}
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${navOpen ? "rotate-180" : ""}`}
+                aria-hidden="true"
+              />
             </button>
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#C9782E]">
-              Legal Document · Sheet 01
-            </p>
-            <h1 className="mt-3 font-serif text-4xl font-bold leading-tight text-[#122033] sm:text-5xl">
-              Terms &amp; Conditions
-            </h1>
-            <p className="mt-3 max-w-2xl text-[#4B5563]">
-              Welcome to GyanHub. These Terms govern your access to and use of the GyanHub
-              website, mobile services, online courses, physical training programs, recorded
-              courses, certificates, and related services. By accessing or using our platform, you
-              agree to comply with these Terms.
-            </p>
-            <p className="mt-4 text-sm text-[#8A93A3]">Last Updated: July 2026</p>
           </div>
         </div>
       </header>
 
-      <div className="relative mx-auto flex max-w-6xl flex-col gap-10 px-6 py-12 sm:px-10 lg:flex-row lg:gap-16">
-        {/* Clause index — signature element, sticky title-block rail */}
+      <div className="gh-container-public flex flex-col gap-10 py-10 pb-20 lg:flex-row">
+        {/* Clause Index Rail */}
         <nav
           id="clause-index"
-          className={`${navOpen ? "block" : "hidden"} shrink-0 lg:sticky lg:top-10 lg:block lg:h-fit lg:w-64`}
+          aria-label="Clause index"
+          className={`${navOpen ? "block" : "hidden"} shrink-0 lg:sticky lg:top-24 lg:block lg:h-fit lg:w-72`}
         >
-          <div className="rounded-md border border-[#122033]/15 bg-white/60 p-5">
-            <p className="mb-4 font-serif text-xs font-bold uppercase tracking-[0.2em] text-[#122033]">
-              Clause Index
+          <div className="max-h-[75vh] overflow-y-auto rounded-xl border border-[#DCE3ED] bg-white p-5">
+            <p className="mb-3 text-xs font-bold uppercase tracking-wider text-[#5B6472]">
+              Clause index (01–26)
             </p>
             <ol className="space-y-1 text-sm">
               {sections.map((s) => (
@@ -495,10 +485,12 @@ export default function TermsAndConditionsPage() {
                   <a
                     href={`#${s.id}`}
                     onClick={() => setNavOpen(false)}
-                    className="group flex items-baseline gap-2 rounded px-1.5 py-1 text-[#4B5563] transition-colors hover:bg-[#122033]/5 hover:text-[#122033]"
+                    className="flex min-h-[36px] items-baseline gap-2.5 rounded-lg px-2 py-1 text-[#5B6472] transition-colors hover:bg-[#EEF4FD] hover:text-[#12326B]"
                   >
-                    <span className="font-mono text-xs text-[#C9782E]">{s.n}</span>
-                    <span>{s.title}</span>
+                    <span className="gh-num shrink-0 font-mono text-xs font-bold text-[#B44209]">
+                      {s.n}
+                    </span>
+                    <span className="truncate">{s.title}</span>
                   </a>
                 </li>
               ))}
@@ -506,26 +498,25 @@ export default function TermsAndConditionsPage() {
           </div>
         </nav>
 
-        {/* Clauses */}
-        <main className="min-w-0 flex-1 space-y-14">
-          {sections.map((s, i) => (
-            <section key={s.id} id={s.id} className="scroll-mt-10">
-              <div className="mb-4 flex items-baseline gap-4 border-b border-[#122033]/15 pb-3">
-                <span className="font-mono text-sm text-[#C9782E]">{s.n}</span>
-                <h2 className="font-serif text-2xl font-bold text-[#122033]">{s.title}</h2>
+        {/* Clauses — No nested <main> */}
+        <article className="min-w-0 max-w-[68ch] flex-1 space-y-10 rounded-xl border border-[#DCE3ED] bg-white p-6 sm:p-10">
+          {sections.map((s) => (
+            <section
+              key={s.id}
+              id={s.id}
+              className="scroll-mt-24 border-b border-[#DCE3ED] pb-8 last:border-b-0 last:pb-0"
+            >
+              <div className="mb-3 flex items-baseline gap-3">
+                <span className="gh-num font-mono text-sm font-bold text-[#B44209]">{s.n}</span>
+                <h2 className="text-xl font-extrabold text-[#111827]">{s.title}</h2>
               </div>
-              <div className="space-y-3 leading-relaxed text-[#374151]">{s.body}</div>
+              <div className="space-y-3 text-sm leading-relaxed text-[#5B6472] sm:text-base">
+                {s.body}
+              </div>
             </section>
           ))}
-        </main>
+        </article>
       </div>
-
-      <footer className="border-t border-[#122033]/15 bg-white/40 py-8">
-        <div className="mx-auto max-w-6xl px-6 text-sm text-[#8A93A3] sm:px-10">
-          Gyan Hub Pvt. Ltd. — Learn Today | Lead Tomorrow. Governed by the laws of Nepal;
-          disputes subject to the courts of Kathmandu.
-        </div>
-      </footer>
     </div>
   );
 }

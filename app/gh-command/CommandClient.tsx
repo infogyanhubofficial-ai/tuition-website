@@ -623,10 +623,11 @@ function NepaliDateInput({
           <button
             type="button"
             onClick={() => onChange("")}
+            aria-label="Clear BS date"
             title="Clear date"
-            className="text-[#5A6A85] hover:text-[#B23B3B] ml-0.5"
+            className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded text-[#5A6A85] hover:text-[#B23B3B] ml-0.5"
           >
-            <X size={10} />
+            <X size={12} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -1052,17 +1053,20 @@ function SidebarBtn({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`w-full flex items-center gap-3.5 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all relative ${
+      aria-current={active ? "page" : undefined}
+      className={`w-full min-h-[44px] flex items-center gap-3.5 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
         active
-          ? "bg-white/[0.06] text-white"
-          : `hover:bg-white/[0.04] ${color || "text-[#9C9788]"}`
+          ? "bg-white/12 text-white"
+          : `hover:bg-white/8 ${color || "text-[#CBD5E1] hover:text-white"}`
       }`}
     >
       {active && (
-        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-[#B8862E] rounded-r" />
+        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-[#F26B1D] rounded-r" aria-hidden="true" />
       )}
-      {icon} <span>{label}</span>
+      <span aria-hidden="true">{icon}</span>
+      <span>{label}</span>
     </button>
   );
 }
@@ -1079,19 +1083,19 @@ function SectionHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex justify-between items-start sm:items-end flex-wrap gap-2 pb-3 sm:pb-5 border-b border-[#DCE5F7]">
+    <div className="flex justify-between items-start sm:items-end flex-wrap gap-3 pb-4 sm:pb-5 border-b border-[#DCE3ED]">
       <div className="space-y-1 min-w-0">
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           <GyanHubFrameBrand />
-          <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-[#F37021] bg-[#FFF4EB] border border-[#FFD8BA] px-2 py-0.5 rounded-full">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#B44209] bg-[#FFF7ED] border border-[#FED7AA] px-2.5 py-0.5 rounded-md">
             {eyebrow}
           </span>
         </div>
-        <h2 className="text-base sm:text-2xl md:text-3xl font-sans font-extrabold text-[#1B3B8B] tracking-tight pt-0.5">
+        <h1 className="text-xl sm:text-2xl md:text-3xl font-sans font-bold text-[#12326B] tracking-tight pt-0.5">
           {title}
-        </h2>
+        </h1>
         {subtitle && (
-          <p className="text-[#5A6A85] font-medium text-[11px] sm:text-sm">{subtitle}</p>
+          <p className="text-[#5B6472] font-medium text-xs sm:text-sm">{subtitle}</p>
         )}
       </div>
       {action}
@@ -1163,20 +1167,22 @@ function BatchAccountSheetModal({
         className="bg-white rounded-xl sm:rounded-2xl shadow-2xl w-full max-w-[98vw] md:max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border border-[#DCE5F7]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-3.5 py-3 sm:px-5 sm:py-4 bg-gradient-to-r from-[#1B3B8B] to-[#2552B8] text-white border-b-4 border-[#F37021] shrink-0">
+        <div className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 sm:px-5 sm:py-4 bg-[#12326B] text-white border-b-4 border-[#F26B1D] shrink-0">
           <div className="min-w-0">
-            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#FFB380]">
-              Batch Account Sheet
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#FDBA74]">
+              Batch Account Sheet · Manual accounts (All time)
             </p>
-            <h3 className="text-sm sm:text-lg font-sans font-extrabold truncate">
+            <h3 className="text-base sm:text-lg font-sans font-bold break-words">
               {batchItem.batch} · {batchItem.courseName}
             </h3>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 hover:bg-white/15 rounded-full text-blue-100 hover:text-white shrink-0"
+            aria-label={`Close batch account sheet for ${batchItem.batch}`}
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center hover:bg-white/15 rounded-lg text-white shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            <X size={18} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
@@ -1736,111 +1742,175 @@ function AccountsManager({ supabase }: { supabase: any }) {
       </section>
 
       {/* Course Analytics */}
-      <section className="min-w-0">
-        <div className="mb-2 sm:mb-3.5 flex items-center justify-between flex-wrap gap-2">
+      <section aria-labelledby="erp-course-analytics-heading" className="min-w-0">
+        <div className="mb-3 flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <div className="min-w-0">
-              <h2 className="font-sans text-sm sm:text-xl text-[#1B3B8B] font-extrabold truncate">
-                Course Analytics
-              </h2>
-              <p className="text-[11px] sm:text-sm text-[#5A6A85] truncate">
-                Revenue vs direct costs (All Time)
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="erp-course-analytics-heading" className="font-sans text-base sm:text-xl text-[#12326B] font-bold">
+                  Course Analytics
+                </h2>
+                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-[#EEF4FD] border border-[#DCE3ED] text-[#12326B]">
+                  Manual accounts · All time
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#5B6472] mt-0.5">
+                Revenue vs direct costs (Tutor + Marketing; return on marketing ROI = Revenue ÷ Marketing)
               </p>
             </div>
             {expandedCourseId && (
               <button
+                type="button"
                 onClick={() => setExpandedCourseId(null)}
-                className="flex items-center gap-1 text-[#1B3B8B] bg-[#EAF0FC] px-2 py-1 rounded-lg text-[10px] sm:text-xs font-bold hover:bg-[#DCE5F7] shrink-0"
+                className="min-h-[44px] inline-flex items-center gap-1.5 text-[#12326B] bg-[#EEF4FD] border border-[#BFDBFE] px-3 py-2 rounded-lg text-xs font-semibold hover:bg-[#DBEAFE] shrink-0"
               >
-                <ArrowLeft size={12} /> Back
+                <ArrowLeft size={14} aria-hidden="true" />
+                <span>All courses</span>
               </button>
             )}
           </div>
           <button
+            type="button"
             onClick={() => setShowAccountingView(true)}
-            className="flex items-center gap-1 bg-[#1B3B8B] hover:bg-[#142B6F] text-white px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-[11px] sm:text-xs font-bold transition-colors shadow-2xs shrink-0"
+            className="min-h-[44px] inline-flex items-center gap-1.5 bg-[#12326B] hover:bg-[#0C2350] text-white px-4 py-2 rounded-lg text-xs font-semibold transition-colors shrink-0"
           >
-            <BarChart3 size={13} className="text-[#F37021]" />
+            <BarChart3 size={14} className="text-[#FDBA74]" aria-hidden="true" />
             <span>Accounting View</span>
           </button>
         </div>
 
         {!expandedCourseId ? (
-          <div className="rounded-xl border border-[#DCE5F7] bg-white overflow-hidden shadow-2xs w-full">
-            <table className="w-full table-fixed text-[10px] sm:text-sm text-left">
-              <thead className="bg-[#EEF3FC] text-[#1B3B8B] text-[8px] sm:text-[11px] uppercase tracking-tight sm:tracking-wider font-bold border-b border-[#DCE5F7]">
-                <tr>
-                  <th className="w-[26%] sm:w-[30%] px-1.5 sm:px-3 py-2 sm:py-3">Course</th>
-                  <th className="w-[15%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">Rev</th>
-                  <th className="w-[14%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">Tutor</th>
-                  <th className="w-[14%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">Mktg</th>
-                  <th className="w-[19%] sm:w-[15%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">
-                    Profit
-                  </th>
-                  <th className="w-[12%] px-1 sm:px-3 py-2 sm:py-3 text-right">ROI</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EBF0FA]">
-                {globalAnalytics.courseStats.map((c) => (
-                  <tr
-                    key={c.id}
-                    className="hover:bg-[#F5F8FF] transition-colors cursor-pointer"
-                    onClick={() => setExpandedCourseId(c.id)}
-                  >
-                    <td
-                      className="px-1.5 sm:px-3 py-2 sm:py-3 font-bold text-[#1B3B8B] truncate"
-                      title={c.name}
-                    >
-                      {c.name}
-                    </td>
-                    <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#334155] truncate">
-                      {money(c.revenue)}
-                    </td>
-                    <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#B23B3B] truncate">
-                      {c.tutor > 0 ? money(c.tutor) : "-"}
-                    </td>
-                    <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#F37021] truncate">
-                      {c.marketing > 0 ? money(c.marketing) : "-"}
-                    </td>
-                    <td
-                      className={`px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono font-bold truncate ${
-                        c.profit >= 0 ? "text-[#1E8F6F]" : "text-[#B23B3B]"
-                      }`}
-                    >
-                      {money(c.profit)}
-                    </td>
-                    <td className="px-1 sm:px-3 py-2 sm:py-3 text-right font-mono text-[#F37021] font-bold truncate">
-                      {c.roi > 0 ? `${c.roi.toFixed(1)}x` : "-"}
-                    </td>
-                  </tr>
-                ))}
-                {globalAnalytics.courseStats.length === 0 && (
+          <>
+            {/* MOBILE 2-COLUMN METRIC CARDS (< 768px — full untruncated NPR figures at 360px!) */}
+            <div className="md:hidden space-y-3">
+              {globalAnalytics.courseStats.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setExpandedCourseId(c.id)}
+                  className="w-full text-left rounded-xl border border-[#DCE3ED] bg-white p-4 space-y-3 hover:border-[#12326B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B]"
+                >
+                  <div className="flex items-start justify-between gap-2 pb-2 border-b border-[#EEF2F7]">
+                    <span className="text-sm font-bold text-[#12326B] break-words">{c.name}</span>
+                    <span className="text-xs font-semibold text-[#5B6472] shrink-0">Batches →</span>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px] gh-num">
+                    <div>
+                      <dt className="text-[#5B6472] font-medium">Revenue</dt>
+                      <dd className="font-bold text-[#111827] break-words">{money(c.revenue)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6472] font-medium">Tutor</dt>
+                      <dd className="font-bold text-[#991B1B] break-words">{c.tutor > 0 ? money(c.tutor) : "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6472] font-medium">Marketing</dt>
+                      <dd className="font-bold text-[#B44209] break-words">{c.marketing > 0 ? money(c.marketing) : "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6472] font-medium">Net profit</dt>
+                      <dd className={`font-bold break-words ${c.profit >= 0 ? "text-[#166534]" : "text-[#991B1B]"}`}>
+                        {money(c.profit)}
+                      </dd>
+                    </div>
+                    <div className="col-span-2 pt-1.5 border-t border-[#EEF2F7] flex items-center justify-between">
+                      <dt className="text-[#5B6472] font-medium">Return on marketing (ROI)</dt>
+                      <dd className="font-bold text-[#12326B]">{c.roi > 0 ? `${c.roi.toFixed(1)}x` : "—"}</dd>
+                    </div>
+                  </dl>
+                </button>
+              ))}
+              {globalAnalytics.courseStats.length === 0 && (
+                <div className="rounded-xl border border-[#DCE3ED] bg-white p-6 text-center text-sm text-[#5B6472]">
+                  No course analytics entries logged in manual accounts yet.
+                </div>
+              )}
+            </div>
+
+            {/* DESKTOP KEYBOARD-SCROLLABLE TABLE */}
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Course analytics manual accounting table"
+              className="hidden md:block gh-table-region rounded-xl border border-[#DCE3ED] bg-white overflow-x-auto w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
+            >
+              <table className="w-full min-w-[680px] text-sm text-left border-collapse">
+                <thead className="bg-[#EEF4FD] text-[#12326B] text-xs uppercase tracking-wider font-bold border-b border-[#DCE3ED]">
                   <tr>
-                    <td
-                      colSpan={6}
-                      className="px-4 py-6 text-center text-xs text-[#5A6A85] font-medium"
-                    >
-                      No course data yet.
-                    </td>
+                    <th scope="col" className="px-4 py-3">Course</th>
+                    <th scope="col" className="px-3 py-3 text-right">Revenue</th>
+                    <th scope="col" className="px-3 py-3 text-right">Tutor</th>
+                    <th scope="col" className="px-3 py-3 text-right">Marketing</th>
+                    <th scope="col" className="px-3 py-3 text-right">Net Profit</th>
+                    <th scope="col" className="px-4 py-3 text-right">ROI</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#EEF2F7]">
+                  {globalAnalytics.courseStats.map((c) => (
+                    <tr
+                      key={c.id}
+                      className="hover:bg-[#F7F9FC] transition-colors cursor-pointer"
+                      onClick={() => setExpandedCourseId(c.id)}
+                    >
+                      <td className="px-4 py-3 font-bold text-[#12326B]">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedCourseId(c.id);
+                          }}
+                          className="text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] rounded"
+                        >
+                          {c.name}
+                        </button>
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono text-[#111827] whitespace-nowrap gh-num">
+                        {money(c.revenue)}
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono text-[#991B1B] whitespace-nowrap gh-num">
+                        {c.tutor > 0 ? money(c.tutor) : "—"}
+                      </td>
+                      <td className="px-3 py-3 text-right font-mono text-[#B44209] whitespace-nowrap gh-num">
+                        {c.marketing > 0 ? money(c.marketing) : "—"}
+                      </td>
+                      <td
+                        className={`px-3 py-3 text-right font-mono font-bold whitespace-nowrap gh-num ${
+                          c.profit >= 0 ? "text-[#166534]" : "text-[#991B1B]"
+                        }`}
+                      >
+                        {money(c.profit)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-[#12326B] font-bold whitespace-nowrap gh-num">
+                        {c.roi > 0 ? `${c.roi.toFixed(1)}x` : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                  {globalAnalytics.courseStats.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-6 text-center text-sm text-[#5B6472]">
+                        No course analytics entries logged in manual accounts yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
         ) : (
-          <div className="rounded-xl border border-[#DCE5F7] bg-white overflow-hidden shadow-2xs w-full">
-            <table className="w-full table-fixed text-[10px] sm:text-sm text-left">
-              <thead className="bg-[#EEF3FC] text-[#1B3B8B] text-[8px] sm:text-[11px] uppercase tracking-tight sm:tracking-wider font-bold border-b border-[#DCE5F7]">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Course batches editable economics table"
+            className="gh-table-region rounded-xl border border-[#DCE3ED] bg-white overflow-x-auto w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
+          >
+            <table className="w-full min-w-[600px] text-sm text-left border-collapse">
+              <thead className="bg-[#EEF4FD] text-[#12326B] text-xs uppercase tracking-wider font-bold border-b border-[#DCE3ED]">
                 <tr>
-                  <th className="w-[26%] px-1.5 sm:px-3 py-2 sm:py-3">Batch</th>
-                  <th className="w-[18%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">Rev</th>
-                  <th className="w-[18%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">
-                    Tutor
-                  </th>
-                  <th className="w-[18%] px-0.5 sm:px-2 py-2 sm:py-3 text-right">
-                    Mktg
-                  </th>
-                  <th className="w-[20%] px-1 sm:px-3 py-2 sm:py-3 text-right">Profit</th>
+                  <th scope="col" className="px-4 py-3">Batch</th>
+                  <th scope="col" className="px-3 py-3 text-right">Revenue (NPR)</th>
+                  <th scope="col" className="px-3 py-3 text-right">Tutor (NPR)</th>
+                  <th scope="col" className="px-3 py-3 text-right">Marketing (NPR)</th>
+                  <th scope="col" className="px-4 py-3 text-right">Net Profit</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EBF0FA]">
@@ -2009,6 +2079,21 @@ function AccountsManager({ supabase }: { supabase: any }) {
                 </BarChart>
               </ResponsiveContainer>
             </div>
+            {/* Grayscale & mobile accessible series key */}
+            <div className="mt-3 pt-3 border-t border-[#EEF2F7] flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[#374151]">
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <span className="w-3 h-3 rounded-xs bg-[#1E8F6F] border border-[#0F5132]" aria-hidden="true" />
+                Revenue (solid)
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <span className="w-3 h-3 rounded-xs bg-[#F37021] border-2 border-dashed border-[#9A3412]" aria-hidden="true" />
+                Expense (dashed)
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <span className="w-3 h-3 rounded-xs bg-[#2563EB] border-2 border-dotted border-[#1E3A8A]" aria-hidden="true" />
+                Withdrawal (dotted)
+              </span>
+            </div>
           </div>
 
           <div className="rounded-xl border border-[#DCE5F7] bg-white p-3 sm:p-5 shadow-2xs flex flex-col min-w-0">
@@ -2099,6 +2184,23 @@ function AccountsManager({ supabase }: { supabase: any }) {
                 </div>
               )}
             </div>
+            {expenseAnalytics.expenseData.length > 0 && (
+              <dl className="mt-3 pt-3 border-t border-[#EEF2F7] grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-xs gh-num">
+                {expenseAnalytics.expenseData.map((slice, idx) => (
+                  <div key={slice.name} className="flex items-center justify-between gap-2">
+                    <dt className="flex items-center gap-1.5 text-[#374151] font-medium min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-xs shrink-0"
+                        style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{slice.name}</span>
+                    </dt>
+                    <dd className="font-bold text-[#111827] shrink-0">{money(slice.value)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </div>
         </div>
       </section>
@@ -2115,34 +2217,35 @@ function AccountsManager({ supabase }: { supabase: any }) {
                 Tap a batch to inspect its account sheet (All Time)
               </p>
             </div>
-            <div className="rounded-xl border border-[#DCE5F7] bg-white shadow-2xs flex flex-col divide-y divide-[#EBF0FA] max-h-[300px] sm:max-h-[380px] overflow-y-auto">
+            <div className="rounded-xl border border-[#DCE3ED] bg-white flex flex-col divide-y divide-[#EEF2F7] max-h-[340px] sm:max-h-[400px] overflow-y-auto">
               {globalAnalytics.batchStats.slice(0, 10).map((b) => (
-                <div
+                <button
                   key={`${b.syllabusId}-${b.batch}`}
+                  type="button"
                   onClick={() => setSelectedBatchSheet(b)}
-                  className="px-3 py-2 sm:p-4 flex items-center justify-between hover:bg-[#F5F8FF] cursor-pointer transition-colors"
+                  className="w-full text-left px-3.5 py-3 sm:p-4 flex items-center justify-between gap-3 hover:bg-[#F7F9FC] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
                 >
-                  <div className="truncate pr-2 min-w-0">
-                    <p className="font-bold text-[#1B3B8B] text-xs sm:text-sm truncate">
+                  <div className="min-w-0 pr-2">
+                    <p className="font-bold text-[#12326B] text-sm break-words">
                       {b.batch}
                     </p>
-                    <p className="text-[10px] text-[#5A6A85] truncate">
+                    <p className="text-xs text-[#5B6472] break-words">
                       {b.courseName}
                     </p>
                   </div>
-                  <div className="text-right shrink-0">
+                  <div className="text-right shrink-0 gh-num">
                     <p
-                      className={`font-mono font-bold text-xs sm:text-sm ${
-                        b.profit >= 0 ? "text-[#1E8F6F]" : "text-[#F37021]"
+                      className={`font-mono font-bold text-sm ${
+                        b.profit >= 0 ? "text-[#166534]" : "text-[#B44209]"
                       }`}
                     >
                       {money(b.profit)}
                     </p>
-                    <p className="text-[9px] font-bold text-[#5A6A85]">
+                    <p className="text-xs font-medium text-[#5B6472]">
                       {pct(b.revenue > 0 ? b.profit / b.revenue : 0)}
                     </p>
                   </div>
-                </div>
+                </button>
               ))}
               {globalAnalytics.batchStats.length === 0 && (
                 <div className="p-6 text-center text-xs font-medium text-[#5A6A85]">
@@ -2426,10 +2529,12 @@ function CourseAccountingModal({
             </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 hover:bg-white/15 rounded-full text-blue-100 hover:text-white shrink-0"
+            aria-label="Close core financial overview"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center hover:bg-white/15 rounded-lg text-white shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            <X size={18} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
@@ -2779,36 +2884,51 @@ function MetricCard({
       ? "bg-[#FFF4EB] text-[#F37021]"
       : "bg-[#EEF3FC] text-[#1B3B8B]";
 
-  return (
-    <div
-      className={`rounded-xl border border-t-4 ${cardBg} ${topBorder} p-2.5 sm:p-5 shadow-2xs flex flex-col justify-center min-w-0 transition-all duration-200 ${
-        onClick ? "cursor-pointer hover:shadow-sm hover:border-[#F37021]/50" : ""
-      }`}
-      onClick={onClick}
-    >
-      <div className="flex justify-between items-center gap-1 mb-1 sm:mb-2 text-[#5A6A85]">
-        <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-tight sm:tracking-wider truncate">
+  const content = (
+    <>
+      <div className="flex justify-between items-center gap-2 mb-1.5 sm:mb-2 text-[#5B6472]">
+        <span className="text-xs font-bold uppercase tracking-wider">
           {title}
         </span>
-        <span className={`p-1 sm:p-1.5 rounded-md shrink-0 ${iconBg}`}>{icon}</span>
+        <span className={`p-1.5 rounded-md shrink-0 ${iconBg}`} aria-hidden="true">{icon}</span>
       </div>
       <div
-        className="text-xs sm:text-2xl font-mono font-bold flex items-center gap-1 truncate"
+        className="text-base sm:text-2xl font-mono font-bold flex items-center gap-1.5 gh-num break-words"
         style={{ color }}
       >
-        <span className="truncate">{value}</span>
+        <span className="break-words">{value}</span>
         {trend === "up" && (
-          <TrendingUp size={12} className="text-[#1E8F6F] shrink-0" />
+          <TrendingUp size={14} className="text-[#166534] shrink-0" aria-hidden="true" />
         )}
         {trend === "down" && (
-          <TrendingDown size={12} className="text-[#F37021] shrink-0" />
+          <TrendingDown size={14} className="text-[#B44209] shrink-0" aria-hidden="true" />
         )}
       </div>
       {subtext && (
-        <div className="text-[9px] sm:text-xs text-[#5A6A85] font-medium mt-1 sm:mt-2 leading-tight line-clamp-2">
+        <div className="text-xs text-[#5B6472] font-medium mt-1.5 leading-snug break-words">
           {subtext}
         </div>
       )}
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        className={`w-full text-left rounded-xl border border-t-4 ${cardBg} ${topBorder} p-3.5 sm:p-5 flex flex-col justify-center min-w-0 transition-colors cursor-pointer hover:border-[#12326B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B]`}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      className={`rounded-xl border border-t-4 ${cardBg} ${topBorder} p-3.5 sm:p-5 flex flex-col justify-center min-w-0`}
+    >
+      {content}
     </div>
   );
 }
@@ -3112,10 +3232,12 @@ function LedgerSection({
           </h3>
           {editingId && (
             <button
+              type="button"
               onClick={cancelEdit}
-              className="text-[#5A6A85] hover:bg-[#F5F8FF] p-1 rounded-full"
+              aria-label="Cancel editing ledger entry"
+              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#5B6472] hover:bg-[#EEF4FD] rounded-lg"
             >
-              <X size={15} />
+              <X size={16} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -3595,20 +3717,24 @@ function LedgerSection({
                       {isWithdrawal || isExpense ? "−" : "+"}
                       {money(r.amount)}
                     </p>
-                    <div className="flex items-center gap-0.5">
+                    <div className="flex items-center gap-1">
                       <button
+                        type="button"
                         onClick={() => handleEdit(r)}
-                        className="p-1 text-[#5A6A85] hover:bg-[#EEF3FC] hover:text-[#1B3B8B] rounded"
-                        title="Edit"
+                        aria-label={`Edit ${CATEGORY_RULES[r.category].label} entry on ${exactBsDate} BS`}
+                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#5B6472] hover:bg-[#EEF4FD] hover:text-[#12326B] rounded-lg"
+                        title="Edit entry"
                       >
-                        <Pencil size={12} />
+                        <Pencil size={15} aria-hidden="true" />
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDelete(r.id)}
-                        className="p-1 text-[#B23B3B] hover:bg-[#F3DAD6] rounded"
-                        title="Delete"
+                        aria-label={`Delete ${CATEGORY_RULES[r.category].label} entry on ${exactBsDate} BS`}
+                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-[#991B1B] hover:bg-[#FEF2F2] rounded-lg"
+                        title="Delete entry"
                       >
-                        <Trash2 size={12} />
+                        <Trash2 size={15} aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -4122,40 +4248,46 @@ function ReportsModal({
             </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 hover:bg-[#EEF3FC] rounded-full text-[#5A6A85] shrink-0"
+            aria-label="Close financial reports"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center hover:bg-[#EEF4FD] rounded-lg text-[#5B6472] shrink-0"
           >
-            <X size={18} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
         <div className="flex flex-col md:flex-row flex-1 overflow-hidden min-w-0">
-          {/* Responsive 3x2 grid on mobile, vertical sidebar on desktop */}
-          <div className="w-full md:w-1/4 border-b md:border-b-0 md:border-r border-[#DCE5F7] bg-[#F4F7FC] shrink-0 grid grid-cols-3 md:flex md:flex-col">
+          {/* Responsive grid on mobile, vertical sidebar on desktop */}
+          <div className="w-full md:w-1/4 border-b md:border-b-0 md:border-r border-[#DCE3ED] bg-[#F7F9FC] shrink-0 grid grid-cols-2 sm:grid-cols-3 md:flex md:flex-col">
             {REPORT_LIST.map((r) => (
               <button
                 key={r.id}
+                type="button"
+                aria-pressed={activeTab === r.id}
                 onClick={() => setActiveTab(r.id)}
-                className={`min-w-0 text-left px-2 py-2 md:p-3.5 border-r border-b md:border-r-0 border-[#DCE5F7] ${
+                className={`min-w-0 text-left px-3 py-2.5 md:p-3.5 border-r border-b md:border-r-0 border-[#DCE3ED] ${
                   activeTab === r.id
-                    ? "bg-white border-b-2 border-b-[#F37021] md:border-b md:border-l-4 md:border-l-[#F37021]"
-                    : "hover:bg-white/60"
+                    ? "bg-white border-b-2 border-b-[#F26B1D] md:border-b md:border-l-4 md:border-l-[#F26B1D]"
+                    : "hover:bg-white/70"
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
                   <span
-                    className={`font-bold text-[10px] sm:text-xs md:text-sm truncate ${
-                      activeTab === r.id ? "text-[#1B3B8B]" : "text-[#5A6A85]"
+                    className={`font-bold text-xs md:text-sm ${
+                      activeTab === r.id ? "text-[#12326B]" : "text-[#374151]"
                     }`}
                   >
                     {r.title}
                   </span>
                   {((r.id === 2 && !isCurrentMonthRentPaid) ||
                     (r.id === 3 && !isCurrentMonthSalaryPaid)) && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#F37021] animate-ping shrink-0" />
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FFF7ED] border border-[#FED7AA] text-[#9A3412] shrink-0">
+                      Due
+                    </span>
                   )}
                 </div>
-                <div className="text-[9px] text-[#64748B] truncate mt-0.5 hidden sm:block">
+                <div className="text-[11px] text-[#5B6472] mt-0.5 leading-snug">
                   {r.question}
                 </div>
               </button>
@@ -4875,19 +5007,21 @@ export default function AdminDashboard() {
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#F4F7FC] text-[#1E293B] font-sans flex flex-col md:flex-row overflow-hidden">
-      <div className="md:hidden flex items-center justify-between bg-[#14161F] text-white px-3 py-2 shrink-0 shadow-md relative z-40">
-        <div className="flex items-center gap-2">
-          <div className="h-6 w-6 rounded bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-[11px]">
+    <div className="fixed inset-0 z-[9999] bg-[#F7F9FC] text-[#111827] font-sans flex flex-col md:flex-row overflow-hidden">
+      <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-4 py-2.5 shrink-0 relative z-40">
+        <div className="flex items-center gap-2.5">
+          <div className="h-8 w-8 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-bold text-xs">
             GH
           </div>
-          <span className="font-serif font-bold text-xs">The Registrar</span>
+          <span className="font-bold text-sm">GyanHub ERP</span>
         </div>
         <button
+          type="button"
+          aria-label="Open staff navigation menu"
           onClick={() => setIsSidebarOpen(true)}
-          className="text-[#B4AF9F] p-1"
+          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-white/90 hover:text-white rounded-lg"
         >
-          <Menu size={18} />
+          <Menu size={22} aria-hidden="true" />
         </button>
       </div>
 
@@ -4897,40 +5031,42 @@ export default function AdminDashboard() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 z-40 md:hidden backdrop-blur-sm"
+            className="fixed inset-0 bg-black/50 z-40 md:hidden"
             onClick={() => setIsSidebarOpen(false)}
           />
         )}
       </AnimatePresence>
 
       <aside
-        className={`fixed md:relative z-50 transform transition-transform duration-300 w-64 md:w-72 bg-[#14161F] text-[#B4AF9F] flex flex-col h-full overflow-y-auto no-scrollbar border-r border-black/30 shrink-0 ${
+        className={`fixed md:relative z-50 transform transition-transform duration-200 w-64 bg-[#0D2350] text-[#CBD5E1] flex flex-col h-full overflow-y-auto no-scrollbar border-r border-[#081736] shrink-0 ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
-        <div className="p-5 sm:p-8 flex items-center justify-between gap-3 md:justify-start">
+        <div className="p-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-lg bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-sm sm:text-base shadow-lg">
+            <div className="h-10 w-10 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-bold text-sm">
               GH
             </div>
             <div>
-              <p className="text-sm sm:text-lg font-serif font-bold text-white tracking-tight leading-tight">
-                The Registrar
+              <p className="text-base font-bold text-white tracking-tight leading-tight">
+                GyanHub
               </p>
-              <p className="text-[9px] uppercase font-bold tracking-[0.22em] text-[#B8862E]">
-                Admin Ledger
+              <p className="text-[11px] uppercase font-semibold tracking-wider text-[#FDBA74]">
+                Operations
               </p>
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close staff navigation menu"
             onClick={() => setIsSidebarOpen(false)}
-            className="md:hidden text-[#B4AF9F] hover:text-white"
+            className="md:hidden min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-white/80 hover:text-white rounded-lg"
           >
-            <X size={18} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
-        <nav className="flex-1 px-3 sm:px-4 space-y-1 mt-1 pb-8">
+        <nav aria-label="Staff operations navigation" className="flex-1 px-3 space-y-1 mt-1 pb-8">
           {navItems.map((item) => (
             <SidebarBtn
               key={item.key}
@@ -4942,21 +5078,23 @@ export default function AdminDashboard() {
           ))}
         </nav>
 
-        <div className="px-3 sm:px-4 pb-5 mt-auto">
+        <div className="px-3 pb-5 pt-3 border-t border-white/10 mt-auto">
           <button
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#B8862E]/30 px-4 py-3 text-sm font-semibold text-[#B4AF9F] transition hover:bg-white/5 hover:text-white disabled:opacity-50"
+            className="min-h-[44px] flex w-full items-center justify-center gap-2 rounded-lg border border-white/20 px-4 py-2.5 text-sm font-semibold text-[#FCA5A5] transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
           >
-            {loggingOut ? "Signing out..." : "Sign out"}
+            {loggingOut ? "Signing out…" : "Sign out"}
           </button>
         </div>
       </aside>
 
-      <main className="flex-1 p-2 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-gradient-to-b from-[#EEF3FC]/70 via-[#F4F7FC] to-[#FFF9F4]/60">
-        <AccountsManager supabase={supabase} />
-      </main>
+      <div className="flex-1 p-3 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-[#F7F9FC]">
+        <div className="max-w-[1520px] mx-auto">
+          <AccountsManager supabase={supabase} />
+        </div>
+      </div>
     </div>
   );
 }

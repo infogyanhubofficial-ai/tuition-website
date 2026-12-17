@@ -75,7 +75,10 @@ export default function SearchPortal({ count }: { count: number }) {
     setResults([]);
     setError(false);
     setIsLoading(Boolean(urlSearchQuery));
-    if (urlSearchQuery.trim().length < 3) { setIsLoading(false); return; }
+    if (urlSearchQuery.trim().length < 3) {
+      setIsLoading(false);
+      return;
+    }
     const controller = new AbortController();
     async function search() {
       try {
@@ -105,74 +108,133 @@ export default function SearchPortal({ count }: { count: number }) {
   async function copyLink(cert: PublicCertificate) {
     try {
       await navigator.clipboard.writeText(verificationUrl(cert.certificate_code));
-      notify('Verification link copied');
+      notify(`Verification link copied for ${cert.certificate_code}`);
     } catch {
       notify('Copy failed. Please try again.', 'error');
     }
   }
+
+  const trimmedLen = searchQuery.trim().length;
+  const searchDisabled = trimmedLen < 3;
+
   return (
     <div className="gh-ui">
       <header className="gh-reg-hero">
         <div className="gh-wrap">
           <span className="gh-label">
-            <BookOpen size={16} />
-            GyanHub certificate registry
+            <BookOpen size={16} aria-hidden="true" />
+            <span>GyanHub certificate registry</span>
           </span>
-          <h1 className="mt-4">Verify a certificate</h1>
-          <p className="gh-muted mt-2">
-            Find a learner’s certificate and check its current status in GyanHub records.
+          <h1 className="mt-3">Verify a certificate</h1>
+          <p className="gh-muted mx-auto mt-2 max-w-[48ch]">
+            Find a learner&apos;s credential and check its current verification status in official GyanHub records.
           </p>
-          <form onSubmit={handleSearchSubmit}>
-            <label className="sr-only" htmlFor="registry-search">
-              Search by name, certificate code or full email
+
+          <form onSubmit={handleSearchSubmit} className="mt-5 space-y-2">
+            <label
+              htmlFor="registry-search"
+              className="block text-sm font-semibold text-[#111827]"
+            >
+              Certificate search
             </label>
-            <Search className="gh-search-icon" size={20} />
-            <input
-              id="registry-search"
-              aria-describedby="registry-hint"
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                const value = e.target.value;
-                setSearchQuery(value);
-                if (!value.trim()) submitQuery('', false);
-              }}
-              onKeyDown={(e) => {
-                if (e.currentTarget.value.trim().length >= 3 && e.key === ' ' && !e.repeat && !e.nativeEvent.isComposing)
-                  submitQuery(e.currentTarget.value, false);
-              }}
-              placeholder="Name, certificate code or email"
-            />
-            <button className="gh-btn primary" type="submit" disabled={searchQuery.trim().length < 3}>
-              {isLoading && <Loader2 className="animate-spin" />}Search
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2.5 items-stretch">
+              <div className="relative flex-1 flex items-center">
+                <Search className="gh-search-icon" size={20} aria-hidden="true" />
+                <input
+                  id="registry-search"
+                  aria-describedby="registry-hint"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setSearchQuery(value);
+                    if (!value.trim()) submitQuery('', false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      e.currentTarget.value.trim().length >= 3 &&
+                      e.key === ' ' &&
+                      !e.repeat &&
+                      !e.nativeEvent.isComposing
+                    )
+                      submitQuery(e.currentTarget.value, false);
+                  }}
+                  placeholder="Part of a name, full certificate code, or full email"
+                  className="w-full min-h-[48px] text-base"
+                />
+              </div>
+              <button
+                className={`min-h-[48px] sm:min-w-[132px] px-5 rounded-lg font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
+                  searchDisabled
+                    ? 'bg-[#E2E8F0] text-[#334155] border border-[#CBD5E1] cursor-not-allowed'
+                    : 'bg-[#12326B] hover:bg-[#0C2350] text-white'
+                }`}
+                type="submit"
+                disabled={searchDisabled}
+              >
+                <span className="w-4 h-4 inline-flex items-center justify-center shrink-0" aria-hidden="true">
+                  {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+                </span>
+                <span>{isLoading ? 'Searching' : 'Search'}</span>
+              </button>
+            </div>
+            <p className="text-xs text-[#475569] leading-relaxed max-w-[60ch]" id="registry-hint">
+              Enter at least 3 characters. You can search by part of a learner&apos;s name, an exact{' '}
+              <strong className="text-[#111827]">full certificate code</strong>, or an exact{' '}
+              <strong className="text-[#111827]">full email address</strong>.
+              {trimmedLen > 0 && trimmedLen < 3 && (
+                <span className="ml-1 font-semibold text-[#12326B]">
+                  ({3 - trimmedLen} more {3 - trimmedLen === 1 ? 'character' : 'characters'} needed to enable Search.)
+                </span>
+              )}
+            </p>
           </form>
-          <p className="gh-small" id="registry-hint">
-            Enter at least 3 characters. Use part of a name, a full code or a full email.
-          </p>
-          <div className="gh-count">
-            <Award size={18} />
-            {count.toLocaleString()} certificates issued
-          </div>
+
+          {count > 0 ? (
+            <div className="gh-count">
+              <Award size={18} aria-hidden="true" />
+              <span className="gh-num">{count.toLocaleString()} certificates issued</span>
+            </div>
+          ) : (
+            <p className="text-xs text-[#5B6472] mt-4">
+              Registry summary count is temporarily unavailable. Individual certificate verification remains active above.
+            </p>
+          )}
         </div>
       </header>
+
       <div className="gh-wrap">
         {!hasSearched ? (
           <section>
             <h2>How it works</h2>
             <div className="gh-steps mt-4">
               {[
-                { title: 'Search by name, code or email', Icon: Search },
-                { title: 'Check the certificate status', Icon: FileCheck2 },
-                { title: 'Share the verification link', Icon: Share2 },
-              ].map(({ title, Icon }, i) => (
-                <div className="gh-card" key={title}>
-                  <span className="gh-icon">
-                    <Icon />
+                {
+                  title: 'Search by name, full code, or full email',
+                  detail: 'Enter at least 3 characters of a learner name, or paste a complete certificate code or email.',
+                  Icon: Search,
+                },
+                {
+                  title: 'Check official credential status',
+                  detail: 'Confirm active status, recipient name, course title, and issue date directly from GyanHub records.',
+                  Icon: FileCheck2,
+                },
+                {
+                  title: 'Share the canonical verification link',
+                  detail: 'Copy the unique verification URL or add an active credential directly to LinkedIn.',
+                  Icon: Share2,
+                },
+              ].map(({ title, detail, Icon }, i) => (
+                <div className="gh-card flex items-start gap-3.5" key={title}>
+                  <span className="gh-icon shrink-0 mt-0.5" aria-hidden="true">
+                    <Icon size={18} />
                   </span>
-                  <h3 className="mt-4">
-                    {i + 1}. {title}
-                  </h3>
+                  <div className="min-w-0">
+                    <h3 className="text-base font-semibold text-[#111827] leading-snug">
+                      {i + 1}. {title}
+                    </h3>
+                    <p className="text-sm text-[#5B6472] mt-1 leading-relaxed">{detail}</p>
+                  </div>
                 </div>
               ))}
             </div>
@@ -181,7 +243,7 @@ export default function SearchPortal({ count }: { count: number }) {
           <section ref={resultsRef} className="gh-stack" aria-label="Search results">
             <h2 aria-live="polite">
               {isLoading
-                ? 'Searching…'
+                ? 'Searching registry…'
                 : error
                   ? 'Search results'
                   : results.length +
@@ -192,7 +254,7 @@ export default function SearchPortal({ count }: { count: number }) {
             </h2>
             {isLoading ? (
               [0, 1].map((n) => (
-                <div className="gh-card gh-result" key={n} aria-hidden>
+                <div className="gh-card gh-result" key={n} aria-hidden="true">
                   <div className="gh-thumb gh-skeleton" />
                   <div className="grid gap-4">
                     <div className="gh-skeleton w-2/3" />
@@ -201,77 +263,111 @@ export default function SearchPortal({ count }: { count: number }) {
                 </div>
               ))
             ) : error ? (
-              <div role="alert">
-                <EmptyState
-                  icon={AlertCircle}
-                  title="Search is not working right now"
-                  action={
-                    <button className="gh-btn" onClick={() => setRetry((value) => value + 1)}>
-                      Retry
-                    </button>
-                  }
+              <div role="alert" className="gh-card p-6 border border-[#FECACA] bg-[#FEF2F2]/60 space-y-3">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="space-y-1 max-w-[48ch]">
+                    <h3 className="text-base font-bold text-[#111827]">
+                      Certificate registry search is temporarily unavailable
+                    </h3>
+                    <p className="text-sm text-[#374151] leading-relaxed">
+                      We could not reach the registry to check your query. This does not mean a certificate is invalid.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="gh-btn primary"
+                  onClick={() => setRetry((value) => value + 1)}
                 >
-                  Try loading these results again.
-                </EmptyState>
+                  Retry search
+                </button>
               </div>
             ) : !results.length ? (
-              <EmptyState icon={Search} title="No certificate found">
-                Check the spelling, or try the full certificate code.
+              <EmptyState icon={Search} title="No matching certificate found">
+                <span className="block max-w-[48ch] mx-auto">
+                  Check the spelling of the learner&apos;s name, or enter the complete certificate code or complete email address above.
+                </span>
               </EmptyState>
             ) : (
-              results.map((cert) => (
-                <article className="gh-card gh-result" key={cert.certificate_code}>
-                  <div className="gh-thumb">
-                    {cert.certificate_image ? (
-                      <Image
-                        src={cert.certificate_image!}
-                        unoptimized
-                        alt={'Certificate for ' + (cert.name || 'learner')}
-                        fill
-                        className="object-contain p-2"
-                        sizes="(max-width: 639px) 90vw, 200px"
-                      />
-                    ) : (
-                      <div className="grid justify-items-center gap-2 gh-small">
-                        <ImageOff size={24} />
-                        Image not available
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    <div className="gh-row">
-                      <h3>{cert.syllabus_name || 'Professional certification'}</h3>
-                      <StatusBadge certificate status={cert.status} />
-                    </div>
-                    <p className="mt-2">{cert.name}</p>
-                    <p className="gh-small">
-                      {[cert.email, displayDate(cert.issue_date), cert.syllabi_v2?.duration]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                    <div className="gh-actions mt-4">
-                      <Link className="gh-btn" href={certificatePath(cert.certificate_code)}>
-                        View certificate
-                      </Link>
-                      <button className="gh-btn quiet" onClick={() => copyLink(cert)}>
-                        <Copy />
-                        Copy link
-                      </button>
-                      {cert.status?.trim().toLowerCase() === 'active' && (
-                        <a
-                          className="gh-btn quiet"
-                          href={linkedIn(cert, verificationUrl(cert.certificate_code))}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <Linkedin />
-                          LinkedIn
-                        </a>
+              results.map((cert) => {
+                const courseTitle = cert.syllabus_name || 'Professional certification';
+                return (
+                  <article className="gh-card gh-result" key={cert.certificate_code}>
+                    {/* Media column: second on phones when missing/compact, first on desktop */}
+                    <div
+                      className={
+                        cert.certificate_image
+                          ? 'gh-thumb order-2 sm:order-1'
+                          : 'order-2 sm:order-1 flex items-center sm:justify-center gap-2 px-3 py-2 sm:py-4 rounded-lg bg-[#F7F9FC] border border-[#DCE3ED] text-xs text-[#5B6472]'
+                      }
+                    >
+                      {cert.certificate_image ? (
+                        <Image
+                          src={cert.certificate_image!}
+                          unoptimized
+                          alt={'Certificate preview for ' + (cert.name || 'learner') + ' — ' + courseTitle}
+                          fill
+                          className="object-contain p-2"
+                          sizes="(max-width: 639px) 90vw, 200px"
+                        />
+                      ) : (
+                        <>
+                          <ImageOff size={16} aria-hidden="true" className="shrink-0" />
+                          <span>Preview image unavailable</span>
+                        </>
                       )}
                     </div>
-                  </div>
-                </article>
-              ))
+
+                    {/* Identity details: FIRST on phones */}
+                    <div className="order-1 sm:order-2 min-w-0">
+                      <div className="gh-row">
+                        <h3 className="break-words">{courseTitle}</h3>
+                        <StatusBadge certificate status={cert.status} />
+                      </div>
+                      <p className="mt-2 font-semibold text-[#111827] break-words">{cert.name}</p>
+                      <p className="mt-1 text-xs font-mono text-[#12326B] select-all break-all">
+                        {cert.certificate_code}
+                      </p>
+                      <p className="gh-small mt-1 break-words">
+                        {[displayDate(cert.issue_date), cert.syllabi_v2?.duration, cert.email]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                      <div className="gh-actions mt-4">
+                        <Link
+                          className="gh-btn"
+                          href={certificatePath(cert.certificate_code)}
+                          aria-label={`View certificate ${cert.certificate_code} for ${courseTitle}`}
+                        >
+                          View certificate
+                        </Link>
+                        <button
+                          type="button"
+                          className="gh-btn quiet"
+                          aria-label={`Copy verification link for certificate ${cert.certificate_code}`}
+                          onClick={() => copyLink(cert)}
+                        >
+                          <Copy size={16} aria-hidden="true" />
+                          <span>Copy link</span>
+                        </button>
+                        {cert.status?.trim().toLowerCase() === 'active' && (
+                          <a
+                            className="gh-btn quiet"
+                            aria-label={`Add certificate ${cert.certificate_code} to LinkedIn`}
+                            href={linkedIn(cert, verificationUrl(cert.certificate_code))}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <Linkedin size={16} aria-hidden="true" />
+                            <span>LinkedIn</span>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })
             )}
           </section>
         )}

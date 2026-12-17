@@ -2,14 +2,47 @@
 
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { 
-  Star, Send, User, Mail, MessageSquare, 
-  CheckCircle2, AlertCircle, Loader2, ThumbsUp, HelpCircle, ThumbsDown,
-  Quote, ChevronDown, ChevronUp
+import {
+  Star,
+  Send,
+  User,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  ThumbsUp,
+  HelpCircle,
+  ThumbsDown,
+  Quote,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 
+const RATING_LABELS = ['Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
+
+const RATING_DIMENSIONS = [
+  { label: 'Overall satisfaction', field: 'overallRating' as const },
+  { label: "Tutor's teaching and style", field: 'tutorRating' as const },
+  { label: 'Content clarity and organization', field: 'contentRating' as const },
+  { label: 'Knowledge and skills improvement', field: 'skillRating' as const },
+  { label: 'Recordings and study materials', field: 'materialsRating' as const },
+];
+
+type FormState = {
+  overallRating: number;
+  tutorRating: number;
+  contentRating: number;
+  skillRating: number;
+  materialsRating: number;
+  likedMost: string;
+  improvements: string;
+  testimonial: string;
+  name: string;
+  email: string;
+  recommend: string;
+};
+
 export default function StudentReviewPage() {
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<FormState>({
     overallRating: 0,
     tutorRating: 0,
     contentRating: 0,
@@ -20,55 +53,67 @@ export default function StudentReviewPage() {
     testimonial: '',
     name: '',
     email: '',
-    recommend: '' 
+    recommend: '',
   });
-  
+
   const [showTestimonial, setShowTestimonial] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [toastStatus, setToastStatus] = useState<'success' | 'error' | null>(null);
-  const [toastMessage, setToastMessage] = useState('');
+  const [statusNotice, setStatusNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const updateField = (field: string, value: any) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-  };
-
-  const showToast = (type: 'success' | 'error', msg: string) => {
-    setToastStatus(type);
-    setToastMessage(msg);
-    setTimeout(() => { setToastStatus(null); setToastMessage(''); }, 4000);
+  const updateField = <K extends keyof FormState>(field: K, value: FormState[K]) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    if (fieldErrors[field]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // Core Validation
+    setStatusNotice(null);
+
+    const nextErrors: Record<string, string> = {};
+
     if (!formData.overallRating || !formData.tutorRating || !formData.contentRating || !formData.skillRating || !formData.materialsRating) {
-      showToast('error', 'Please complete all star ratings before submitting.');
-      return;
+      nextErrors.ratings = 'Please select a star rating for all 5 criteria before submitting.';
+    }
+    if (!formData.likedMost.trim()) {
+      nextErrors.likedMost = 'Please tell us what you liked most about the course.';
     }
     if (!formData.recommend) {
-      showToast('error', 'Please tell us if you would recommend this course.');
-      return;
+      nextErrors.recommend = 'Please select whether you would recommend this course.';
     }
-
-    // Optional Testimonial Validation
     if (showTestimonial && formData.testimonial.trim() && (!formData.name.trim() || !formData.email.trim())) {
-      showToast('error', 'Please provide your name and email to submit a personalized testimonial.');
+      nextErrors.testimonialIdentity = 'Please provide both your full name and email address to publish a testimonial.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      const firstMessage = Object.values(nextErrors)[0];
+      setStatusNotice({ type: 'error', message: firstMessage });
       return;
     }
 
+    setFieldErrors({});
     setIsSubmitting(true);
 
     // Handle anonymous fallback to prevent DB errors
+    const hasCustomIdentity = Boolean(showTestimonial && formData.name.trim() && formData.email.trim());
     const finalName = showTestimonial && formData.name.trim() ? formData.name.trim() : 'Anonymous Student';
-    const finalEmail = showTestimonial && formData.email.trim() ? formData.email.trim().toLowerCase() : 'anonymous@gyanhub.com.np';
+    const finalEmail =
+      showTestimonial && formData.email.trim()
+        ? formData.email.trim().toLowerCase()
+        : 'anonymous@gyanhub.com.np';
 
     try {
-      const { error } = await supabase
-        .from('reviews')
-        .insert([{ 
-          name: finalName, 
-          email: finalEmail, 
+      const { error } = await supabase.from('reviews').insert([
+        {
+          name: finalName,
+          email: finalEmail,
           overall_rating: formData.overallRating,
           tutor_rating: formData.tutorRating,
           content_rating: formData.contentRating,
@@ -78,218 +123,384 @@ export default function StudentReviewPage() {
           improvements_suggested: formData.improvements.trim(),
           testimonial: showTestimonial ? formData.testimonial.trim() : null,
           would_recommend: formData.recommend,
-          status: 'pending'
-        }]);
+          status: 'pending',
+        },
+      ]);
 
       if (error) throw error;
 
-      showToast('success', 'Thank you! Your anonymous review has been submitted.');
-      
-      // Reset form
+      setStatusNotice({
+        type: 'success',
+        message: hasCustomIdentity
+          ? 'Feedback submitted. Your testimonial will be reviewed before publication.'
+          : 'Feedback submitted. Thank you for helping us improve GyanHub courses.',
+      });
+
       setFormData({
-        overallRating: 0, tutorRating: 0, contentRating: 0, skillRating: 0, materialsRating: 0, 
-        likedMost: '', improvements: '', testimonial: '', name: '', email: '', recommend: ''
+        overallRating: 0,
+        tutorRating: 0,
+        contentRating: 0,
+        skillRating: 0,
+        materialsRating: 0,
+        likedMost: '',
+        improvements: '',
+        testimonial: '',
+        name: '',
+        email: '',
+        recommend: '',
       });
       setShowTestimonial(false);
-
-    } catch (error: any) {
-      console.error("Error submitting review:", error);
-      showToast('error', 'Failed to submit review. Please try again.');
+    } catch (error: unknown) {
+      console.error('Error submitting review:', error);
+      setStatusNotice({
+        type: 'error',
+        message: 'Failed to submit feedback. Please check your connection and try again.',
+      });
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Reusable Star Rating Component
-  const StarRating = ({ label, field, value }: { label: string, field: string, value: number }) => {
+  const StarRatingRow = ({
+    label,
+    field,
+    value,
+  }: {
+    label: string;
+    field: 'overallRating' | 'tutorRating' | 'contentRating' | 'skillRating' | 'materialsRating';
+    value: number;
+  }) => {
     const [hovered, setHovered] = useState(0);
+    const activeDisplay = hovered || value;
+
     return (
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-4 bg-slate-950/30 rounded-xl border border-slate-800/50">
-        <span className="text-slate-300 font-medium text-sm">{label}</span>
-        <div className="flex gap-1" onMouseLeave={() => setHovered(0)}>
-          {[1, 2, 3, 4, 5].map((star) => (
-            <button
-              key={star} type="button"
-              onClick={() => updateField(field, star)}
-              onMouseEnter={() => setHovered(star)}
-              className="focus:outline-none transition-transform hover:scale-110 active:scale-95"
-            >
-              <Star className={`w-7 h-7 transition-colors duration-200 ${
-                star <= (hovered || value) 
-                  ? 'fill-amber-400 text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.5)]' 
-                  : 'fill-slate-800 text-slate-700'
-              }`} />
-            </button>
-          ))}
+      <fieldset className="border border-[#DCE3ED] rounded-lg p-4 bg-[#F7F9FC]/60">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="min-w-0">
+            <legend className="text-sm font-semibold text-[#111827] leading-snug">
+              {label} <span className="text-[#B44209]" aria-hidden="true">*</span>
+            </legend>
+            <p className="text-xs text-[#5B6472] mt-0.5 min-h-[1rem]">
+              {activeDisplay ? `${activeDisplay}/5 · ${RATING_LABELS[activeDisplay - 1]}` : 'Choose a rating from 1 to 5'}
+            </p>
+          </div>
+
+          <div
+            className="flex items-center gap-1 shrink-0"
+            onMouseLeave={() => setHovered(0)}
+          >
+            {[1, 2, 3, 4, 5].map((star) => {
+              const filled = star <= activeDisplay;
+              const isSelected = value === star;
+              return (
+                <button
+                  key={star}
+                  type="button"
+                  aria-label={`${label}: ${star} out of 5 stars (${RATING_LABELS[star - 1]})`}
+                  aria-pressed={isSelected}
+                  onClick={() => updateField(field, star)}
+                  onMouseEnter={() => setHovered(star)}
+                  className={`min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
+                    isSelected
+                      ? 'bg-[#FEF3C7] border-[#D97706]'
+                      : 'bg-white border-transparent hover:bg-[#EEF4FD] hover:border-[#DCE3ED]'
+                  }`}
+                >
+                  <Star
+                    aria-hidden="true"
+                    className={`w-6 h-6 transition-colors ${
+                      filled
+                        ? 'fill-[#D97706] text-[#B45309]'
+                        : 'fill-transparent text-[#64748B] stroke-[1.8]'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      </fieldset>
     );
   };
 
   return (
-    <div className="min-h-screen bg-[#0F172A] text-slate-100 font-sans py-20 relative overflow-hidden selection:bg-blue-500/30">
-      
-      {/* Background Effects */}
-      <div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg width=\'40\' height=\'40\' viewBox=\'0 0 40 40\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cg fill=\'%2394a3b8\' fill-opacity=\'0.05\' fill-rule=\'evenodd\'%3E%3Cpath d=\'M0 40L40 0H20L0 20M40 40V20L20 40\'/%3E%3C/g%3E%3C/svg%3E')] pointer-events-none"></div>
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-full overflow-hidden pointer-events-none opacity-30">
-        <div className="absolute -top-24 -right-24 w-[500px] h-[500px] bg-[#0ea5e9] rounded-full blur-[120px]"></div>
-        <div className="absolute top-48 -left-24 w-[400px] h-[400px] bg-[#10b981] rounded-full blur-[120px] opacity-20"></div> 
-      </div>
-
-      <div className="max-w-4xl mx-auto px-4 relative z-10">
-        
-        {/* Header */}
-        <div className="text-center mb-12">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-sm font-semibold mb-6 backdrop-blur-md">
-            <MessageSquare className="w-4 h-4 text-emerald-400" /> Anonymous Feedback
-          </div>
-          <h1 className="text-4xl md:text-5xl font-serif font-bold tracking-tight leading-tight text-white mb-4">
-            Rate Your Experience <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">with GyanHub</span>
+    <div className="min-h-[calc(100dvh-5rem)] bg-[#F7F9FC] text-[#111827]">
+      {/* COMPACT NAVY MASTHEAD */}
+      <section className="bg-[#12326B] text-white border-b border-[#0C2350]">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#FDBA74] mb-2">
+            Student course evaluation
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white leading-tight">
+            Rate your experience with GyanHub
           </h1>
-          <p className="text-slate-400 text-lg max-w-2xl mx-auto">
-            Your honest, anonymous feedback helps us maintain high standards and improve our curriculum for future students.
+          <p className="mt-2.5 text-sm sm:text-base text-[#E2E8F0] max-w-2xl leading-relaxed">
+            Your ratings and comments help instructors improve curriculum clarity, exercises, and study materials.
+            General feedback is recorded anonymously unless you opt into sharing a public testimonial below.
           </p>
         </div>
+      </section>
 
-        {/* Review Form */}
-        <form onSubmit={handleSubmit} className="space-y-8">
-
-          {/* Section 1: Ratings */}
-          <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800 rounded-3xl p-8 shadow-2xl">
-            <h3 className="text-xl font-bold text-white mb-6 border-b border-slate-800 pb-4">Course Ratings</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <StarRating label="Overall Satisfaction" field="overallRating" value={formData.overallRating} />
-              <StarRating label="Tutor's Teaching & Style" field="tutorRating" value={formData.tutorRating} />
-              <StarRating label="Content Clarity & Organization" field="contentRating" value={formData.contentRating} />
-              <StarRating label="Knowledge & Skills Improvement" field="skillRating" value={formData.skillRating} />
-              <StarRating label="Recordings & Study Materials" field="materialsRating" value={formData.materialsRating} />
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+        <form onSubmit={handleSubmit} noValidate className="space-y-6">
+          {/* SECTION 1: RATINGS */}
+          <section aria-labelledby="review-ratings-heading" className="bg-white border border-[#DCE3ED] rounded-xl p-5 sm:p-7">
+            <div className="pb-4 mb-5 border-b border-[#EEF2F7]">
+              <h2 id="review-ratings-heading" className="text-lg font-bold text-[#111827]">
+                Course ratings
+              </h2>
+              <p className="text-sm text-[#5B6472] mt-1">
+                All 5 ratings and your recommendation at the bottom of this form are required.
+              </p>
             </div>
-          </div>
 
-          {/* Section 2: Detailed Feedback */}
-          <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800 rounded-3xl p-8 shadow-2xl">
-            <h3 className="text-xl font-bold text-white mb-6 border-b border-slate-800 pb-4">Detailed Feedback</h3>
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">What did you like most about this course?</label>
-                <textarea 
-                  required value={formData.likedMost} onChange={(e) => updateField('likedMost', e.target.value)}
-                  placeholder="e.g., The hands-on projects, the instructor's clarity..." rows={3}
-                  className="w-full bg-slate-950/50 border border-slate-800 rounded-xl px-4 py-3 text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500 transition-all resize-none"
+            <div className="space-y-3">
+              {RATING_DIMENSIONS.map((dim) => (
+                <StarRatingRow
+                  key={dim.field}
+                  label={dim.label}
+                  field={dim.field}
+                  value={formData[dim.field]}
+                />
+              ))}
+            </div>
+
+            {fieldErrors.ratings && (
+              <p role="alert" className="mt-3 flex items-center gap-2 text-sm font-medium text-[#B91C1C]">
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{fieldErrors.ratings}</span>
+              </p>
+            )}
+          </section>
+
+          {/* SECTION 2: DETAILED FEEDBACK */}
+          <section aria-labelledby="review-details-heading" className="bg-white border border-[#DCE3ED] rounded-xl p-5 sm:p-7">
+            <h2 id="review-details-heading" className="text-lg font-bold text-[#111827] pb-4 mb-5 border-b border-[#EEF2F7]">
+              Detailed feedback
+            </h2>
+
+            <div className="space-y-5">
+              <div className="flex flex-col gap-2">
+                <label htmlFor="review-liked-most" className="text-sm font-semibold text-[#111827]">
+                  What did you like most about this course? <span className="text-[#B44209]" aria-hidden="true">*</span>
+                </label>
+                <textarea
+                  id="review-liked-most"
+                  required
+                  value={formData.likedMost}
+                  onChange={(e) => updateField('likedMost', e.target.value)}
+                  aria-invalid={Boolean(fieldErrors.likedMost)}
+                  aria-describedby={fieldErrors.likedMost ? 'review-liked-most-error' : undefined}
+                  placeholder="For example: practical assignments, instructor clarity, live Q&A..."
+                  rows={3}
+                  className={`w-full px-4 py-3 text-base rounded-lg bg-white text-[#111827] placeholder:text-[#9CA3AF] resize-y min-h-[96px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
+                    fieldErrors.likedMost
+                      ? 'border-2 border-[#B91C1C]'
+                      : 'border border-[#CBD5E1] hover:border-[#94A3B8]'
+                  }`}
+                />
+                {fieldErrors.likedMost && (
+                  <p id="review-liked-most-error" role="alert" className="flex items-center gap-1.5 text-sm text-[#B91C1C] font-medium">
+                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{fieldErrors.likedMost}</span>
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label htmlFor="review-improvements" className="text-sm font-semibold text-[#111827]">
+                  What improvements or additional topics would you suggest?{' '}
+                  <span className="font-normal text-[#5B6472]">(Optional)</span>
+                </label>
+                <textarea
+                  id="review-improvements"
+                  value={formData.improvements}
+                  onChange={(e) => updateField('improvements', e.target.value)}
+                  placeholder="For example: more real-world projects, extra practice sets..."
+                  rows={3}
+                  className="w-full px-4 py-3 text-base rounded-lg bg-white border border-[#CBD5E1] hover:border-[#94A3B8] text-[#111827] placeholder:text-[#9CA3AF] resize-y min-h-[96px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
                 />
               </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-300">What improvements or additional topics would you suggest?</label>
-                <textarea 
-                  value={formData.improvements} onChange={(e) => updateField('improvements', e.target.value)}
-                  placeholder="e.g., More real-world examples, advanced module..." rows={3}
-                  className="w-full bg-slate-950/50 border border-slate-800 rounded-xl px-4 py-3 text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500 transition-all resize-none"
-                />
-              </div>
             </div>
-          </div>
+          </section>
 
-          {/* Section 3: Optional Testimonial (Toggled) */}
-          <div className={`bg-slate-900/50 backdrop-blur-xl border border-slate-800 rounded-3xl shadow-2xl overflow-hidden transition-all duration-500 ${showTestimonial ? 'ring-1 ring-blue-500/50' : ''}`}>
-            <button 
+          {/* SECTION 3: OPTIONAL PUBLIC TESTIMONIAL */}
+          <section className="bg-white border border-[#DCE3ED] rounded-xl overflow-hidden">
+            <button
               type="button"
-              onClick={() => setShowTestimonial(!showTestimonial)}
-              className="w-full flex items-center justify-between p-8 hover:bg-slate-800/50 transition-colors"
+              aria-expanded={showTestimonial}
+              aria-controls="review-testimonial-panel"
+              onClick={() => setShowTestimonial((prev) => !prev)}
+              className="w-full min-h-[64px] flex items-center justify-between gap-4 p-5 sm:p-6 text-left hover:bg-[#F7F9FC] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
             >
-              <div className="flex items-center gap-3 text-left">
-                <div className={`p-2 rounded-lg ${showTestimonial ? 'bg-blue-500/20 text-blue-400' : 'bg-slate-800 text-slate-400'}`}>
-                  <Quote className="w-5 h-5" />
+              <div className="flex items-start gap-3.5 min-w-0">
+                <div className={`p-2.5 rounded-lg shrink-0 ${showTestimonial ? 'bg-[#EEF4FD] text-[#12326B]' : 'bg-[#F1F5F9] text-[#5B6472]'}`}>
+                  <Quote className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-white">Would you like to share a personalized testimonial?</h3>
-                  <p className="text-sm text-slate-400 mt-0.5">Share a quote we can feature on our platform. (Optional)</p>
+                  <span className="block text-base font-bold text-[#111827]">
+                    Add an optional public testimonial
+                  </span>
+                  <span className="block text-sm text-[#5B6472] mt-0.5">
+                    Only expand this section if you want to share an attributed quote on GyanHub.
+                  </span>
                 </div>
               </div>
-              {showTestimonial ? <ChevronUp className="w-6 h-6 text-slate-400" /> : <ChevronDown className="w-6 h-6 text-slate-400" />}
+              <ChevronDown
+                aria-hidden="true"
+                className={`w-5 h-5 text-[#5B6472] shrink-0 transition-transform ${showTestimonial ? 'rotate-180' : ''}`}
+              />
             </button>
 
-            {/* Expandable Content */}
-            <div className={`transition-all duration-500 ease-in-out ${showTestimonial ? 'max-h-[800px] opacity-100' : 'max-h-0 opacity-0 pointer-events-none'}`}>
-              <div className="p-8 pt-0 space-y-6 border-t border-slate-800/50 mt-2">
-                
-                <div className="space-y-2 mt-6">
-                  <label className="text-sm font-medium text-slate-300">Your Testimonial</label>
-                  <textarea 
-                    value={formData.testimonial} onChange={(e) => updateField('testimonial', e.target.value)}
-                    placeholder="Write a short quote about your experience..." rows={4}
-                    className="w-full bg-slate-950/50 border border-slate-800 rounded-xl px-4 py-3 text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500 transition-all resize-none"
+            {showTestimonial && (
+              <div id="review-testimonial-panel" className="px-5 sm:px-6 pb-6 pt-5 border-t border-[#EEF2F7] space-y-5">
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="review-testimonial" className="text-sm font-semibold text-[#111827]">
+                    Public testimonial quote
+                  </label>
+                  <textarea
+                    id="review-testimonial"
+                    value={formData.testimonial}
+                    onChange={(e) => updateField('testimonial', e.target.value)}
+                    placeholder="Write a short quote about your learning experience..."
+                    rows={3}
+                    className="w-full px-4 py-3 text-base rounded-lg bg-white border border-[#CBD5E1] hover:border-[#94A3B8] text-[#111827] placeholder:text-[#9CA3AF] resize-y min-h-[96px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
                   />
                 </div>
 
-                <div className="bg-blue-950/20 border border-blue-900/30 rounded-xl p-5 mb-2">
-                  <p className="text-sm text-blue-300 flex items-center gap-2 mb-4">
-                    <User className="w-4 h-4" /> Please provide your details so we can attribute your quote to you.
+                <div className="rounded-lg bg-[#EEF4FD] border border-[#DCE3ED] p-4 sm:p-5 space-y-4">
+                  <p className="text-sm text-[#12326B] font-medium flex items-start gap-2">
+                    <User className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                      Your full name and email are required only when submitting a public testimonial so our team can
+                      attribute and verify your quote.
+                    </span>
                   </p>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-medium text-slate-400">Full Name</label>
-                      <input 
-                        type="text" value={formData.name} onChange={(e) => updateField('name', e.target.value)}
-                        placeholder="John Doe"
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500 transition-all"
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="review-name" className="text-sm font-semibold text-[#111827]">
+                        Full name
+                      </label>
+                      <input
+                        id="review-name"
+                        type="text"
+                        autoComplete="name"
+                        value={formData.name}
+                        onChange={(e) => updateField('name', e.target.value)}
+                        placeholder="e.g. Sita Gurung"
+                        className="w-full min-h-[48px] px-4 py-2.5 text-base rounded-lg bg-white border border-[#CBD5E1] text-[#111827] placeholder:text-[#9CA3AF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
                       />
                     </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-medium text-slate-400">Email Address</label>
-                      <input 
-                        type="email" value={formData.email} onChange={(e) => updateField('email', e.target.value)}
-                        placeholder="john@example.com"
-                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-white placeholder:text-slate-600 focus:outline-none focus:border-blue-500 transition-all"
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="review-email" className="text-sm font-semibold text-[#111827]">
+                        Email address
+                      </label>
+                      <input
+                        id="review-email"
+                        type="email"
+                        autoComplete="email"
+                        value={formData.email}
+                        onChange={(e) => updateField('email', e.target.value)}
+                        placeholder="e.g. sita@example.com"
+                        className="w-full min-h-[48px] px-4 py-2.5 text-base rounded-lg bg-white border border-[#CBD5E1] text-[#111827] placeholder:text-[#9CA3AF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
                       />
                     </div>
                   </div>
+
+                  {fieldErrors.testimonialIdentity && (
+                    <p role="alert" className="flex items-center gap-1.5 text-sm text-[#B91C1C] font-medium">
+                      <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{fieldErrors.testimonialIdentity}</span>
+                    </p>
+                  )}
                 </div>
-
               </div>
-            </div>
-          </div>
+            )}
+          </section>
 
-          {/* Section 4: Recommendation & Submit */}
-          <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800 rounded-3xl p-8 shadow-2xl">
-            <div className="mb-8">
-              <label className="block text-center text-lg font-bold text-white mb-6">Would you recommend this course to others?</label>
-              <div className="flex flex-wrap justify-center gap-4">
-                <button type="button" onClick={() => updateField('recommend', 'Yes')}
-                  className={`flex items-center gap-2 px-6 py-3 rounded-xl font-bold transition-all ${formData.recommend === 'Yes' ? 'bg-emerald-500 text-white shadow-[0_0_20px_rgba(16,185,129,0.3)] scale-105' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>
-                  <ThumbsUp className="w-5 h-5" /> Yes
-                </button>
-                <button type="button" onClick={() => updateField('recommend', 'Maybe')}
-                  className={`flex items-center gap-2 px-6 py-3 rounded-xl font-bold transition-all ${formData.recommend === 'Maybe' ? 'bg-blue-500 text-white shadow-[0_0_20px_rgba(59,130,246,0.3)] scale-105' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>
-                  <HelpCircle className="w-5 h-5" /> Maybe
-                </button>
-                <button type="button" onClick={() => updateField('recommend', 'No')}
-                  className={`flex items-center gap-2 px-6 py-3 rounded-xl font-bold transition-all ${formData.recommend === 'No' ? 'bg-red-500 text-white shadow-[0_0_20px_rgba(239,68,68,0.3)] scale-105' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}>
-                  <ThumbsDown className="w-5 h-5" /> No
-                </button>
+          {/* SECTION 4: RECOMMENDATION & SUBMIT */}
+          <section className="bg-white border border-[#DCE3ED] rounded-xl p-5 sm:p-7 space-y-6">
+            <fieldset>
+              <legend className="text-base font-bold text-[#111827] mb-3">
+                Would you recommend this course to others? <span className="text-[#B44209]" aria-hidden="true">*</span>
+              </legend>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {[
+                  { value: 'Yes', label: 'Yes', icon: ThumbsUp, activeClass: 'bg-[#166534] border-[#166534] text-white' },
+                  { value: 'Maybe', label: 'Maybe', icon: HelpCircle, activeClass: 'bg-[#12326B] border-[#12326B] text-white' },
+                  { value: 'No', label: 'No', icon: ThumbsDown, activeClass: 'bg-[#991B1B] border-[#991B1B] text-white' },
+                ].map((opt) => {
+                  const Icon = opt.icon;
+                  const selected = formData.recommend === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => updateField('recommend', opt.value)}
+                      className={`min-h-[48px] px-4 py-3 rounded-lg border font-semibold text-sm flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
+                        selected
+                          ? opt.activeClass
+                          : 'bg-white border-[#CBD5E1] text-[#374151] hover:bg-[#F7F9FC]'
+                      }`}
+                    >
+                      {selected ? (
+                        <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
+              {fieldErrors.recommend && (
+                <p role="alert" className="mt-2.5 flex items-center gap-1.5 text-sm text-[#B91C1C] font-medium">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{fieldErrors.recommend}</span>
+                </p>
+              )}
+            </fieldset>
 
-            <button 
-              type="submit" disabled={isSubmitting}
-              className="w-full flex items-center justify-center gap-2 py-4 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white rounded-xl font-bold transition-all disabled:opacity-70 disabled:cursor-not-allowed shadow-[0_0_20px_rgba(59,130,246,0.2)] hover:shadow-[0_0_25px_rgba(59,130,246,0.4)]"
+            {statusNotice && (
+              <div
+                role={statusNotice.type === 'error' ? 'alert' : 'status'}
+                aria-live="polite"
+                className={`p-4 rounded-lg border text-sm font-medium flex items-start gap-2.5 ${
+                  statusNotice.type === 'success'
+                    ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#14532D]'
+                    : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                }`}
+              >
+                {statusNotice.type === 'success' ? (
+                  <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-[#166534]" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-[#B91C1C]" aria-hidden="true" />
+                )}
+                <span>{statusNotice.message}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full min-h-[48px] flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-[#12326B] hover:bg-[#0C2350] disabled:bg-[#475569] disabled:text-white text-white font-semibold text-base transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
             >
-              {isSubmitting ? <><Loader2 className="w-5 h-5 animate-spin" /> Submitting Review...</> : <><Send className="w-5 h-5" /> Submit Anonymous Evaluation</>}
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                  <span>Submitting feedback…</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-4 h-4" aria-hidden="true" />
+                  <span>Submit feedback</span>
+                </>
+              )}
             </button>
-          </div>
+          </section>
         </form>
-      </div>
-
-      {/* Toast Notification */}
-      <div className={`fixed bottom-8 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 transform ${toastStatus ? 'translate-y-0 opacity-100' : 'translate-y-10 opacity-0 pointer-events-none'}`}>
-        <div className={`px-6 py-3 rounded-full shadow-2xl flex items-center gap-3 font-medium border ${
-          toastStatus === 'success' 
-            ? 'bg-emerald-900/90 text-emerald-100 border-emerald-500/50' 
-            : 'bg-red-900/90 text-red-100 border-red-500/50'
-        }`}>
-          {toastStatus === 'success' ? <CheckCircle2 className="w-5 h-5 text-emerald-400" /> : <AlertCircle className="w-5 h-5 text-red-400" />}
-          {toastMessage}
-        </div>
       </div>
     </div>
   );

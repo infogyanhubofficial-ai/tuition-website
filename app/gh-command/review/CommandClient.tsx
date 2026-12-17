@@ -210,14 +210,14 @@ function SidebarBtn({
   return (
     <button
       onClick={onClick}
-      className={`w-full flex items-center justify-between gap-3 px-5 py-3.5 rounded-lg text-sm font-bold transition-all relative ${
+      className={`w-full flex items-center justify-between gap-3 min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-bold transition-all relative ${
         active
-          ? "bg-white/[0.06] text-white"
-          : `hover:bg-white/[0.04] ${color || "text-[#9C9788]"}`
+          ? "bg-white/12 text-white"
+          : `hover:bg-white/[0.06] ${color || "text-slate-300"}`
       }`}
     >
       {active && (
-        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[#B8862E] rounded-r" />
+        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[#F26B1D] rounded-r" />
       )}
       <span className="flex items-center gap-4">
         {icon} <span>{label}</span>
@@ -243,16 +243,16 @@ function SectionHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex justify-between items-end flex-wrap gap-4 pb-5 border-b border-[#E6E0D2]">
+    <div className="flex justify-between items-end flex-wrap gap-4 pb-5 border-b border-[#DCE3ED]">
       <div>
-        <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#B8862E] mb-1">
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#B44209] mb-1">
           {eyebrow}
         </p>
-        <h2 className="text-2xl md:text-3xl font-serif font-bold text-[#14161F] tracking-tight">
+        <h1 className="text-2xl md:text-3xl font-sans font-extrabold text-[#12326B] tracking-tight">
           {title}
-        </h2>
+        </h1>
         {subtitle && (
-          <p className="text-[#857D6E] font-medium mt-1 text-sm">{subtitle}</p>
+          <p className="text-[#5B6472] font-medium mt-1 text-sm">{subtitle}</p>
         )}
       </div>
       {action}
@@ -580,20 +580,20 @@ function InsightsPanel({ reviews }: { reviews: Review[] }) {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 rounded-2xl border border-[#E6E0D2] bg-white p-5 shadow-sm">
       {/* Sub-rating averages */}
       <div className="space-y-3">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-[#857D6E]">
-          Average by Dimension
+        <h3 className="text-xs font-bold uppercase tracking-wider text-[#12326B]">
+          Average by Dimension (out of 5)
         </h3>
         {subAverages.map((m) => (
           <div key={m.label} className="space-y-1">
-            <div className="flex justify-between text-xs font-semibold text-[#14161F]">
+            <div className="flex justify-between gap-2 text-xs font-semibold text-[#111827]">
               <span>{m.label}</span>
-              <span className="font-mono">
-                {m.avg !== null ? m.avg.toFixed(2) : "—"} ({m.count})
+              <span className="font-mono tabular-nums shrink-0">
+                {m.avg !== null ? `${m.avg.toFixed(2)} / 5` : "— / 5"} ({m.count} rated)
               </span>
             </div>
-            <div className="h-2 w-full rounded-full bg-[#FAF8F3] overflow-hidden border border-[#E6E0D2]">
+            <div className="h-2 w-full rounded-full bg-[#F7F9FC] overflow-hidden border border-[#DCE3ED]">
               <div
-                className="h-full rounded-full bg-[#0E7C7B]"
+                className="h-full rounded-full bg-[#12326B]"
                 style={{ width: `${m.avg ? (m.avg / 5) * 100 : 0}%` }}
               />
             </div>
@@ -604,8 +604,8 @@ function InsightsPanel({ reviews }: { reviews: Review[] }) {
       {/* Histogram + Recommend split */}
       <div className="space-y-4">
         <div className="space-y-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#857D6E]">
-            Overall Rating Distribution
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#12326B]">
+            Overall Rating Distribution ({histogram.total} total)
           </h3>
           {[5, 4, 3, 2, 1].map((star) => {
             const count = histogram.counts[star - 1];
@@ -613,35 +613,35 @@ function InsightsPanel({ reviews }: { reviews: Review[] }) {
               histogram.total > 0 ? (count / histogram.total) * 100 : 0;
             return (
               <div key={star} className="flex items-center gap-2 text-xs">
-                <span className="w-6 font-mono font-bold text-[#14161F]">
-                  {star}★
+                <span className="w-8 font-mono font-bold text-[#111827] shrink-0">
+                  {star}/5
                 </span>
-                <div className="h-2 flex-1 rounded-full bg-[#FAF8F3] overflow-hidden border border-[#E6E0D2]">
+                <div className="h-2.5 flex-1 rounded-full bg-[#F7F9FC] overflow-hidden border border-[#DCE3ED]">
                   <div
-                    className="h-full rounded-full bg-[#C08A28]"
+                    className="h-full rounded-full bg-[#F26B1D]"
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <span className="w-8 text-right font-mono text-[#857D6E]">
-                  {count}
+                <span className="w-16 text-right font-mono tabular-nums text-[#5B6472] shrink-0">
+                  {count} ({Math.round(pct)}%)
                 </span>
               </div>
             );
           })}
         </div>
 
-        <div className="pt-2 border-t border-[#E6E0D2]">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#857D6E] mb-2">
-            Would Recommend ({recommendSplit.total})
+        <div className="pt-2 border-t border-[#DCE3ED]">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#12326B] mb-2">
+            Would Recommend ({recommendSplit.total} responses)
           </h3>
-          <div className="flex gap-2 text-xs font-bold">
-            <span className="flex-1 rounded-lg bg-[#DCEEE6] px-2.5 py-1.5 text-center text-[#1E8F6F]">
+          <div className="grid grid-cols-3 gap-2 text-xs font-bold">
+            <span className="rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] px-2 py-2 text-center text-[#047857] tabular-nums">
               Yes: {recommendSplit.yes}
             </span>
-            <span className="flex-1 rounded-lg bg-[#F5E7C8] px-2.5 py-1.5 text-center text-[#8A6416]">
+            <span className="rounded-lg bg-[#FFF4EB] border border-[#F5C29B] px-2 py-2 text-center text-[#B44209] tabular-nums">
               Maybe: {recommendSplit.maybe}
             </span>
-            <span className="flex-1 rounded-lg bg-[#F3DAD6] px-2.5 py-1.5 text-center text-[#B23B3B]">
+            <span className="rounded-lg bg-[#FEF2F2] border border-[#FECACA] px-2 py-2 text-center text-[#B91C1C] tabular-nums">
               No: {recommendSplit.no}
             </span>
           </div>
@@ -651,23 +651,23 @@ function InsightsPanel({ reviews }: { reviews: Review[] }) {
       {/* Per-Course, Per-Tutor & Monthly Trend */}
       <div className="space-y-4">
         <div>
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#857D6E] mb-2">
-            Top Courses (Overall Avg)
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#12326B] mb-2">
+            Top Courses · Overall Rating (/5)
           </h3>
           <div className="space-y-1.5">
             {perCourse.length === 0 ? (
-              <p className="text-xs text-[#857D6E]">No course ratings yet.</p>
+              <p className="text-xs text-[#5B6472]">No course ratings yet.</p>
             ) : (
               perCourse.map((c) => (
                 <div
                   key={c.name}
-                  className="flex items-center justify-between text-xs"
+                  className="flex items-center justify-between gap-2 text-xs"
                 >
-                  <span className="truncate pr-2 font-medium text-[#14161F]">
+                  <span className="truncate font-medium text-[#111827]">
                     {c.name}
                   </span>
-                  <span className="shrink-0 font-mono font-bold text-[#0E7C7B]">
-                    {c.avg.toFixed(1)} ({c.count})
+                  <span className="shrink-0 font-mono font-bold tabular-nums text-[#12326B]">
+                    {c.avg.toFixed(1)}/5 · Overall (n={c.count})
                   </span>
                 </div>
               ))
@@ -675,24 +675,24 @@ function InsightsPanel({ reviews }: { reviews: Review[] }) {
           </div>
         </div>
 
-        <div className="pt-2 border-t border-[#E6E0D2]">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#857D6E] mb-2">
-            Top Tutors (Tutor Avg)
+        <div className="pt-2 border-t border-[#DCE3ED]">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#12326B] mb-2">
+            Top Tutors · Tutor Rating (/5)
           </h3>
           <div className="space-y-1.5">
             {perTutor.length === 0 ? (
-              <p className="text-xs text-[#857D6E]">No tutor ratings yet.</p>
+              <p className="text-xs text-[#5B6472]">No tutor ratings yet.</p>
             ) : (
               perTutor.map((t) => (
                 <div
                   key={t.name}
-                  className="flex items-center justify-between text-xs"
+                  className="flex items-center justify-between gap-2 text-xs"
                 >
-                  <span className="truncate pr-2 font-medium text-[#14161F]">
+                  <span className="truncate font-medium text-[#111827]">
                     {t.name}
                   </span>
-                  <span className="shrink-0 font-mono font-bold text-[#C08A28]">
-                    {t.avg.toFixed(1)} ({t.count})
+                  <span className="shrink-0 font-mono font-bold tabular-nums text-[#B44209]">
+                    {t.avg.toFixed(1)}/5 · Tutor (n={t.count})
                   </span>
                 </div>
               ))
@@ -701,17 +701,17 @@ function InsightsPanel({ reviews }: { reviews: Review[] }) {
         </div>
 
         {byMonth.length > 0 && (
-          <div className="pt-2 border-t border-[#E6E0D2]">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#857D6E] mb-2">
-              Monthly Trend
+          <div className="pt-2 border-t border-[#DCE3ED]">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#12326B] mb-2">
+              Monthly Trend (Overall / 5)
             </h3>
             <div className="flex flex-wrap gap-1.5">
               {byMonth.map((m) => (
                 <span
                   key={m.month}
-                  className="rounded-md border border-[#E6E0D2] bg-[#FAF8F3] px-2 py-1 font-mono text-xs"
+                  className="rounded-md border border-[#DCE3ED] bg-[#F7F9FC] px-2.5 py-1 font-mono text-xs tabular-nums text-[#111827]"
                 >
-                  {m.month}: <strong>{m.avg.toFixed(1)}</strong> ({m.count})
+                  {m.month}: <strong>{m.avg.toFixed(1)}/5</strong> (n={m.count})
                 </span>
               ))}
             </div>
@@ -849,13 +849,20 @@ function ReviewFormModal({
               )}
             </div>
             <div>
-              <h2
-                id="review-modal-title"
-                className="font-serif text-xl font-bold text-[#14161F]"
-              >
-                {mode === "edit" ? "Edit Review" : "Add a Review"}
-              </h2>
-              <p className="text-xs font-medium text-[#857D6E]">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2
+                  id="review-modal-title"
+                  className="font-sans text-xl font-extrabold text-[#12326B]"
+                >
+                  {mode === "edit" ? "Edit Review" : "Create New Review"}
+                </h2>
+                {mode === "edit" && initialReview && (
+                  <span className="rounded-md bg-[#EEF4FD] border border-[#C8D7F5] px-2 py-0.5 text-xs font-bold capitalize text-[#12326B]">
+                    Current status: {safeStatus(initialReview.status)}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs font-medium text-[#5B6472]">
                 {mode === "edit"
                   ? "Update details without forcing missing ratings."
                   : "Manually input offline or imported reviews."}
@@ -994,39 +1001,48 @@ function ReviewFormModal({
           </div>
 
           <div className="grid grid-cols-1 gap-4">
-            <div>
-              <label className="mb-1 block text-xs font-bold text-[#857D6E] uppercase">
-                Liked most
-              </label>
-              <textarea
-                value={form.liked_most || ""}
-                onChange={(e) => set("liked_most", e.target.value)}
-                rows={2}
-                className="w-full rounded-xl border border-[#E6E0D2] bg-[#FAF8F3] px-3 py-2.5 text-sm text-[#14161F] outline-none focus:border-[#0E7C7B] resize-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-bold text-[#857D6E] uppercase">
-                Suggested improvements
-              </label>
-              <textarea
-                value={form.improvements_suggested || ""}
-                onChange={(e) => set("improvements_suggested", e.target.value)}
-                rows={2}
-                className="w-full rounded-xl border border-[#E6E0D2] bg-[#FAF8F3] px-3 py-2.5 text-sm text-[#14161F] outline-none focus:border-[#0E7C7B] resize-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-bold text-[#857D6E] uppercase">
-                Testimonial
+            <fieldset className="rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-4 space-y-3">
+              <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#12326B]">
+                Internal feedback (staff only · not published)
+              </legend>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#5B6472] uppercase">
+                  Liked most
+                </label>
+                <textarea
+                  value={form.liked_most || ""}
+                  onChange={(e) => set("liked_most", e.target.value)}
+                  rows={2}
+                  className="w-full rounded-xl border border-[#DCE3ED] bg-white px-3 py-2.5 text-sm text-[#111827] outline-none focus:border-[#12326B]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#5B6472] uppercase">
+                  Suggested improvements
+                </label>
+                <textarea
+                  value={form.improvements_suggested || ""}
+                  onChange={(e) => set("improvements_suggested", e.target.value)}
+                  rows={2}
+                  className="w-full rounded-xl border border-[#DCE3ED] bg-white px-3 py-2.5 text-sm text-[#111827] outline-none focus:border-[#12326B]"
+                />
+              </div>
+            </fieldset>
+
+            <fieldset className="rounded-xl border border-[#C8D7F5] bg-[#EEF4FD] p-4 space-y-2">
+              <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#12326B]">
+                Public testimonial (displayed on site when approved)
+              </legend>
+              <label className="mb-1 block text-xs font-bold text-[#12326B]">
+                Learner quote
               </label>
               <textarea
                 value={form.testimonial || ""}
                 onChange={(e) => set("testimonial", e.target.value)}
                 rows={3}
-                className="w-full rounded-xl border border-[#E6E0D2] bg-[#FAF8F3] px-3 py-2.5 text-sm text-[#14161F] outline-none focus:border-[#0E7C7B] resize-none"
+                className="w-full rounded-xl border border-[#C8D7F5] bg-white px-3 py-2.5 text-sm text-[#111827] outline-none focus:border-[#12326B]"
               />
-            </div>
+            </fieldset>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1070,7 +1086,7 @@ function ReviewFormModal({
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#0E7C7B] px-6 py-2.5 text-sm font-bold text-white shadow-lg hover:opacity-90 disabled:opacity-50 transition-colors"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#12326B] px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#0C2350] disabled:opacity-50 transition-colors"
             >
               {submitting ? (
                 <RefreshCw size={16} className="animate-spin" />
@@ -1079,7 +1095,7 @@ function ReviewFormModal({
               ) : (
                 <Plus size={16} />
               )}
-              {mode === "edit" ? "Save Changes" : "Save Review"}
+              {mode === "edit" ? "Save Edited Review" : "Create Review"}
             </button>
           </div>
         </form>
@@ -1549,19 +1565,16 @@ function ReviewsManager({
         <StatCard label="Rejected" value={stats.rejected} accent="#B23B3B" />
         <StatCard
           label="Avg Overall"
-          value={stats.avgOverall}
+          value={stats.avgOverall === "—" ? "—" : `${stats.avgOverall} / 5`}
           sublabel="Excl. rejected"
-          accent="#0E7C7B"
+          accent="#12326B"
         />
         <StatCard
           label="Missing Ratings"
           value={stats.missingRatings}
-          accent="#B8862E"
+          accent="#B44209"
         />
       </div>
-
-      {/* Collapsible Insights Panel */}
-      {showInsights && <InsightsPanel reviews={filteredBase} />}
 
       {/* Filters */}
       <div className="space-y-3 w-full">
@@ -1819,18 +1832,17 @@ function ReviewsManager({
                               </span>
                             )}
                           </div>
-                          <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#857D6E] mt-1">
-                            {r.email && (
-                              <span className="inline-flex items-center gap-1">
-                                <Mail size={12} /> {r.email}
-                              </span>
-                            )}
-                            <span className="text-[#D8D2C2]">|</span>
-                            {formatReviewDate(r.created_at)}
-                            <span className="text-[#D8D2C2]">|</span>
-                            <span className="inline-flex items-center gap-1 text-[#0E7C7B] bg-[#0E7C7B]/10 px-2 py-0.5 rounded font-bold">
+                          <p className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#5B6472] mt-1">
+                            <span>{formatReviewDate(r.created_at)}</span>
+                            <span className="text-[#CBD5E1]">·</span>
+                            <span className="inline-flex items-center gap-1 text-[#12326B] bg-[#EEF4FD] border border-[#C8D7F5] px-2 py-0.5 rounded font-bold">
                               <BookOpen size={11} /> {courseLabel(r)}
                             </span>
+                            {r.testimonial?.trim() && (
+                              <span className="rounded bg-[#FFF4EB] border border-[#F5C29B] px-2 py-0.5 text-[11px] font-bold text-[#B44209]">
+                                Public quote
+                              </span>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -1863,29 +1875,31 @@ function ReviewsManager({
 
                         {/* Quick row actions */}
                         <div
-                          className="flex items-center gap-1"
+                          className="flex items-center gap-1.5"
                           onClick={(e) => e.stopPropagation()}
                         >
                           {status !== "approved" && (
                             <button
+                              type="button"
                               disabled={updatingId === r.id}
                               onClick={() => updateStatus(r.id, "approved")}
-                              aria-label="Quick approve review"
+                              aria-label={`Quick approve review by ${r.name || "Anonymous"}`}
                               title="Approve"
-                              className="rounded-lg bg-[#DCEEE6] p-2 text-[#1E8F6F] hover:bg-[#1E8F6F] hover:text-white transition-colors disabled:opacity-40"
+                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] p-2 text-[#047857] hover:bg-[#047857] hover:text-white transition-colors disabled:opacity-40"
                             >
-                              <Check size={15} />
+                              <Check size={16} />
                             </button>
                           )}
                           {status !== "rejected" && (
                             <button
+                              type="button"
                               disabled={updatingId === r.id}
                               onClick={() => updateStatus(r.id, "rejected")}
-                              aria-label="Quick reject review"
+                              aria-label={`Quick reject review by ${r.name || "Anonymous"}`}
                               title="Reject"
-                              className="rounded-lg bg-[#F3DAD6] p-2 text-[#B23B3B] hover:bg-[#B23B3B] hover:text-white transition-colors disabled:opacity-40"
+                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-[#FEF2F2] border border-[#FECACA] p-2 text-[#B91C1C] hover:bg-[#B91C1C] hover:text-white transition-colors disabled:opacity-40"
                             >
-                              <X size={15} />
+                              <X size={16} />
                             </button>
                           )}
                         </div>
@@ -1936,12 +1950,18 @@ function ReviewsManager({
                             label="Materials Provided"
                           />
 
-                          <div className="mt-4 rounded-xl bg-[#FAF8F3] p-4 border border-[#E6E0D2] space-y-2">
-                            <p className="font-bold text-xs uppercase tracking-wider text-[#857D6E]">
-                              Reference & Audit
+                          <div className="mt-4 rounded-xl bg-[#F7F9FC] p-4 border border-[#DCE3ED] space-y-2">
+                            <p className="font-bold text-xs uppercase tracking-wider text-[#5B6472]">
+                              Student Reference &amp; Audit (Authorized View)
                             </p>
-                            <p className="flex items-center gap-2 text-xs font-bold text-[#14161F]">
-                              <BookOpen size={14} className="text-[#0E7C7B]" />
+                            {r.email && (
+                              <p className="flex items-center gap-2 text-xs font-semibold text-[#111827] break-all">
+                                <Mail size={14} className="text-[#12326B] shrink-0" />
+                                {r.email}
+                              </p>
+                            )}
+                            <p className="flex items-center gap-2 text-xs font-bold text-[#111827]">
+                              <BookOpen size={14} className="text-[#12326B]" />
                               {courseLabel(r)}
                             </p>
                             <p className="flex items-center gap-2 text-xs font-bold text-[#14161F]">
@@ -1973,135 +1993,153 @@ function ReviewsManager({
                         </div>
 
                         <div className="space-y-4">
-                          <p className="font-bold text-xs uppercase tracking-wider text-[#857D6E] ml-1">
-                            Written Feedback
+                          <p className="font-bold text-xs uppercase tracking-wider text-[#12326B] ml-1">
+                            Written Feedback (Publication Context Separated)
                           </p>
                           {!hasText && (
-                            <p className="text-sm font-medium italic text-[#857D6E] bg-white p-5 rounded-2xl border border-[#E6E0D2]">
+                            <p className="text-sm font-medium italic text-[#5B6472] bg-white p-5 rounded-2xl border border-[#DCE3ED]">
                               No written feedback was submitted by the student.
                             </p>
                           )}
                           {r.testimonial && (
-                            <div className="rounded-2xl bg-[#14161F] text-white p-5 shadow-lg">
-                              <div className="mb-2 flex items-center justify-between">
-                                <p className="text-xs font-bold uppercase tracking-wider text-[#B4AF9F]">
-                                  Testimonial
+                            <fieldset className="rounded-2xl bg-[#0D2350] text-white p-5 shadow-sm border border-[#12326B]">
+                              <legend className="sr-only">Public testimonial</legend>
+                              <div className="mb-2 flex items-center justify-between gap-2">
+                                <p className="text-xs font-bold uppercase tracking-wider text-[#FFB082]">
+                                  Public Testimonial (Site-eligible when approved)
                                 </p>
-                                <div className="flex items-center gap-2">
-                                  <button
-                                    onClick={() => {
-                                      navigator.clipboard.writeText(
-                                        r.testimonial || ""
-                                      );
-                                      addToast(
-                                        "success",
-                                        "Testimonial copied to clipboard."
-                                      );
-                                    }}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold text-white hover:bg-white/20"
-                                  >
-                                    <Copy size={12} /> Copy
-                                  </button>
-                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(
+                                      r.testimonial || ""
+                                    );
+                                    addToast(
+                                      "success",
+                                      "Testimonial copied to clipboard."
+                                    );
+                                  }}
+                                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold text-white hover:bg-white/20"
+                                >
+                                  <Copy size={12} /> Copy
+                                </button>
                               </div>
-                              <p className="text-sm font-medium italic leading-relaxed">
+                              <p className="text-sm font-medium italic leading-relaxed whitespace-pre-wrap break-words">
                                 &ldquo;{r.testimonial}&rdquo;
                               </p>
-                            </div>
+                            </fieldset>
                           )}
-                          {r.liked_most && (
-                            <div className="rounded-2xl bg-white border border-[#E6E0D2] p-5">
-                              <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#1E8F6F]">
-                                <ThumbsUp size={13} /> Liked most
-                              </p>
-                              <p className="text-sm text-[#4A4638]">
-                                {r.liked_most}
-                              </p>
-                            </div>
-                          )}
-                          {r.improvements_suggested && (
-                            <div className="rounded-2xl bg-white border border-[#E6E0D2] p-5">
-                              <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#B8862E]">
-                                <MessageSquareText size={13} /> Suggested
-                                improvements
-                              </p>
-                              <p className="text-sm text-[#4A4638]">
-                                {r.improvements_suggested}
-                              </p>
-                            </div>
+                          {(r.liked_most || r.improvements_suggested) && (
+                            <fieldset className="rounded-2xl bg-white border border-[#DCE3ED] p-5 space-y-4">
+                              <legend className="px-1 text-xs font-bold uppercase tracking-wider text-[#5B6472]">
+                                Internal Feedback (Staff-only · Not Published)
+                              </legend>
+                              {r.liked_most && (
+                                <div>
+                                  <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#047857]">
+                                    <ThumbsUp size={13} /> Liked most
+                                  </p>
+                                  <p className="text-sm text-[#334155] whitespace-pre-wrap break-words">
+                                    {r.liked_most}
+                                  </p>
+                                </div>
+                              )}
+                              {r.improvements_suggested && (
+                                <div className={r.liked_most ? "pt-3 border-t border-[#EBF0FA]" : ""}>
+                                  <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#B44209]">
+                                    <MessageSquareText size={13} /> Suggested improvements
+                                  </p>
+                                  <p className="text-sm text-[#334155] whitespace-pre-wrap break-words">
+                                    {r.improvements_suggested}
+                                  </p>
+                                </div>
+                              )}
+                            </fieldset>
                           )}
                         </div>
                       </div>
 
-                      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6E0D2] pt-5">
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            disabled={updatingId === r.id || status === "approved"}
-                            onClick={() => updateStatus(r.id, "approved")}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E8F6F] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
-                          >
-                            <CheckCircle2 size={15} /> Approve
-                          </button>
-                          <button
-                            disabled={updatingId === r.id || status === "rejected"}
-                            onClick={() => updateStatus(r.id, "rejected")}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#B23B3B] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
-                          >
-                            <XCircle size={15} /> Reject
-                          </button>
-                          {status !== "pending" && (
+                      <div className="mt-6 space-y-4 border-t border-[#DCE3ED] pt-5">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex flex-wrap gap-2">
                             <button
-                              disabled={updatingId === r.id}
-                              onClick={() => updateStatus(r.id, "pending")}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E0D2] bg-white px-4 py-2.5 text-xs font-bold text-[#857D6E] shadow-sm hover:bg-[#FAF8F3] disabled:opacity-40 transition-colors"
+                              type="button"
+                              disabled={updatingId === r.id || status === "approved"}
+                              onClick={() => updateStatus(r.id, "approved")}
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#047857] px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
                             >
-                              <Clock size={14} /> Reset
+                              <CheckCircle2 size={15} /> Approve
                             </button>
-                          )}
-                          {lowAlert && r.email && (
-                            <a
-                              href={`mailto:${r.email}?subject=${encodeURIComponent(
-                                `Following up on your ${courseLabel(r)} feedback`
-                              )}`}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-[#EAC2BC] bg-[#F3DAD6] px-4 py-2.5 text-xs font-bold text-[#B23B3B] hover:opacity-90"
+                            <button
+                              type="button"
+                              disabled={updatingId === r.id || status === "rejected"}
+                              onClick={() => updateStatus(r.id, "rejected")}
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#B91C1C] px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
                             >
-                              <Mail size={14} /> Follow up
-                            </a>
-                          )}
+                              <XCircle size={15} /> Reject
+                            </button>
+                            {status !== "pending" && (
+                              <button
+                                type="button"
+                                disabled={updatingId === r.id}
+                                onClick={() => updateStatus(r.id, "pending")}
+                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DCE3ED] bg-white px-4 py-2 text-xs font-bold text-[#5B6472] shadow-sm hover:bg-[#F7F9FC] disabled:opacity-40 transition-colors"
+                              >
+                                <Clock size={14} /> Reset to Pending
+                              </button>
+                            )}
+                            {lowAlert && r.email && (
+                              <a
+                                href={`mailto:${r.email}?subject=${encodeURIComponent(
+                                  `Following up on your ${courseLabel(r)} feedback`
+                                )}`}
+                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-xs font-bold text-[#B91C1C] hover:opacity-90"
+                              >
+                                <Mail size={14} /> Follow up
+                              </a>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setEditingReview(r)}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white border border-[#C8D7F5] px-4 py-2 text-xs font-bold text-[#12326B] shadow-sm hover:bg-[#EEF4FD] transition-colors"
+                          >
+                            <Pencil size={14} /> Edit Review
+                          </button>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => setEditingReview(r)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#E6E0D2] px-4 py-2.5 text-xs font-bold text-[#0E7C7B] shadow-sm hover:bg-[#FAF8F3] transition-colors"
-                          >
-                            <Pencil size={14} /> Edit
-                          </button>
+                        {/* Isolated Delete Danger Area */}
+                        <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#991B1B]">
+                            Permanent removal (cannot be undone)
+                          </span>
                           {confirmDeleteId !== r.id ? (
                             <button
+                              type="button"
                               onClick={() => setConfirmDeleteId(r.id)}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#EAC2BC] px-4 py-2.5 text-xs font-bold text-[#B23B3B] shadow-sm hover:bg-[#F3DAD6] transition-colors"
+                              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-white border border-[#FCA5A5] px-3.5 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FEE2E2] transition-colors"
                             >
-                              <Trash2 size={14} /> Delete
+                              <Trash2 size={14} /> Delete Review
                             </button>
                           ) : (
-                            <span className="inline-flex items-center gap-3 rounded-xl border border-[#EAC2BC] bg-[#F3DAD6] px-4 py-2 text-xs font-bold text-[#B23B3B] shadow-sm">
+                            <span className="inline-flex flex-wrap items-center gap-2 text-xs font-bold text-[#991B1B]">
                               <AlertTriangle size={14} /> Delete permanently?
-                              <div className="flex gap-1 ml-2">
-                                <button
-                                  disabled={deletingId === r.id}
-                                  onClick={() => deleteReview(r.id)}
-                                  className="rounded-lg bg-[#B23B3B] px-3 py-1 text-white hover:opacity-90 disabled:opacity-50"
-                                >
-                                  {deletingId === r.id ? "..." : "Yes"}
-                                </button>
-                                <button
-                                  onClick={() => setConfirmDeleteId(null)}
-                                  className="rounded-lg border border-[#EAC2BC] px-3 py-1 text-[#B23B3B] hover:bg-white"
-                                >
-                                  No
-                                </button>
-                              </div>
+                              <button
+                                type="button"
+                                disabled={deletingId === r.id}
+                                onClick={() => deleteReview(r.id)}
+                                className="min-h-[38px] rounded-lg bg-[#B91C1C] px-3.5 py-1 text-white hover:opacity-90 disabled:opacity-50"
+                              >
+                                {deletingId === r.id ? "..." : "Yes, delete"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="min-h-[38px] rounded-lg border border-[#FCA5A5] bg-white px-3 py-1 text-[#991B1B] hover:bg-white/80"
+                              >
+                                Cancel
+                              </button>
                             </span>
                           )}
                         </div>
@@ -2125,6 +2163,9 @@ function ReviewsManager({
           </>
         )}
       </div>
+
+      {/* Collapsible Insights Panel — Placed BELOW Review Queue */}
+      {showInsights && <InsightsPanel reviews={filteredBase} />}
 
       {showAddModal && (
         <ReviewFormModal
@@ -2218,69 +2259,65 @@ export default function ReviewsPage() {
 
   if (loadingAuth) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] text-[#B8862E]">
-        <Loader2 className="animate-spin" size={40} />
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0D2350] text-white">
+        <Loader2 className="animate-spin" size={36} />
       </div>
     );
   }
 
   if (!authenticated) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4 overflow-hidden">
-        <div
-          className="absolute inset-0 opacity-[0.04] pointer-events-none"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(0deg, transparent, transparent 27px, #B8862E 28px)",
-          }}
-        />
-        <div className="bg-[#F6F3EC] p-6 sm:p-10 rounded-2xl shadow-2xl max-w-sm w-[95%] sm:w-full relative border border-[#E6E0D2]">
-          <div className="absolute -top-9 left-1/2 -translate-x-1/2 h-16 w-16 bg-[#B8862E] rounded-full flex items-center justify-center border-4 border-[#14161F] shadow-xl">
-            <Lock className="text-white" size={26} />
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#F0F4FA] px-4 py-8 overflow-y-auto">
+        <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-lg max-w-sm w-full border border-[#DCE3ED]">
+          <div className="mx-auto mb-4 h-12 w-12 bg-[#12326B] rounded-xl flex items-center justify-center">
+            <Lock className="text-white" size={20} />
           </div>
-          <p className="text-center text-xs font-bold uppercase tracking-[0.25em] text-[#B8862E] mt-8">
-            Registrar Access
+          <p className="text-center text-xs font-bold uppercase tracking-[0.18em] text-[#B44209]">
+            GyanHub Staff Operations
           </p>
-          <h2 className="text-2xl sm:text-3xl font-serif font-bold text-center text-[#14161F] mt-1 mb-8">
-            Admin Sign In
-          </h2>
+          <h1 className="text-xl sm:text-2xl font-bold text-center text-[#111827] mt-1 mb-5">
+            Reviews Workspace Sign In
+          </h1>
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-[#857D6E] uppercase tracking-wider mb-2">
+              <label htmlFor="review-auth-user" className="block text-xs font-bold text-[#12326B] mb-1">
                 Username
               </label>
               <input
+                id="review-auth-user"
                 type="text"
                 autoComplete="username"
                 required
                 value={loginUsername}
                 onChange={(e) => setLoginUsername(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-semibold text-[#14161F] transition-colors"
+                className="w-full min-h-[48px] bg-[#F7F9FC] px-3.5 py-2.5 rounded-lg outline-none border border-[#DCE3ED] focus:border-[#12326B] font-semibold text-base sm:text-sm text-[#111827] transition-colors"
                 placeholder="Username"
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#857D6E] uppercase tracking-wider mb-2">
+              <label htmlFor="review-auth-pass" className="block text-xs font-bold text-[#12326B] mb-1">
                 Password
               </label>
               <input
+                id="review-auth-pass"
                 type="password"
+                autoComplete="current-password"
                 required
                 value={loginPass}
                 onChange={(e) => setLoginPass(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-semibold text-[#14161F] transition-colors"
+                className="w-full min-h-[48px] bg-[#F7F9FC] px-3.5 py-2.5 rounded-lg outline-none border border-[#DCE3ED] focus:border-[#12326B] font-semibold text-base sm:text-sm text-[#111827] transition-colors"
                 placeholder="Password"
               />
             </div>
             {loginError && (
-              <p className="text-[#B23B3B] text-xs font-bold text-center mt-2">
+              <p role="alert" className="text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2 text-xs font-bold text-center">
                 {loginError}
               </p>
             )}
             <button
               type="submit"
               disabled={submittingAuth}
-              className="w-full bg-[#14161F] hover:bg-[#22242F] disabled:opacity-50 text-white font-bold py-3.5 rounded-lg shadow-lg transition-all mt-4 tracking-wide"
+              className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] disabled:opacity-50 text-white font-bold py-3 rounded-lg transition-all text-sm"
             >
               {submittingAuth ? "Signing in..." : "Unlock Dashboard"}
             </button>
@@ -2355,21 +2392,22 @@ export default function ReviewsPage() {
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#F6F3EC] text-[#14161F] font-sans flex flex-col md:flex-row overflow-hidden">
+    <div className="fixed inset-0 z-[9999] bg-[#F7F9FC] text-[#111827] font-sans flex flex-col md:flex-row overflow-hidden">
       {/* Mobile Top Header */}
-      <div className="md:hidden flex items-center justify-between bg-[#14161F] text-white p-4 shrink-0 shadow-md relative z-40">
+      <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-4 py-2.5 shrink-0 shadow-md relative z-40">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold">
+          <div className="h-8 w-8 rounded bg-[#F26B1D] flex items-center justify-center text-white font-extrabold text-xs">
             GH
           </div>
-          <span className="font-serif font-bold">The Registrar</span>
+          <span className="font-bold text-sm">GyanHub Operations · Reviews</span>
         </div>
         <button
+          type="button"
           onClick={() => setIsSidebarOpen(true)}
-          aria-label="Open menu"
-          className="text-[#B4AF9F] p-2 -mr-2"
+          aria-label="Open staff navigation menu"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-white/90 hover:text-white rounded-lg hover:bg-white/10"
         >
-          <Menu size={24} />
+          <Menu size={22} />
         </button>
       </div>
 
@@ -2388,34 +2426,36 @@ export default function ReviewsPage() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed md:relative z-50 transform transition-transform duration-300 w-72 bg-[#14161F] text-[#B4AF9F] flex flex-col h-full overflow-y-auto no-scrollbar border-r border-black/30 shrink-0 ${
+        aria-label="Staff workspace navigation"
+        className={`fixed md:relative z-50 transform transition-transform duration-200 w-72 bg-[#0D2350] text-slate-200 flex flex-col h-full overflow-y-auto no-scrollbar border-r border-white/10 shrink-0 ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
-        <div className="p-8 flex items-center justify-between gap-4 md:justify-start">
-          <div className="flex items-center gap-4">
-            <div className="h-11 w-11 rounded-lg bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-lg shadow-lg">
+        <div className="p-6 flex items-center justify-between gap-4 md:justify-start border-b border-white/10">
+          <div className="flex items-center gap-3.5">
+            <div className="h-10 w-10 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-extrabold text-sm">
               GH
             </div>
             <div>
-              <p className="text-lg font-serif font-bold text-white tracking-tight leading-tight">
-                The Registrar
+              <p className="text-base font-bold text-white tracking-tight leading-tight">
+                GyanHub Operations
               </p>
-              <p className="text-xs uppercase font-bold tracking-[0.2em] text-[#B8862E]">
+              <p className="text-[11px] uppercase font-bold tracking-[0.14em] text-[#FFB082]">
                 Admin Ledger
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={() => setIsSidebarOpen(false)}
-            aria-label="Close menu"
-            className="md:hidden text-[#B4AF9F] hover:text-white"
+            aria-label="Close staff navigation menu"
+            className="md:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-white/80 hover:text-white rounded-lg hover:bg-white/10"
           >
-            <X size={24} />
+            <X size={22} />
           </button>
         </div>
 
-        <nav className="flex-1 px-4 space-y-1 mt-4 pb-10">
+        <nav className="flex-1 px-3 space-y-1 mt-3 pb-10">
           {navItems.map((item) => (
             <SidebarBtn
               key={item.key}
@@ -2428,26 +2468,26 @@ export default function ReviewsPage() {
           ))}
         </nav>
 
-        <div className="p-4 border-t border-white/10 shrink-0">
-          <p className="px-5 pb-2 text-xs text-[#9C9788] truncate">
+        <div className="p-3 border-t border-white/10 shrink-0">
+          <p className="px-4 pb-2 text-xs text-slate-400 truncate">
             Registrar session
           </p>
           <SidebarBtn
             icon={<LogOut size={18} />}
             label="Sign Out"
-            color="text-[#C97B6B] hover:bg-[#B23B3B]/10"
+            color="text-[#FCA5A5] hover:bg-white/10"
             onClick={handleLogout}
           />
         </div>
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-4 md:p-6 lg:p-10 h-full relative overflow-y-auto overflow-x-hidden">
+      <div className="flex-1 p-4 md:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden bg-[#F7F9FC]">
         <ReviewsManager
           supabase={supabase}
           onPendingCountChange={setPendingCount}
         />
-      </main>
+      </div>
     </div>
   );
 }

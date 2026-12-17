@@ -6,10 +6,29 @@ import Image from "next/image";
 import Link from "next/link";
 import { ensureGuestSession } from "@/lib/ensure-guest-session";
 import { createClient } from "@/lib/supabase/client";
+import { Modal, Logo } from "@/components/ui/learning-ui";
 import {
-  ArrowLeft, Lock, ShieldCheck, CheckCircle2, Info, User, Mail,
-  Phone, Loader2, UploadCloud, FileCheck, Receipt, GraduationCap,
-  FileText, Sparkles, PlayCircle, MessageCircle, Tag, Users
+  ArrowLeft,
+  Lock,
+  ShieldCheck,
+  CheckCircle2,
+  Info,
+  User,
+  Mail,
+  Phone,
+  Loader2,
+  UploadCloud,
+  FileCheck,
+  Receipt,
+  GraduationCap,
+  FileText,
+  Sparkles,
+  PlayCircle,
+  MessageCircle,
+  Tag,
+  Users,
+  AlertCircle,
+  Clock,
 } from "lucide-react";
 
 // --- TYPES ---
@@ -129,6 +148,52 @@ const normalizeOrderType = (orderType: string) => {
   }
 };
 
+function PreparingCheckoutSkeleton() {
+  return (
+    <div className="min-h-screen bg-[#F7F9FC] text-[#111827]">
+      <header className="bg-white border-b border-[#DCE3ED] px-4 md:px-8 h-16 flex items-center justify-between">
+        <Logo compact />
+        <div className="flex items-center gap-2 text-sm font-semibold text-[#12326B]">
+          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+          <span role="status" aria-live="polite">Preparing secure checkout…</span>
+        </div>
+      </header>
+      <div className="max-w-6xl mx-auto px-4 md:px-8 py-8">
+        <div className="mb-6">
+          <h1 className="text-xl font-bold text-[#111827]">Preparing secure checkout</h1>
+          <p className="text-sm text-[#5B6472] mt-1">
+            Verifying your order reference and authorized payment amount…
+          </p>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8" aria-hidden="true">
+          <div className="lg:col-span-7 space-y-6">
+            <div className="bg-white border border-[#DCE3ED] rounded-xl p-6 space-y-4">
+              <div className="h-5 w-44 rounded bg-[#E2E8F0] animate-pulse" />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="h-12 rounded-lg bg-[#EEF2F7] animate-pulse" />
+                <div className="h-12 rounded-lg bg-[#EEF2F7] animate-pulse" />
+              </div>
+              <div className="h-12 rounded-lg bg-[#EEF2F7] animate-pulse" />
+            </div>
+            <div className="bg-white border border-[#DCE3ED] rounded-xl p-6 space-y-4">
+              <div className="h-5 w-40 rounded bg-[#E2E8F0] animate-pulse" />
+              <div className="h-52 rounded-lg bg-[#EEF2F7] animate-pulse" />
+            </div>
+          </div>
+          <div className="lg:col-span-5">
+            <div className="bg-white border border-[#DCE3ED] rounded-xl p-6 space-y-4">
+              <div className="h-5 w-36 rounded bg-[#E2E8F0] animate-pulse" />
+              <div className="h-24 rounded-lg bg-[#EEF2F7] animate-pulse" />
+              <div className="h-16 rounded-lg bg-[#EEF2F7] animate-pulse" />
+              <div className="h-12 rounded-lg bg-[#E2E8F0] animate-pulse" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CheckoutContent() {
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -169,13 +234,29 @@ function CheckoutContent() {
   const urlEnrollmentId = searchParams.get("enrollment_id") || searchParams.get("enrollmentId") || null;
   const urlOrderId = searchParams.get("order_id") || searchParams.get("orderId") || null;
   const urlLeadId = searchParams.get("leads_id");
-  const orderSelector = urlOrderId ? "id=" + encodeURIComponent(urlOrderId) : urlEnrollmentId ? "enrollment_id=" + encodeURIComponent(urlEnrollmentId) : urlLeadId ? "leads_id=" + encodeURIComponent(urlLeadId) : "";
+  const orderSelector = urlOrderId
+    ? "id=" + encodeURIComponent(urlOrderId)
+    : urlEnrollmentId
+      ? "enrollment_id=" + encodeURIComponent(urlEnrollmentId)
+      : urlLeadId
+        ? "leads_id=" + encodeURIComponent(urlLeadId)
+        : "";
   const [resolvedId, setResolvedId] = useState<string | null>(null);
-  const checkoutQuery = new URLSearchParams({name:urlCourseName,mode:getModeFromUrl(urlType,requestType,orderTypeParam)}).toString();
+  const checkoutQuery = new URLSearchParams({
+    name: urlCourseName,
+    mode: getModeFromUrl(urlType, requestType, orderTypeParam),
+  }).toString();
   const [existingAmount, setExistingAmount] = useState<number | null>(null);
+  const [paymentPurpose, setPaymentPurpose] = useState<string>("Amount due now");
+  const [orderSummaryMeta, setOrderSummaryMeta] = useState<{
+    lockedPrice: number | null;
+    paidAmount: number;
+  }>({ lockedPrice: null, paidAmount: 0 });
   const [orderIssue, setOrderIssue] = useState("");
+  const [formError, setFormError] = useState<{ field?: string; message: string } | null>(null);
+  const [fileError, setFileError] = useState<string>("");
 
-  // FIELD LOCKING STATE: Lock it down if data came from URL OR if it gets pulled from Authenticated User profile
+  // FIELD LOCKING STATE
   const [isNameLocked, setIsNameLocked] = useState<boolean>(false);
   const [isEmailLocked, setIsEmailLocked] = useState<boolean>(false);
   const [isPhoneLocked, setIsPhoneLocked] = useState<boolean>(false);
@@ -183,7 +264,7 @@ function CheckoutContent() {
   // 2. DETERMINE ORDER MODE
   const [currentMode, setCurrentMode] = useState<OrderMode>("unknown");
 
-  // 3. BULLETPROOF FORM STATE
+  // 3. FORM STATE
   const [fullName, setFullName] = useState<string>(urlName || "");
   const [email, setEmail] = useState<string>(urlEmail || "");
   const [contactNumber, setContactNumber] = useState<string>(urlPhone || "");
@@ -201,10 +282,8 @@ function CheckoutContent() {
   const [serverOrderName, setServerOrderName] = useState("");
   const [signedIn, setSignedIn] = useState(false);
 
-
   // 6. INITIALIZATION & DATA FETCHING
   useEffect(() => {
-    // Skip only the exact URL update made by this checkout.
     if (recoveryQuery.current === currentQuery) {
       recoveryQuery.current = null;
       return;
@@ -222,15 +301,17 @@ function CheckoutContent() {
     const initializeCheckout = async () => {
       setIsFetchingData(true);
 
-      // Reset previous checkout information.
       setOrderIssue("");
+      setFormError(null);
+      setFileError("");
       setExistingAmount(null);
+      setPaymentPurpose("Amount due now");
+      setOrderSummaryMeta({ lockedPrice: null, paidAmount: 0 });
       setResolvedId(null);
       setServerOrderName("");
       setCurrentMode("unknown");
       setSignedIn(false);
 
-      // Reset contact information and field locks.
       setFullName(urlName || "");
       setEmail(urlEmail || "");
       setContactNumber(urlPhone || "");
@@ -239,7 +320,6 @@ function CheckoutContent() {
       setIsEmailLocked(false);
       setIsPhoneLocked(false);
 
-      // Reset previous checkout form state.
       setScreenshot(null);
       setAgreeRefund(false);
       setAgreePrivacy(false);
@@ -247,25 +327,20 @@ function CheckoutContent() {
       setFetchedTutorName(urlTutorName);
 
       try {
-        // Initialize a secure guest checkout session.
         await ensureGuestSession();
 
         if (cancelled) return;
 
-        // Check authentication without forcing Google login.
         const {
           data: { user },
         } = await supabase.auth.getUser();
 
         if (cancelled) return;
 
-        const verified = Boolean(
-          user?.email_confirmed_at && user.email
-        );
+        const verified = Boolean(user?.email_confirmed_at && user.email);
 
         setSignedIn(verified);
 
-        // Prefill verified account information when available.
         if (verified && user?.email) {
           setEmail(user.email);
           setIsEmailLocked(true);
@@ -275,15 +350,12 @@ function CheckoutContent() {
           }
 
           if (user.phone) {
-            setContactNumber(
-              user.phone.replace(/^\+977/, "")
-            );
+            setContactNumber(user.phone.replace(/^\+977/, ""));
           }
         }
 
         let determinedMode: OrderMode | null = null;
 
-        // Fetch server-authorized order information.
         const res = await fetch(
           orderSelector
             ? "/api/dashboard/order?" + orderSelector
@@ -302,7 +374,6 @@ function CheckoutContent() {
               ? "Too many requests. Please try again later."
               : "This order could not be opened. Please use the original booking browser or contact support."
           );
-
           return;
         }
 
@@ -310,11 +381,9 @@ function CheckoutContent() {
 
         if (cancelled) return;
 
-        // Retrieve complete details for an existing order.
         if (!orderSelector && order?.id) {
           const detail = await fetch(
-            "/api/dashboard/order?id=" +
-              encodeURIComponent(order.id),
+            "/api/dashboard/order?id=" + encodeURIComponent(order.id),
             {
               cache: "no-store",
               signal: controller.signal,
@@ -324,10 +393,7 @@ function CheckoutContent() {
           if (cancelled) return;
 
           if (!detail.ok) {
-            setOrderIssue(
-              "Unable to load existing order details."
-            );
-
+            setOrderIssue("Unable to load existing order details.");
             return;
           }
 
@@ -337,92 +403,62 @@ function CheckoutContent() {
         }
 
         if (!order || typeof order !== "object" || Array.isArray(order)) {
-          setOrderIssue(
-            "Invalid order information received. Please refresh."
-          );
-
+          setOrderIssue("Invalid order information received. Please refresh.");
           return;
         }
 
         setResolvedId(order.id ?? null);
         setServerOrderName(order.order_name || "");
+        setOrderSummaryMeta({
+          lockedPrice: Number.isFinite(Number(order.locked_price)) ? Number(order.locked_price) : null,
+          paidAmount: Number.isFinite(Number(order.paid_amount)) ? Number(order.paid_amount) : 0,
+        });
 
-        determinedMode = convertOrderType(
-          order.order_type
-        );
+        determinedMode = convertOrderType(order.order_type);
 
-        // Existing order contact information must remain locked.
         if (order.id) {
           setFullName(order.full_name || "");
           setEmail(order.email || "");
-
-          setContactNumber(
-            (order.whatsapp_number || "").replace(
-              /^\+977/,
-              ""
-            )
-          );
+          setContactNumber((order.whatsapp_number || "").replace(/^\+977/, ""));
 
           setIsNameLocked(true);
           setIsEmailLocked(true);
           setIsPhoneLocked(true);
         }
 
-        // Use server-authorized payment amounts only.
         if (order.id) {
           const policy = order.payment_policy;
 
           if (!policy) {
-            setOrderIssue(
-              "Unable to confirm payment details. Please refresh."
-            );
-
+            setOrderIssue("Unable to confirm payment details. Please refresh.");
             return;
           }
 
-          // Prevent duplicate payment proof submissions.
           if (policy.payment_pending) {
-            setOrderIssue(
-              "Your payment proof is already under review. Please do not pay again."
-            );
-
+            setOrderIssue("Your payment proof is already under review. Please do not pay again.");
             return;
           }
 
-          // Prevent payments against fully paid orders.
           if (policy.fully_paid) {
-            setOrderIssue(
-              "This order has already been fully paid."
-            );
-
+            setOrderIssue("This order has already been fully paid.");
             return;
           }
 
-          if (
-            !policy.can_pay ||
-            !Array.isArray(policy.allowed_amounts)
-          ) {
-            setOrderIssue(
-              "Payment is currently unavailable."
-            );
-
+          if (!policy.can_pay || !Array.isArray(policy.allowed_amounts)) {
+            setOrderIssue("Payment is currently unavailable.");
             return;
           }
 
           const wantsDeposit =
             paymentMode === "deposit" ||
-            (
-              !paymentMode &&
+            (!paymentMode &&
               policy.deposit_amount !== null &&
-              Number(urlPrice) === policy.deposit_amount
-            );
+              Number(urlPrice) === policy.deposit_amount);
 
-          // Do not silently switch a requested deposit to full payment.
           if (wantsDeposit && !policy.deposit_allowed) {
             setOrderIssue(
               "The booking deposit is no longer available for this order. If you have already made a payment, please do not pay again. Contact support to confirm your remaining payment."
             );
-
             return;
           }
 
@@ -431,23 +467,24 @@ function CheckoutContent() {
               ? Number(policy.deposit_amount)
               : Number(policy.full_amount);
 
-          // Confirm that the amount is permitted by the server.
           if (
             !Number.isFinite(amount) ||
             amount <= 0 ||
             !policy.allowed_amounts.includes(amount)
           ) {
-            setOrderIssue(
-              "Unable to confirm a valid payment amount."
-            );
-
+            setOrderIssue("Unable to confirm a valid payment amount.");
             return;
           }
 
           setExistingAmount(amount);
-
+          if (wantsDeposit && policy.deposit_allowed) {
+            setPaymentPurpose("Booking deposit (Due now)");
+          } else if (Number(order.paid_amount) > 0) {
+            setPaymentPurpose("Remaining balance (Due now)");
+          } else {
+            setPaymentPurpose("Full payment (Due now)");
+          }
         } else {
-          // New recording order: use server catalog pricing.
           const amount = Number(order.remaining_amount);
 
           if (
@@ -455,36 +492,21 @@ function CheckoutContent() {
             !Number.isFinite(amount) ||
             amount <= 0
           ) {
-            setOrderIssue(
-              "Unable to confirm the course price."
-            );
-
+            setOrderIssue("Unable to confirm the course price.");
             return;
           }
 
           setExistingAmount(amount);
+          setPaymentPurpose("Recording access fee (Full payment)");
         }
 
-        // Preserve the existing order-mode fallback.
-        if (
-          !determinedMode ||
-          determinedMode === "unknown"
-        ) {
-          determinedMode = getModeFromUrl(
-            urlType,
-            requestType,
-            orderTypeParam
-          );
+        if (!determinedMode || determinedMode === "unknown") {
+          determinedMode = getModeFromUrl(urlType, requestType, orderTypeParam);
         }
 
         setCurrentMode(determinedMode);
 
-        // Fetch additional tutor information when required.
-        if (
-          tutorId &&
-          !urlTutorName &&
-          determinedMode === "cv_phone"
-        ) {
+        if (tutorId && !urlTutorName && determinedMode === "cv_phone") {
           const { data } = await supabase
             .from("tutors")
             .select("name, full_name")
@@ -495,33 +517,22 @@ function CheckoutContent() {
           if (cancelled) return;
 
           if (data) {
-            setFetchedTutorName(
-              data.full_name ||
-              data.name ||
-              `Tutor #${tutorId}`
-            );
+            setFetchedTutorName(data.full_name || data.name || `Tutor #${tutorId}`);
           } else {
             setFetchedTutorName(`Tutor #${tutorId}`);
           }
         }
-
       } catch (error) {
-        // Ignore errors from cancelled or outdated requests.
         if (cancelled || controller.signal.aborted) {
           return;
         }
 
-        console.error(
-          "Error initializing checkout:",
-          error
-        );
+        console.error("Error initializing checkout:", error);
 
         setOrderIssue(
           "Unable to load your order details. If you have already made a payment, please do not pay again. Refresh your order status or contact support."
         );
-
       } finally {
-        // An outdated request must not change the current loading state.
         if (!cancelled) {
           setReadyQuery(currentQuery);
           setIsFetchingData(false);
@@ -531,12 +542,10 @@ function CheckoutContent() {
 
     void initializeCheckout();
 
-    // Cancel outdated requests when checkout dependencies change.
     return () => {
       cancelled = true;
       controller.abort();
     };
-
   }, [
     currentQuery,
     tutorId,
@@ -558,7 +567,6 @@ function CheckoutContent() {
     router,
   ]);
 
-
   // 7. CONFIGURE UI AND DATA BASED ON MODE
   const getOrderConfig = () => {
     const customPrice = existingAmount ?? 0;
@@ -566,78 +574,71 @@ function CheckoutContent() {
     switch (currentMode) {
       case "recording":
         return {
-          title: "Recording Video Access",
-          orderName: serverOrderName || urlCourseName || "Selected Course",
+          title: "Recording video access",
+          orderName: serverOrderName || urlCourseName || "Selected course",
           price: customPrice,
           dbOrderType: "recording",
-          icon: <PlayCircle className="w-5 h-5 text-indigo-600" />,
-          noticeIcon: <Info className="w-5 h-5 text-indigo-600 shrink-0" />,
-          noticeStyle: "bg-indigo-50/50 border-indigo-100 text-indigo-900",
-          notice: "Payment for recording access. You will receive an email shortly with details."
+          icon: <PlayCircle className="w-5 h-5 text-[#12326B] shrink-0" aria-hidden="true" />,
+          notice: "After staff verify your payment proof, access details are shared to your email and dashboard.",
         };
       case "course":
         return {
-          title: "Online Course Enrollment",
-          orderName: serverOrderName || urlCourseName || "Selected Course",
+          title: "Live online course enrollment",
+          orderName: serverOrderName || urlCourseName || "Selected course",
           price: customPrice,
           dbOrderType: "Online Course",
-          icon: <GraduationCap className="w-5 h-5 text-blue-600" />,
-          noticeIcon: <Info className="w-5 h-5 text-blue-600 shrink-0" />,
-          noticeStyle: "bg-blue-50/50 border-blue-100 text-blue-900",
-          notice: "Your enrollment is currently pending. Please complete your payment below to secure your spot."
+          icon: <GraduationCap className="w-5 h-5 text-[#12326B] shrink-0" aria-hidden="true" />,
+          notice: "Your enrollment is pending payment proof. Upload your transfer screenshot below to submit for verification.",
         };
       case "physical_course":
         return {
-          title: "Offline Course Seat Reservation",
-          orderName: serverOrderName || urlCourseName || "Selected Offline Course",
+          title: "Physical class seat reservation",
+          orderName: serverOrderName || urlCourseName || "Selected physical class",
           price: customPrice,
           dbOrderType: "Offline Course",
-          icon: <Users className="w-5 h-5 text-purple-600" />,
-          noticeIcon: <Info className="w-5 h-5 text-purple-600 shrink-0" />,
-          noticeStyle: "bg-purple-50/50 border-purple-100 text-purple-900",
-          notice: "Your seat reservation is currently pending. Complete the payment below to reserve."
+          icon: <Users className="w-5 h-5 text-[#12326B] shrink-0" aria-hidden="true" />,
+          notice: "Your seat reservation is pending payment proof. Upload your screenshot below to submit for review.",
         };
       case "badge":
         return {
-          title: "Verification Badge (1-Year)",
-          orderName: fullName || urlName || "Your Profile Verification",
+          title: "Verification badge (1-year)",
+          orderName: fullName || urlName || "Profile verification",
           dbOrderType: "Verification",
           price: customPrice,
-          icon: <Sparkles className="w-5 h-5 text-amber-600" />,
-          noticeIcon: <ShieldCheck className="w-5 h-5 text-amber-600 shrink-0" />,
-          noticeStyle: "bg-amber-50/50 border-amber-100 text-amber-900",
-          notice: "Your verification request has been received. Complete payment to activate your badge."
+          icon: <Sparkles className="w-5 h-5 text-[#B44209] shrink-0" aria-hidden="true" />,
+          notice: "Upload payment proof below so our team can review and activate your verification badge.",
         };
       case "cv_phone":
         return {
-          title: "CV & Contact Detail Unlock",
+          title: "CV & contact detail unlock",
           orderName: fetchedTutorName || urlCourseName || `Tutor #${tutorId || 'Unknown'}`,
           dbOrderType: "Tutoring",
           price: customPrice,
-          icon: <FileText className="w-5 h-5 text-emerald-600" />,
-          noticeIcon: <Info className="w-5 h-5 text-emerald-600 shrink-0" />,
-          noticeStyle: "bg-emerald-50/50 border-emerald-100 text-emerald-900",
-          notice: "Complete payment below to unlock this profile's complete CV and contact information."
+          icon: <FileText className="w-5 h-5 text-[#12326B] shrink-0" aria-hidden="true" />,
+          notice: "Upload payment proof below to unlock this profile's complete CV and contact details after verification.",
         };
       default:
         return {
-          title: "Secure Checkout",
-          orderName: serverOrderName || urlCourseName || "Selected Service",
+          title: "Secure checkout",
+          orderName: serverOrderName || urlCourseName || "Selected service",
           dbOrderType: "Unknown",
           price: customPrice,
-          icon: <Receipt className="w-5 h-5 text-slate-600" />,
-          noticeIcon: <Info className="w-5 h-5 text-slate-600 shrink-0" />,
-          noticeStyle: "bg-slate-50/50 border-slate-200 text-slate-800",
-          notice: "Please review your payment details before completing the checkout."
+          icon: <Receipt className="w-5 h-5 text-[#12326B] shrink-0" aria-hidden="true" />,
+          notice: "Review the payment amount and upload your payment proof below.",
         };
     }
   };
 
   const config = getOrderConfig();
-  const dbOrderType = normalizeOrderType(config.dbOrderType);
-  const amountInWords = config.price === 1000 ? "One Thousand Rupees" : config.price === 500 ? "Five Hundred Rupees" : `${config.price.toLocaleString()} Rupees`;
+  void normalizeOrderType(config.dbOrderType);
+  const amountInWords =
+    config.price === 1000
+      ? "One Thousand Rupees"
+      : config.price === 500
+        ? "Five Hundred Rupees"
+        : `NPR ${config.price.toLocaleString()}`;
 
-  // 8. BULLETPROOF VALIDATION CHECKS
+  // 8. VALIDATION CHECKS
   const safePhone = contactNumber || '';
   const safeEmail = email || '';
   const safeName = fullName || '';
@@ -646,18 +647,62 @@ function CheckoutContent() {
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeEmail);
   const isNameValid = safeName.trim().length > 2;
 
+  const isSubmitDisabled =
+    isUploading ||
+    showRecordingSuccess ||
+    !existingAmount ||
+    isFetchingData ||
+    !isNameValid ||
+    !isEmailValid ||
+    !isPhoneValid ||
+    !agreeRefund ||
+    !agreePrivacy ||
+    !screenshot;
+
   // 9. SUBMIT HANDLER
   const handleSubmit = async () => {
     if (submitting.current || showRecordingSuccess || readyQuery !== currentQuery) return;
     if (new URL(window.location.href).searchParams.toString() !== currentQuery) return;
-    if (orderIssue || !existingAmount || isFetchingData) { alert(orderIssue || "Please wait for the order details."); return; }
-    if (!isNameValid) { alert("Please enter your Full Name."); document.getElementById("fullName")?.focus(); return; }
-    if (!isEmailValid) { alert("Please enter a valid Email Address."); document.getElementById("email")?.focus(); return; }
-    if (!isPhoneValid) { alert("Please enter a valid Contact Number (at least 10 digits)."); document.getElementById("contactNumber")?.focus(); return; }
-    if (!screenshot) { alert("Please upload your payment screenshot."); document.getElementById("dropzone-file")?.focus(); return; }
-    if (!agreeRefund) { alert("Please agree to the Refund & Return Policy."); document.getElementById("agreeRefund")?.focus(); return; }
-    if (!agreePrivacy) { alert("Please agree to the User's Data Policy."); document.getElementById("agreePrivacy")?.focus(); return; }
-    if (currentMode === "unknown" && !urlOrderId) { alert("Invalid order type. Please restart the checkout process."); return; }
+    setFormError(null);
+
+    if (orderIssue || !existingAmount || isFetchingData) {
+      setFormError({ message: orderIssue || "Please wait for the order details to load." });
+      return;
+    }
+    if (!isNameValid) {
+      setFormError({ field: "fullName", message: "Please enter your full name (at least 3 characters)." });
+      document.getElementById("fullName")?.focus();
+      return;
+    }
+    if (!isEmailValid) {
+      setFormError({ field: "email", message: "Please enter a valid email address." });
+      document.getElementById("email")?.focus();
+      return;
+    }
+    if (!isPhoneValid) {
+      setFormError({ field: "contactNumber", message: "Please enter a valid contact number (at least 10 digits)." });
+      document.getElementById("contactNumber")?.focus();
+      return;
+    }
+    if (!screenshot) {
+      setFormError({ field: "dropzone-file", message: "Please upload your payment screenshot before completing the order." });
+      document.getElementById("dropzone-file")?.focus();
+      return;
+    }
+    if (!agreeRefund) {
+      setFormError({ field: "agreeRefund", message: "Please agree to the Refund & Return Policy." });
+      document.getElementById("agreeRefund")?.focus();
+      return;
+    }
+    if (!agreePrivacy) {
+      setFormError({ field: "agreePrivacy", message: "Please agree to the User Data & Privacy Policy." });
+      document.getElementById("agreePrivacy")?.focus();
+      return;
+    }
+    if (currentMode === "unknown" && !urlOrderId) {
+      setFormError({ message: "Invalid order type. Please restart the checkout process from the course page." });
+      return;
+    }
 
     const generation = checkoutGeneration.current;
     let expectedHref = window.location.href;
@@ -713,16 +758,20 @@ function CheckoutContent() {
       );
       if (!isCurrent()) return;
       if (!res.ok) {
-        setOrderIssue(res.status === 409
-          ? "Your payment amount or order status has changed. Please check your order status. If you have already paid, do not pay again."
-          : "We could not confirm your payment proof submission. Please check your order status or contact support before retrying.");
+        setOrderIssue(
+          res.status === 409
+            ? "Your payment amount or order status has changed. Please check your order status. If you have already paid, do not pay again."
+            : "We could not confirm your payment proof submission. Please check your order status or contact support before retrying."
+        );
         return;
       }
       setShowRecordingSuccess(true);
     } catch (error) {
       if (!isCurrent()) return;
       console.error("Error processing order:", error);
-      setOrderIssue("We could not confirm your order submission. If you have already paid, please do not pay again. Check your order status or contact support.");
+      setOrderIssue(
+        "We could not confirm your order submission. If you have already paid, please do not pay again. Check your order status or contact support."
+      );
     } finally {
       if (mounted.current && checkoutGeneration.current === generation) {
         submitting.current = false;
@@ -731,124 +780,164 @@ function CheckoutContent() {
     }
   };
 
-
-    if (isFetchingData || readyQuery !== currentQuery) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-blue-600 mx-auto mb-4" />
-
-          <h2 className="text-lg font-semibold text-slate-900">
-            Preparing Secure Checkout
-          </h2>
-
-          <p className="text-sm text-slate-500 mt-2">
-            Please wait while we verify your order and payment details.
-          </p>
-        </div>
-      </div>
-    );
+  if (isFetchingData || readyQuery !== currentQuery) {
+    return <PreparingCheckoutSkeleton />;
   }
-    if (orderIssue) {
+
+  const displayOrderRef = resolvedId || urlOrderId;
+
+  if (orderIssue) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#F7F9FC] flex items-center justify-center p-4 sm:p-6">
         <section
           role="alert"
-          className="bg-white border border-slate-200 rounded-2xl shadow-sm p-8 max-w-md w-full text-center"
+          className="bg-white border border-[#DCE3ED] rounded-xl shadow-sm p-6 sm:p-8 max-w-md w-full space-y-5"
         >
-          <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-5">
-            <Info className="w-7 h-7" />
+          <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#EEF2F7]">
+            <Logo compact />
+            {displayOrderRef && (
+              <span className="text-xs font-mono text-[#5B6472] bg-[#F7F9FC] border border-[#DCE3ED] px-2.5 py-1 rounded select-all break-all">
+                Ref: {displayOrderRef.slice(0, 12)}…
+              </span>
+            )}
           </div>
 
-          <h2 className="text-xl font-bold text-slate-900 mb-3">
-            Order Status
-          </h2>
-
-          <p className="text-sm text-slate-600 leading-relaxed mb-5">
-            {orderIssue}
-          </p>
-
-          <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 text-sm text-amber-900 mb-6">
-            If you have already made a payment,
-            please do not pay again.
-            Contact our support team with your
-            payment screenshot if assistance is needed.
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#12326B] bg-[#EEF4FD] border border-[#BFDBFE] px-3 py-1 rounded-md">
+              <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Order status update</span>
+            </div>
+            <h1 className="text-xl font-bold text-[#111827]">Order status</h1>
+            {displayOrderRef && (
+              <p className="text-xs font-mono text-[#5B6472] select-all break-all">
+                Order ID: {displayOrderRef}
+              </p>
+            )}
           </div>
 
-          <button
-            onClick={() => window.location.reload()}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl mb-3"
-          >
-            Refresh Order Status
-          </button>
+          <p className="text-sm text-[#374151] leading-relaxed">{orderIssue}</p>
 
-          <a
-            href="https://wa.me/9763695665"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full bg-emerald-50 text-emerald-700 font-semibold py-3 rounded-xl flex items-center justify-center gap-2 mb-3"
-          >
-            <MessageCircle className="w-5 h-5" />
-            Contact Support
-          </a>
+          <div className="bg-[#FFF7ED] border border-[#FED7AA] rounded-lg p-4 text-sm text-[#9A3412] leading-relaxed">
+            If you have already transferred payment, please do not pay again. Share your screenshot with our support team to verify your record.
+          </div>
 
-          <button
-            onClick={() => router.replace("/")}
-            className="w-full text-slate-600 font-semibold py-3"
-          >
-            Return to Home
-          </button>
+          <div className="flex flex-col gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] text-white font-semibold py-3 px-4 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+            >
+              Refresh order status
+            </button>
+
+            <a
+              href="https://wa.me/9763695665"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[48px] bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] font-semibold py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+            >
+              <MessageCircle className="w-4 h-4" aria-hidden="true" />
+              <span>Contact support on WhatsApp</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={() => router.replace("/")}
+              className="w-full min-h-[44px] text-[#12326B] underline underline-offset-4 hover:text-[#0C2350] font-medium py-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+            >
+              Return to Home
+            </button>
+          </div>
         </section>
       </div>
     );
   }
-  return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-20 relative selection:bg-blue-100">
-      <a
-        href="https://wa.me/9763695665"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="fixed bottom-6 right-6 z-50 flex items-center gap-2 bg-emerald-500 text-white px-4 py-3 rounded-full shadow-lg hover:shadow-xl hover:bg-emerald-600 transition-all font-semibold group border border-emerald-400"
-      >
-        <MessageCircle className="w-5 h-5" />
-        <span className="hidden sm:inline">Immediate Support</span>
-      </a>
 
-      {/* ADDED: id="local-checkout-header" to protect it from the global hiding CSS */}
-      <header id="local-checkout-header" className="bg-white border-b border-slate-200 px-4 py-3 md:px-8 flex items-center justify-between sticky top-0 z-40">
+  return (
+    <div className="min-h-screen bg-[#F7F9FC] text-[#111827] pb-16">
+      {/* FOCUSED CHECKOUT HEADER */}
+      <header
+        id="local-checkout-header"
+        className="bg-white border-b border-[#DCE3ED] px-4 md:px-8 h-16 flex items-center justify-between sticky top-0 z-40"
+      >
         <button
-  type="button"
-  disabled={isUploading}
-  onClick={() => {
-    if (!submitting.current) {
-      router.back();
-    }
-  }}
-  className="flex items-center gap-2 text-slate-500 hover:text-slate-900 transition-colors group disabled:opacity-50 disabled:cursor-not-allowed"
->
-          <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-          <span className="font-medium text-sm">Back</span>
+          type="button"
+          disabled={isUploading}
+          onClick={() => {
+            if (!submitting.current) {
+              router.back();
+            }
+          }}
+          className="inline-flex items-center gap-2 min-h-[44px] pr-3 text-[#12326B] hover:text-[#0C2350] font-semibold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 rounded-md"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          <span>Back</span>
         </button>
-        <div className="flex items-center gap-1.5 text-slate-700">
-          <Lock className="w-4 h-4 text-emerald-600" />
-          <span className="font-semibold text-sm">Secure Checkout</span>
+
+        <div className="flex items-center gap-2 text-[#111827]">
+          <Lock className="w-4 h-4 text-[#166534]" aria-hidden="true" />
+          <span className="font-semibold text-sm">GyanHub Secure Checkout</span>
         </div>
-        <div className="w-16"></div>
+
+        <div className="w-14 hidden sm:block" aria-hidden="true" />
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 md:px-8 pt-6 md:pt-10">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+      <div className="max-w-6xl mx-auto px-4 md:px-8 pt-6 md:pt-8">
+        {/* PAGE TITLE & MOBILE AMOUNT SUMMARY STRIP */}
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+          <div>
+            <p className="gh-eyebrow mb-1">{config.title}</p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] tracking-tight">
+              Submit payment proof
+            </h1>
+          </div>
+          {displayOrderRef && (
+            <p className="text-xs font-mono text-[#5B6472] select-all break-all">
+              Order ref: {displayOrderRef}
+            </p>
+          )}
+        </div>
 
+        {/* MOBILE TOP SUMMARY CARD (Shows course & exact purpose/amount BEFORE contacts on phones) */}
+        <div className="lg:hidden mb-6 bg-[#12326B] text-white rounded-xl p-5 space-y-3 border border-[#0C2350]">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#FDBA74]">
+                {paymentPurpose}
+              </p>
+              <p className="text-base font-bold text-white break-words mt-0.5">{config.orderName}</p>
+            </div>
+            <span className="text-xl font-bold text-white gh-num shrink-0">
+              NPR {config.price.toLocaleString()}
+            </span>
+          </div>
+          {orderSummaryMeta.lockedPrice && orderSummaryMeta.lockedPrice > config.price && (
+            <p className="text-xs text-[#CBD5E1] pt-2 border-t border-white/15 gh-num">
+              Full fee: NPR {orderSummaryMeta.lockedPrice.toLocaleString()}
+              {orderSummaryMeta.paidAmount > 0
+                ? ` · Verified paid: NPR ${orderSummaryMeta.paidAmount.toLocaleString()}`
+                : ""}
+            </p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* LEFT COLUMN: CONTACTS + PAYMENT QR & UPLOAD */}
           <div className="lg:col-span-7 space-y-6">
-
-            <section className="bg-white p-5 sm:p-6 md:p-8 rounded-2xl border border-slate-200 shadow-sm">
-              <div className="flex justify-between items-center mb-5">
-                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                  <User className="w-5 h-5 text-blue-600" /> Contact Information
+            {/* CONTACT INFORMATION */}
+            <section
+              aria-labelledby="checkout-contact-heading"
+              className="bg-white p-5 sm:p-6 md:p-7 rounded-xl border border-[#DCE3ED]"
+            >
+              <div className="flex flex-wrap justify-between items-center gap-2 mb-5 pb-4 border-b border-[#EEF2F7]">
+                <h2 id="checkout-contact-heading" className="text-lg font-bold text-[#111827] flex items-center gap-2">
+                  <User className="w-5 h-5 text-[#12326B]" aria-hidden="true" />
+                  <span>Contact information</span>
                 </h2>
                 {(isNameLocked || isEmailLocked || isPhoneLocked) && (
-                  <span className="text-[10px] uppercase tracking-wider font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded-md flex items-center gap-1">
-                    <Lock className="w-3 h-3" /> Details Locked
+                  <span className="text-xs font-semibold text-[#12326B] bg-[#EEF4FD] border border-[#DCE3ED] px-2.5 py-1 rounded-md inline-flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Read-only · from booking</span>
                   </span>
                 )}
               </div>
@@ -856,313 +945,458 @@ function CheckoutContent() {
               <div className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label htmlFor="fullName" className="block text-sm font-medium text-slate-700 mb-1.5">Full Name <span className="text-red-500">*</span></label>
-                    <div className={`flex items-center border border-slate-200 rounded-xl transition-all overflow-hidden ${isNameLocked ? 'bg-slate-50 cursor-not-allowed' : 'bg-white focus-within:ring-2 focus-within:ring-blue-100 focus-within:border-blue-400'}`}>
-                      <div className="pl-4 text-slate-400"><User className="w-4 h-4" /></div>
+                    <label htmlFor="fullName" className="block text-sm font-semibold text-[#111827] mb-1.5">
+                      Full name <span className="text-[#B44209]" aria-hidden="true">*</span>
+                    </label>
+                    <div
+                      className={`flex items-center border rounded-lg transition-colors focus-within:ring-2 focus-within:ring-[#12326B] focus-within:ring-offset-2 ${
+                        isNameLocked
+                          ? "bg-[#F7F9FC] border-[#DCE3ED]"
+                          : "bg-white border-[#CBD5E1] hover:border-[#94A3B8]"
+                      }`}
+                    >
+                      <span className="pl-3.5 text-[#5B6472]" aria-hidden="true">
+                        <User className="w-4 h-4" />
+                      </span>
                       <input
                         id="fullName"
                         type="text"
+                        autoComplete="name"
                         value={fullName}
                         onChange={(e) => !isNameLocked && setFullName(e.target.value)}
-                        placeholder="John Doe"
+                        placeholder="e.g. Aarav Shrestha"
                         readOnly={isNameLocked || isUploading || showRecordingSuccess}
-                        className={`w-full px-3 py-2.5 outline-none bg-transparent font-medium placeholder:text-slate-400 ${isNameLocked ? 'text-slate-500 cursor-not-allowed' : 'text-slate-900'}`}
+                        aria-readonly={isNameLocked || undefined}
+                        className="w-full min-h-[48px] px-3 pr-4 py-2.5 text-base outline-none bg-transparent font-medium text-[#111827] placeholder:text-[#9CA3AF]"
                       />
-                      {isNameLocked && <div className="pr-4 text-slate-400"><Lock className="w-4 h-4" /></div>}
                     </div>
                   </div>
+
                   <div>
-                    <label htmlFor="email" className="block text-sm font-medium text-slate-700 mb-1.5">Email Address <span className="text-red-500">*</span></label>
-                    <div className={`flex items-center border border-slate-200 rounded-xl transition-all overflow-hidden ${isEmailLocked ? 'bg-slate-50 cursor-not-allowed' : 'bg-white focus-within:ring-2 focus-within:ring-blue-100 focus-within:border-blue-400'}`}>
-                      <div className="pl-4 text-slate-400"><Mail className="w-4 h-4" /></div>
+                    <label htmlFor="email" className="block text-sm font-semibold text-[#111827] mb-1.5">
+                      Email address <span className="text-[#B44209]" aria-hidden="true">*</span>
+                    </label>
+                    <div
+                      className={`flex items-center border rounded-lg transition-colors focus-within:ring-2 focus-within:ring-[#12326B] focus-within:ring-offset-2 ${
+                        isEmailLocked
+                          ? "bg-[#F7F9FC] border-[#DCE3ED]"
+                          : "bg-white border-[#CBD5E1] hover:border-[#94A3B8]"
+                      }`}
+                    >
+                      <span className="pl-3.5 text-[#5B6472]" aria-hidden="true">
+                        <Mail className="w-4 h-4" />
+                      </span>
                       <input
                         id="email"
                         type="email"
+                        autoComplete="email"
                         value={email}
                         onChange={(e) => !isEmailLocked && setEmail(e.target.value)}
                         placeholder="you@example.com"
                         readOnly={isEmailLocked || isUploading || showRecordingSuccess}
-                        className={`w-full px-3 py-2.5 outline-none bg-transparent font-medium placeholder:text-slate-400 ${isEmailLocked ? 'text-slate-500 cursor-not-allowed' : 'text-slate-900'}`}
+                        aria-readonly={isEmailLocked || undefined}
+                        className="w-full min-h-[48px] px-3 pr-6 py-2.5 text-base outline-none bg-transparent font-medium text-[#111827] placeholder:text-[#9CA3AF]"
                       />
-                      {isEmailLocked && <div className="pr-4 text-slate-400"><Lock className="w-4 h-4" /></div>}
                     </div>
                   </div>
                 </div>
+
                 <div>
-                  <label htmlFor="contactNumber" className="block text-sm font-medium text-slate-700 mb-1.5">Contact Number <span className="text-red-500">*</span></label>
-                  <div className={`flex items-center border border-slate-200 rounded-xl transition-all overflow-hidden ${isPhoneLocked ? 'bg-slate-50 cursor-not-allowed' : 'bg-white focus-within:ring-2 focus-within:ring-blue-100 focus-within:border-blue-400'}`}>
-                    <span className={`flex items-center gap-1.5 px-3 py-2.5 border-r border-slate-200 font-medium ${isPhoneLocked ? 'text-slate-400 bg-slate-100' : 'text-slate-500 bg-slate-50'}`}>
-                      <Phone className="w-4 h-4" /> +977
+                  <label htmlFor="contactNumber" className="block text-sm font-semibold text-[#111827] mb-1.5">
+                    Contact / WhatsApp number <span className="text-[#B44209]" aria-hidden="true">*</span>
+                  </label>
+                  <div
+                    className={`flex items-stretch border rounded-lg transition-colors focus-within:ring-2 focus-within:ring-[#12326B] focus-within:ring-offset-2 ${
+                      isPhoneLocked
+                        ? "bg-[#F7F9FC] border-[#DCE3ED]"
+                        : "bg-white border-[#CBD5E1] hover:border-[#94A3B8]"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 px-3.5 border-r border-[#DCE3ED] font-semibold text-sm text-[#111827] bg-[#F7F9FC] rounded-l-lg gh-num shrink-0">
+                      <Phone className="w-4 h-4 text-[#12326B]" aria-hidden="true" />
+                      +977
                     </span>
                     <input
                       id="contactNumber"
                       type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
                       value={contactNumber}
                       onChange={(e) => !isPhoneLocked && setContactNumber(e.target.value)}
                       placeholder="98XXXXXXXX"
                       readOnly={isPhoneLocked || isUploading || showRecordingSuccess}
-                      className={`w-full px-3 py-2.5 outline-none bg-transparent font-medium placeholder:text-slate-400 ${isPhoneLocked ? 'text-slate-500 cursor-not-allowed' : 'text-slate-900'}`}
+                      aria-readonly={isPhoneLocked || undefined}
+                      className="w-full min-h-[48px] px-3 pr-4 py-2.5 text-base outline-none bg-transparent font-medium text-[#111827] placeholder:text-[#9CA3AF] gh-num"
                     />
-                    {isPhoneLocked && <div className="pr-4 text-slate-400"><Lock className="w-4 h-4" /></div>}
                   </div>
                 </div>
               </div>
             </section>
 
-            <section className="bg-white p-5 sm:p-6 md:p-8 rounded-2xl border border-slate-200 shadow-sm">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-emerald-600" /> Payment Method
+            {/* PAYMENT METHOD & PROOF UPLOAD */}
+            <section
+              aria-labelledby="checkout-payment-heading"
+              className="bg-white p-5 sm:p-6 md:p-7 rounded-xl border border-[#DCE3ED]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-5 pb-4 border-b border-[#EEF2F7]">
+                <h2 id="checkout-payment-heading" className="text-lg font-bold text-[#111827] flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-[#166534]" aria-hidden="true" />
+                  <span>Payment method & proof</span>
                 </h2>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md w-fit">
-                  <Lock className="w-3.5 h-3.5" /> Secure Checkout
+                <span className="text-xs font-semibold text-[#166534] bg-[#DCFCE7] border border-[#BBF7D0] px-2.5 py-1 rounded-md">
+                  Fonepay QR transfer
+                </span>
+              </div>
+
+              {/* QR + ADJACENT RECIPIENT / DEPOSIT DETAILS */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-center border border-[#DCE3ED] bg-[#F7F9FC] rounded-xl p-5">
+                <div className="flex flex-col items-center justify-center bg-white border border-[#DCE3ED] rounded-lg p-3">
+                  <Image
+                    src="https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/Bank%20QR.jpg"
+                    alt="GyanHub Fonepay QR code"
+                    width={220}
+                    height={220}
+                    className="w-full max-w-[200px] h-auto object-contain"
+                  />
                 </div>
-              </div>
-
-              <div className="border border-emerald-100 bg-emerald-50/30 rounded-xl p-5 relative overflow-hidden flex flex-col items-center justify-center text-center">
-                <p className="text-sm font-medium text-slate-600 mb-3">Scan QR to pay securely via Fonepay</p>
-                <Image
-                  src="https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/Bank%20QR.jpg"
-                  alt="Fonepay Accepted Here"
-                  width={240}
-                  height={240}
-                  className="w-full max-w-[240px] h-auto object-contain mix-blend-multiply opacity-90"
-                />
-              </div>
-
-              <div className="mt-6">
-                <div className="bg-blue-50/50 border border-blue-100 p-4 rounded-xl leading-relaxed mb-5 flex gap-3">
-                  <Info className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
-                  <p className="text-sm text-slate-700 font-medium">
-                    You have to deposit <strong className="text-slate-900">{amountInWords}</strong> and upload a screenshot below. Payment will be verified and the service activated within 24 hours. Support: <strong className="text-blue-600">9763695665</strong>.
+                <div className="space-y-3 text-sm">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#5B6472]">
+                      {paymentPurpose}
+                    </p>
+                    <p className="text-2xl font-bold text-[#12326B] gh-num mt-0.5">
+                      NPR {config.price.toLocaleString()}
+                    </p>
+                  </div>
+                  <p className="text-[#374151] leading-relaxed">
+                    Scan this Fonepay QR to transfer <strong className="text-[#111827]">{amountInWords}</strong>, then upload your payment screenshot below. Verification completes within 24 hours.
                   </p>
-                </div>
-
-                <label className="block text-sm font-semibold text-slate-800 mb-2">Upload Payment Screenshot <span className="text-red-500">*</span></label>
-                <div className="flex items-center justify-center w-full">
-                  <label htmlFor="dropzone-file" className={`flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-xl cursor-pointer transition-all duration-200 ${screenshot ? 'border-emerald-400 bg-emerald-50/50 hover:bg-emerald-50' : 'border-slate-300 bg-slate-50/50 hover:bg-slate-50'}`}>
-                    <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                      {screenshot ? (
-                        <>
-                          <FileCheck className="w-8 h-8 text-emerald-500 mb-2" />
-                          <p className="text-sm text-emerald-700 font-semibold">{screenshot.name}</p>
-                          <p className="text-xs text-emerald-600/70 mt-1 font-medium">Click to change file</p>
-                        </>
-                      ) : (
-                        <>
-                          <UploadCloud className="w-8 h-8 text-slate-400 mb-2" />
-                          <p className="mb-1 text-sm text-slate-600"><span className="font-semibold text-blue-600">Click to upload</span> or drag and drop</p>
-                          <p className="text-xs text-slate-400 font-medium">PNG, JPG or JPEG (Will be compressed automatically)</p>
-                        </>
-                      )}
-                    </div>
-                    <input
-                      id="dropzone-file" type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
-                      disabled={isUploading || showRecordingSuccess}
-onChange={(e) => {
-  const file = e.target.files?.[0];
-
-  if (!file) return;
-
-  if (
-    !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-    file.size <= 0 ||
-    file.size > 15_000_000
-  ) {
-    alert("Please select a valid JPG, PNG or WebP image under 15 MB.");
-    e.target.value = "";
-    setScreenshot(null);
-    return;
-  }
-
-  setScreenshot(file);
-}}
-                    />
-                  </label>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          <div className="lg:col-span-5">
-            <div className="sticky top-20 bg-white p-5 sm:p-6 md:p-8 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-5">
-
-              <h2 className="text-lg font-bold pb-3 border-b border-slate-100 text-slate-900 flex items-center gap-2">
-                <Receipt className="w-5 h-5 text-blue-600" /> Order Summary
-              </h2>
-
-              <div className="bg-slate-50 border border-slate-100 rounded-xl p-5 space-y-4">
-
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-slate-500 text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5" /> Order Type
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {config.icon}
-                    <span className="text-slate-900 font-bold text-base leading-tight">
-                      {config.title}
-                    </span>
+                  <div className="pt-2 border-t border-[#DCE3ED]">
+                    <p className="text-xs text-[#5B6472] mb-2">Need help with this transfer?</p>
+                    <a
+                      href="https://wa.me/9763695665"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-lg bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] font-semibold text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+                    >
+                      <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>WhatsApp support · 9763695665</span>
+                    </a>
                   </div>
                 </div>
-
-                <div className="w-full h-px bg-slate-200"></div>
-
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-slate-500 text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5" /> Reference Name
-                  </span>
-                  {isFetchingData ? (
-                    <div className="flex items-center gap-2 text-slate-500">
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span className="text-sm font-medium">Loading data...</span>
-                    </div>
-                  ) : (
-                    <div className="text-slate-800 font-semibold text-sm whitespace-normal break-words leading-tight">
-                      {config.orderName}
-                    </div>
-                  )}
-                </div>
               </div>
 
-              {currentMode === 'recording' && !urlOrderId && (
-                <div className="bg-slate-50 border border-slate-100 p-4 rounded-xl flex gap-3 mb-1">
-                  <GraduationCap className="w-5 h-5 text-slate-600 shrink-0" />
-                  <p className="text-sm font-medium text-slate-700 leading-snug">
-                    You will be added to Google Classroom where you will find all class recordings and study materials after payment verification.
-                  </p>
-                </div>
-              )}
+              {/* KEYBOARD-ACCESSIBLE PROOF UPLOAD */}
+              <div className="mt-6 space-y-2">
+                <span className="block text-sm font-semibold text-[#111827]">
+                  Upload payment screenshot <span className="text-[#B44209]" aria-hidden="true">*</span>
+                </span>
+                <p id="proof-upload-rules" className="text-xs text-[#5B6472]">
+                  Accepted formats: JPG, PNG, or WebP · Maximum file size: 15 MB (automatically compressed to WebP before sending).
+                </p>
 
-              {(currentMode !== 'recording' || urlOrderId) && (
-                <div className={`border rounded-xl p-4 flex gap-3 ${config.noticeStyle}`}>
-                  {config.noticeIcon}
-                  <p className="text-sm leading-relaxed font-medium">{config.notice}</p>
-                </div>
-              )}
-
-              <div className="pt-1">
-                <div className="flex items-center justify-between mb-5 bg-slate-50 p-4 rounded-xl border border-slate-100">
-                  <span className="text-slate-600 font-semibold">{urlOrderId ? "Amount Due Now" : "Total Amount"}</span>
-                  <span className="text-xl font-bold text-slate-900 tracking-tight">
-                    Rs. {config.price.toLocaleString()}
-                  </span>
-                </div>
-
-                <div className="space-y-3 mb-6">
-                  <label htmlFor="agreeRefund" className="flex items-start gap-2.5 cursor-pointer group">
-                    <div className="relative flex items-center justify-center mt-0.5">
-                      <input
-  id="agreeRefund"
-  type="checkbox"
-  checked={agreeRefund}
-  disabled={isUploading || showRecordingSuccess}
-  onChange={(e) => setAgreeRefund(e.target.checked)}
-  className="peer w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
-/>
-</div>
-                    <span className="text-sm text-slate-600 leading-snug group-hover:text-slate-800 transition-colors font-medium">
-                      I have read and agree to the <Link href="/company/refund" className="text-blue-600 hover:text-blue-700 hover:underline font-semibold" target="_blank">Refund & Return Policy</Link>.
-                    </span>
-                  </label>
-                  <label htmlFor="agreePrivacy" className="flex items-start gap-2.5 cursor-pointer group">
-                    <div className="relative flex items-center justify-center mt-0.5">
-                      <input
-  id="agreePrivacy"
-  type="checkbox"
-  checked={agreePrivacy}
-  disabled={isUploading || showRecordingSuccess}
-  onChange={(e) => setAgreePrivacy(e.target.checked)}
-  className="peer w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
-/>
- </div>
-                    <span className="text-sm text-slate-600 leading-snug group-hover:text-slate-800 transition-colors font-medium">
-                      I have read and agree to the <Link href="/company/privacy-policy" className="text-blue-600 hover:text-blue-700 hover:underline font-semibold" target="_blank">User's data policy</Link>.
-                    </span>
-                  </label>
-                </div>
-
-                <button
-                  disabled={
-                    isUploading || showRecordingSuccess || !existingAmount ||
-                    isFetchingData ||
-                    !isNameValid ||
-                    !isEmailValid ||
-                    !isPhoneValid ||
-                    !agreeRefund ||
-                    !agreePrivacy ||
-                    !screenshot
-                  }
-                  onClick={handleSubmit}
-                  className={`w-full py-3.5 rounded-xl font-semibold text-base transition-all flex justify-center items-center gap-2 ${
-                    (
-                      isUploading || showRecordingSuccess || !existingAmount ||
-                      isFetchingData ||
-                      !isNameValid ||
-                      !isEmailValid ||
-                      !isPhoneValid ||
-                      !agreeRefund ||
-                      !agreePrivacy ||
-                      !screenshot
-                    )
-                      ? "bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200"
-                      : "bg-blue-600 text-white hover:bg-blue-700 shadow-sm hover:shadow-md"
+                <label
+                  htmlFor="dropzone-file"
+                  className={`relative flex flex-col items-center justify-center w-full min-h-[140px] px-4 py-6 border-2 border-dashed rounded-xl cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#12326B] focus-within:ring-offset-2 ${
+                    fileError
+                      ? "border-[#B91C1C] bg-[#FEF2F2]"
+                      : screenshot
+                        ? "border-[#166534] bg-[#ECFDF5]"
+                        : "border-[#94A3B8] bg-[#F7F9FC] hover:bg-[#EEF4FD] hover:border-[#12326B]"
                   }`}
                 >
-                  {isUploading ? <><Loader2 className="w-5 h-5 animate-spin" /> Processing...</> : <><Lock className="w-4 h-4" /> Complete Order</>}
-                </button>
+                  <input
+                    id="dropzone-file"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    aria-describedby={fileError ? "proof-upload-error proof-upload-rules" : "proof-upload-rules"}
+                    aria-invalid={Boolean(fileError)}
+                    className="sr-only"
+                    disabled={isUploading || showRecordingSuccess}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      setFileError("");
+                      if (!file) return;
+
+                      if (
+                        !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+                        file.size <= 0 ||
+                        file.size > 15_000_000
+                      ) {
+                        setFileError("Please select a valid JPG, PNG, or WebP image under 15 MB.");
+                        e.target.value = "";
+                        setScreenshot(null);
+                        return;
+                      }
+
+                      setScreenshot(file);
+                      if (formError?.field === "dropzone-file") setFormError(null);
+                    }}
+                  />
+                  {screenshot ? (
+                    <div className="text-center space-y-1">
+                      <FileCheck className="w-8 h-8 text-[#166534] mx-auto" aria-hidden="true" />
+                      <p className="text-sm font-semibold text-[#14532D] break-all">{screenshot.name}</p>
+                      <p className="text-xs text-[#166534] font-medium">
+                        File ready · Activate again to choose a different image
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="text-center space-y-1.5">
+                      <UploadCloud className="w-8 h-8 text-[#12326B] mx-auto" aria-hidden="true" />
+                      <p className="text-sm text-[#111827] font-semibold">
+                        Choose payment screenshot
+                      </p>
+                      <p className="text-xs text-[#5B6472]">
+                        JPG, PNG, or WebP · up to 15 MB
+                      </p>
+                    </div>
+                  )}
+                </label>
+
+                {fileError && (
+                  <p id="proof-upload-error" role="alert" className="flex items-center gap-1.5 text-sm font-medium text-[#B91C1C]">
+                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{fileError}</span>
+                  </p>
+                )}
+              </div>
+            </section>
+          </div>
+
+          {/* RIGHT COLUMN: ORDER SUMMARY, POLICIES & SUBMIT */}
+          <aside className="lg:col-span-5 lg:sticky lg:top-20">
+            <section
+              aria-labelledby="checkout-summary-heading"
+              className="bg-white p-5 sm:p-6 md:p-7 rounded-xl border border-[#DCE3ED] space-y-5"
+            >
+              <h2
+                id="checkout-summary-heading"
+                className="text-lg font-bold pb-3.5 border-b border-[#EEF2F7] text-[#111827] flex items-center gap-2"
+              >
+                <Receipt className="w-5 h-5 text-[#12326B]" aria-hidden="true" />
+                <span>Order summary</span>
+              </h2>
+
+              <dl className="bg-[#F7F9FC] border border-[#DCE3ED] rounded-lg p-4 space-y-3.5 text-sm">
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-[#5B6472] flex items-center gap-1.5 mb-1">
+                    <Tag className="w-3.5 h-3.5" aria-hidden="true" />
+                    Order type
+                  </dt>
+                  <dd className="flex items-center gap-2 font-bold text-[#111827]">
+                    {config.icon}
+                    <span>{config.title}</span>
+                  </dd>
+                </div>
+
+                <div className="border-t border-[#DCE3ED] pt-3">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-[#5B6472] flex items-center gap-1.5 mb-1">
+                    <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                    Reference item
+                  </dt>
+                  <dd className="font-semibold text-[#111827] break-words leading-snug">
+                    {config.orderName}
+                  </dd>
+                </div>
+              </dl>
+
+              {currentMode === 'recording' && !urlOrderId ? (
+                <div className="bg-[#EEF4FD] border border-[#DCE3ED] p-4 rounded-lg flex gap-3 text-sm text-[#1E3A5F]">
+                  <GraduationCap className="w-5 h-5 text-[#12326B] shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="leading-snug">
+                    You will be added to Google Classroom with all class recordings and materials after payment verification.
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-[#EEF4FD] border border-[#DCE3ED] p-4 rounded-lg flex gap-3 text-sm text-[#1E3A5F]">
+                  <Info className="w-5 h-5 text-[#12326B] shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="leading-snug">{config.notice}</p>
+                </div>
+              )}
+
+              {/* PAYMENT PURPOSE & AMOUNT */}
+              <div className="rounded-lg bg-[#12326B] text-white p-4 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-[#FDBA74]">
+                  <span>{paymentPurpose}</span>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm text-[#E2E8F0]">Authorized amount</span>
+                  <span className="text-2xl font-bold text-white gh-num">
+                    NPR {config.price.toLocaleString()}
+                  </span>
+                </div>
+                {orderSummaryMeta.lockedPrice && orderSummaryMeta.lockedPrice > config.price && (
+                  <p className="text-xs text-[#CBD5E1] pt-1.5 border-t border-white/15 gh-num">
+                    Full fee: NPR {orderSummaryMeta.lockedPrice.toLocaleString()}
+                    {orderSummaryMeta.paidAmount > 0
+                      ? ` · Verified paid: NPR ${orderSummaryMeta.paidAmount.toLocaleString()}`
+                      : ""}
+                  </p>
+                )}
               </div>
 
+              {/* POLICIES */}
+              <div className="space-y-3">
+                <label htmlFor="agreeRefund" className="flex items-start gap-3 cursor-pointer min-h-[44px] py-1">
+                  <input
+                    id="agreeRefund"
+                    type="checkbox"
+                    checked={agreeRefund}
+                    disabled={isUploading || showRecordingSuccess}
+                    onChange={(e) => {
+                      setAgreeRefund(e.target.checked);
+                      if (formError?.field === "agreeRefund") setFormError(null);
+                    }}
+                    className="mt-0.5 w-5 h-5 rounded border-[#94A3B8] text-[#12326B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 shrink-0 cursor-pointer"
+                  />
+                  <span className="text-sm text-[#374151] leading-snug">
+                    I have read and agree to the{" "}
+                    <Link
+                      href="/company/refund"
+                      className="text-[#12326B] underline underline-offset-2 hover:text-[#0C2350] font-semibold"
+                      target="_blank"
+                    >
+                      Refund & Return Policy
+                    </Link>
+                    .
+                  </span>
+                </label>
+
+                <label htmlFor="agreePrivacy" className="flex items-start gap-3 cursor-pointer min-h-[44px] py-1">
+                  <input
+                    id="agreePrivacy"
+                    type="checkbox"
+                    checked={agreePrivacy}
+                    disabled={isUploading || showRecordingSuccess}
+                    onChange={(e) => {
+                      setAgreePrivacy(e.target.checked);
+                      if (formError?.field === "agreePrivacy") setFormError(null);
+                    }}
+                    className="mt-0.5 w-5 h-5 rounded border-[#94A3B8] text-[#12326B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 shrink-0 cursor-pointer"
+                  />
+                  <span className="text-sm text-[#374151] leading-snug">
+                    I have read and agree to the{" "}
+                    <Link
+                      href="/company/privacy-policy"
+                      className="text-[#12326B] underline underline-offset-2 hover:text-[#0C2350] font-semibold"
+                      target="_blank"
+                    >
+                      User Data & Privacy Policy
+                    </Link>
+                    .
+                  </span>
+                </label>
+              </div>
+
+              {formError && (
+                <div role="alert" className="p-3.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-sm font-medium flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{formError.message}</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={isSubmitDisabled}
+                onClick={handleSubmit}
+                className={`w-full min-h-[48px] py-3.5 px-5 rounded-lg font-semibold text-base transition-colors flex justify-center items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
+                  isSubmitDisabled
+                    ? "bg-[#E2E8F0] text-[#475569] cursor-not-allowed border border-[#CBD5E1]"
+                    : "bg-[#12326B] text-white hover:bg-[#0C2350]"
+                }`}
+              >
+                {isUploading ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                    <span>Submitting payment proof…</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-4 h-4" aria-hidden="true" />
+                    <span>Submit payment proof</span>
+                  </>
+                )}
+              </button>
+
+              {!screenshot && !isUploading && (
+                <p className="text-xs text-[#5B6472] text-center">
+                  Upload your payment screenshot and accept both policies above to submit.
+                </p>
+              )}
+            </section>
+          </aside>
+        </div>
+      </div>
+
+      {/* SUBMISSION CONFIRMATION MODAL (Leads with Proof received · pending review) */}
+      <Modal
+        open={showRecordingSuccess}
+        onClose={() => router.replace("/")}
+        title="Proof received · Pending review"
+        subtitle={config.orderName}
+        size="sm"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 p-4 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] text-[#9A3412]">
+            <Clock className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-sm space-y-1">
+              <p className="font-bold text-[#111827]">
+                Proof received · Pending staff verification
+              </p>
+              <p className="text-[#374151] leading-relaxed">
+                Thank you. Your payment screenshot for <strong>{config.orderName}</strong> (NPR {config.price.toLocaleString()}) has been received. Course access or seat confirmation is granted only after staff verify your payment.
+              </p>
             </div>
           </div>
 
-        </div>
-      </main>
+          <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[#F7F9FC] border border-[#DCE3ED] text-xs text-[#374151]">
+            <CheckCircle2 className="w-4 h-4 text-[#166534] shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              Questions about verification? Message us on WhatsApp at{" "}
+              <a
+                href="https://wa.me/9763695665"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#12326B] underline underline-offset-2"
+              >
+                9763695665
+              </a>
+              .
+            </span>
+          </div>
 
-      {showRecordingSuccess && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl p-6 sm:p-8 max-w-md w-full shadow-xl text-center flex flex-col items-center animate-in zoom-in-95 duration-200">
-            <div className="w-14 h-14 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center mb-5 border border-emerald-100">
-              <CheckCircle2 className="w-7 h-7" />
-            </div>
-
-            <h3 className="text-xl font-bold text-slate-900 mb-2">Thank you!</h3>
-            <p className="text-slate-600 font-medium mb-5 leading-relaxed text-sm">
-              Your payment proof for <strong className="text-slate-900">{config.orderName}</strong> has been submitted successfully.
+          {!signedIn && (
+            <p className="text-sm text-[#374151] leading-relaxed">
+              Optional: Sign in with Google using the same email (<strong className="break-all">{email}</strong>) to track your order and course links in your dashboard.
             </p>
+          )}
 
-            <div className="bg-slate-50 border border-slate-100 p-4 rounded-xl text-sm text-slate-700 mb-6 text-left w-full font-medium">
-              Your payment is pending verification. Course access or seat confirmation will follow after verification. For any queries or problems, please message us at <a href="https://wa.me/9763695665" target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-600 hover:underline">9763695665 on WhatsApp</a>.
-            </div>
-
-            {!signedIn && <p className="text-sm text-slate-600 mb-3">Optional: Sign in with Google using the same email ({email}) to access your orders.</p>}
+          <div className="flex flex-col gap-2.5 pt-1">
             <button
+              type="button"
               onClick={() => router.push(signedIn ? "/dashboard" : "/login?next=%2Fdashboard")}
-              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3 rounded-xl transition-all"
+              className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] text-white font-semibold py-3 px-4 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
             >
               {signedIn ? "Go to Dashboard" : "Continue with Google"}
             </button>
-            <button onClick={() => router.replace("/")} className="w-full mt-3 py-3 text-slate-600 font-semibold">
+            <button
+              type="button"
+              onClick={() => router.replace("/")}
+              className="w-full min-h-[44px] py-2.5 px-4 text-[#12326B] underline underline-offset-4 hover:text-[#0C2350] font-medium rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+            >
               {signedIn ? "Return to Home" : "Skip & Return to Home"}
             </button>
           </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }
 
-// THIS IS THE FIX: Wrap it in a Suspense boundary and export default it!
 export default function OrderPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500">Loading secure checkout...</div>}>
-      {/* ADDED: Global style injection to hide standard navbars/footers without breaking the local header */}
-      <style dangerouslySetInnerHTML={{
-        __html: `
-          nav, footer, header:not(#local-checkout-header) {
-            display: none !important;
-          }
-        `
-      }} />
+    <Suspense fallback={<PreparingCheckoutSkeleton />}>
       <CheckoutContent />
     </Suspense>
   );

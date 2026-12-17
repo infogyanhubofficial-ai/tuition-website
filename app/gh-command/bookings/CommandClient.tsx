@@ -1578,21 +1578,22 @@ Confirm only after checking the actual payment records.`
               (b) => b.course_id === course.id
             ).length;
             return (
-              <div
+              <button
                 key={course.id}
+                type="button"
                 onClick={() => setSelectedCourse(course)}
-                className="flex flex-col items-center justify-center p-4 sm:p-6 bg-white border border-[#DCE5F7] border-t-4 border-t-[#1B3B8B] rounded-2xl hover:border-[#1B3B8B] hover:shadow-md cursor-pointer transition-all aspect-square relative text-center group w-full max-w-full sm:max-w-[280px] mx-auto"
+                className="flex flex-col items-center justify-center p-4 sm:p-6 bg-white border border-[#DCE3ED] border-t-4 border-t-[#12326B] rounded-xl hover:border-[#12326B] hover:shadow-sm cursor-pointer transition-all aspect-square relative text-center group w-full max-w-full sm:max-w-[280px] mx-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
               >
-                <div className="absolute top-2.5 right-2.5 sm:top-4 sm:right-4 bg-[#EEF3FC] text-[#1B3B8B] border border-[#C8D7F5] font-bold text-[9px] sm:text-[10px] uppercase tracking-wider px-2 sm:px-3 py-1 rounded-lg">
-                  {batchCount} Batches
-                </div>
-                <div className="w-11 h-11 sm:w-14 sm:h-14 bg-[#EEF3FC] rounded-xl flex items-center justify-center text-[#1B3B8B] mb-3 sm:mb-4 group-hover:scale-105 transition-transform">
+                <span className="absolute top-2.5 right-2.5 sm:top-4 sm:right-4 bg-[#EEF4FD] text-[#12326B] border border-[#DCE3ED] font-semibold text-xs px-2.5 py-0.5 rounded-md">
+                  {batchCount} batches
+                </span>
+                <span className="w-11 h-11 sm:w-14 sm:h-14 bg-[#EEF4FD] rounded-xl flex items-center justify-center text-[#12326B] mb-3 sm:mb-4" aria-hidden="true">
                   <Globe2 size={22} className="sm:w-6 sm:h-6" />
-                </div>
-                <h3 className="font-bold text-[#1B3B8B] text-xs sm:text-sm md:text-base px-1 leading-snug line-clamp-2">
+                </span>
+                <span className="font-bold text-[#12326B] text-xs sm:text-sm md:text-base px-1 leading-snug break-words">
                   {course.title}
-                </h3>
-              </div>
+                </span>
+              </button>
             );
           })}
           {visibleCourses.length === 0 && (
@@ -1687,10 +1688,12 @@ Confirm only after checking the actual payment records.`
       <div className="space-y-4 sm:space-y-6 w-full">
         <div className="flex items-center gap-3">
           <button
+            type="button"
+            aria-label="Back to online courses"
             onClick={() => setSelectedCourse(null)}
-            className="p-2 sm:p-2.5 bg-white border border-[#DCE5F7] rounded-xl hover:bg-[#EEF3FC] transition-colors shadow-2xs shrink-0"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center bg-white border border-[#DCE3ED] rounded-lg hover:bg-[#EEF4FD] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B]"
           >
-            <ArrowLeft size={18} className="text-[#1B3B8B]" />
+            <ArrowLeft size={18} className="text-[#12326B]" aria-hidden="true" />
           </button>
           <div className="min-w-0">
             <h2
@@ -1725,62 +1728,64 @@ Confirm only after checking the actual payment records.`
               0
             );
             return (
-              <div
+              <button
                 key={b}
+                type="button"
                 onClick={() => setSelectedBatch(b)}
-                className="flex items-center justify-between p-4 sm:p-5 bg-white border border-[#DCE5F7] border-l-4 border-l-[#1B3B8B] rounded-2xl hover:border-[#1B3B8B] hover:shadow-md cursor-pointer transition-all"
+                className="w-full text-left flex items-center justify-between p-4 sm:p-5 bg-white border border-[#DCE3ED] border-l-4 border-l-[#12326B] rounded-xl hover:border-[#12326B] hover:shadow-sm cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 sm:w-12 sm:h-12 bg-[#EEF3FC] text-[#1B3B8B] rounded-xl flex items-center justify-center font-extrabold text-lg sm:text-xl">
+                  <div className="w-11 h-11 sm:w-12 sm:h-12 bg-[#EEF4FD] text-[#12326B] rounded-lg flex items-center justify-center font-bold text-lg sm:text-xl gh-num">
                     {b}
                   </div>
                   <div>
-                    <h3 className="font-bold text-[#1B3B8B] text-base sm:text-lg">
+                    <span className="block font-bold text-[#12326B] text-base sm:text-lg">
                       Batch {b}
-                    </h3>
-                    <p className="text-xs font-mono font-bold text-[#1E8F6F] mt-0.5">
-                      Rs. {batchCollected.toLocaleString()}
-                    </p>
+                    </span>
+                    <span className="block text-xs font-mono font-semibold text-[#166534] mt-0.5 gh-num">
+                      NPR {batchCollected.toLocaleString()}
+                    </span>
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-xl sm:text-2xl font-extrabold text-[#1B3B8B]">
+                  <span className="block text-xl sm:text-2xl font-bold text-[#12326B] gh-num">
                     {batchEnrs.length}
-                  </p>
-                  <p className="text-[9px] font-bold text-[#64748B] uppercase tracking-widest">
+                  </span>
+                  <span className="block text-xs font-medium text-[#5B6472]">
                     Enrolled
-                  </p>
+                  </span>
                 </div>
-              </div>
+              </button>
             );
           })}
           {showUnassigned && (
-            <div
+            <button
+              type="button"
               onClick={() => setSelectedBatch("unassigned")}
-              className="flex items-center justify-between p-4 sm:p-5 bg-white border border-[#DCE5F7] border-l-4 border-l-[#64748B] rounded-2xl hover:border-[#1B3B8B] hover:shadow-md cursor-pointer transition-all"
+              className="w-full text-left flex items-center justify-between p-4 sm:p-5 bg-white border border-[#DCE3ED] border-l-4 border-l-[#64748B] rounded-xl hover:border-[#12326B] hover:shadow-sm cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
             >
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 sm:w-12 sm:h-12 bg-[#F1F5F9] text-[#475569] rounded-xl flex items-center justify-center font-bold text-lg">
+                <div className="w-11 h-11 sm:w-12 sm:h-12 bg-[#F1F5F9] text-[#475569] rounded-lg flex items-center justify-center font-bold text-lg">
                   ?
                 </div>
                 <div>
-                  <h3 className="font-bold text-[#1E293B] text-base sm:text-lg">
+                  <span className="block font-bold text-[#111827] text-base sm:text-lg">
                     Unassigned
-                  </h3>
-                  <p className="text-xs font-mono font-bold text-[#1E8F6F] mt-0.5">
-                    Rs. {unassignedCollected.toLocaleString()}
-                  </p>
+                  </span>
+                  <span className="block text-xs font-mono font-semibold text-[#166534] mt-0.5 gh-num">
+                    NPR {unassignedCollected.toLocaleString()}
+                  </span>
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-xl sm:text-2xl font-bold text-[#475569]">
+                <span className="block text-xl sm:text-2xl font-bold text-[#475569] gh-num">
                   {unassignedEnrs.length}
-                </p>
-                <p className="text-[9px] font-bold text-[#64748B] uppercase tracking-widest">
+                </span>
+                <span className="block text-xs font-medium text-[#5B6472]">
                   Enrolled
-                </p>
+                </span>
               </div>
-            </div>
+            </button>
           )}
           {availableBatches.length === 0 && !showUnassigned && (
             <div className="col-span-full bg-white rounded-2xl border border-[#DCE5F7] p-8 text-center text-xs sm:text-sm font-bold text-[#5A6A85]">
@@ -1967,76 +1972,229 @@ Confirm only after checking the actual payment records.`
         </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-[#F8FAFF] p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-[#DCE5F7] gap-3 w-full">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <span className="text-[11px] sm:text-xs font-bold text-[#1E293B] bg-white px-2.5 py-1 rounded-lg border border-[#DCE5F7] whitespace-nowrap">
-            Showing {courseEnrollments.length}
+      <div className="flex flex-col gap-3 bg-[#F7F9FC] p-3.5 sm:p-4 rounded-xl border border-[#DCE3ED] w-full">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-[#111827] bg-white px-2.5 py-1 rounded-md border border-[#DCE3ED] gh-num">
+            Online · {selectedBatch === "unassigned" ? "Unassigned" : `Batch ${selectedBatch}`} · {courseEnrollments.length} records
           </span>
-          <span className="text-[11px] sm:text-xs font-bold text-[#1B3B8B] bg-[#EEF3FC] px-2.5 py-1 rounded-lg border border-[#C8D7F5] whitespace-nowrap">
-            Predicted:{" "}
-            <span className="font-mono font-black">
-              Rs. {predictedVolume.toLocaleString()}
-            </span>
+          <span className="text-xs font-semibold text-[#12326B] bg-[#EEF4FD] px-2.5 py-1 rounded-md border border-[#BFDBFE] gh-num">
+            Predicted: <strong>NPR {predictedVolume.toLocaleString()}</strong>
           </span>
-          <span className="text-[11px] sm:text-xs font-bold text-[#1E8F6F] bg-[#DCEEE6] px-2.5 py-1 rounded-lg border border-[#C3E3D5] whitespace-nowrap">
-            Collected:{" "}
-            <span className="font-mono font-black">
-              Rs. {collectedVolume.toLocaleString()}
-            </span>
+          <span className="text-xs font-semibold text-[#166534] bg-[#DCFCE7] px-2.5 py-1 rounded-md border border-[#BBF7D0] gh-num">
+            Verified collected: <strong>NPR {collectedVolume.toLocaleString()}</strong>
           </span>
-          <span className="text-[11px] sm:text-xs font-bold text-[#B23B3B] bg-[#F3DAD6] px-2.5 py-1 rounded-lg border border-[#EAC2BC] whitespace-nowrap">
-            Pending:{" "}
-            <span className="font-mono font-black">
-              Rs. {pendingVolume.toLocaleString()}
-            </span>
+          <span className="text-xs font-semibold text-[#991B1B] bg-[#FEF2F2] px-2.5 py-1 rounded-md border border-[#FECACA] gh-num">
+            Remaining balance: <strong>NPR {pendingVolume.toLocaleString()}</strong>
           </span>
         </div>
-        <div className="flex gap-2 w-full lg:w-auto">
-          <button
-            onClick={handleCopyContactsCSV}
-            className="flex-1 lg:flex-none justify-center flex items-center gap-1.5 bg-white text-[#1B3B8B] border border-[#DCE5F7] px-3 py-2 rounded-xl text-xs font-bold hover:bg-[#EEF3FC] transition-colors whitespace-nowrap"
-          >
-            <Phone size={13} /> Contacts
-          </button>
-          <button
-            onClick={handleCopyFullCSV}
-            className="flex-1 lg:flex-none justify-center flex items-center gap-1.5 bg-[#1B3B8B] text-white px-3 py-2 rounded-xl text-xs font-bold hover:bg-[#142B6F] transition-colors whitespace-nowrap"
-          >
-            <Copy size={13} /> Full CSV
-          </button>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-[#DCE3ED]">
+          <p className="text-xs text-[#5B6472]">
+            Export scope: <strong className="text-[#111827]">{selectedCourse.title}</strong> ({selectedBatch === "unassigned" ? "Unassigned" : `Batch ${selectedBatch}`}, filter: {confirmedFilter}, {courseEnrollments.length} rows)
+          </p>
+          <div className="flex gap-2 w-full sm:w-auto shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyContactsCSV}
+              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-white text-[#12326B] border border-[#CBD5E1] px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#EEF4FD] transition-colors whitespace-nowrap"
+            >
+              <Phone size={14} aria-hidden="true" />
+              <span>Copy Contacts CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyFullCSV}
+              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#12326B] text-white px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#0C2350] transition-colors whitespace-nowrap"
+            >
+              <Copy size={14} aria-hidden="true" />
+              <span>Copy Full CSV</span>
+            </button>
+          </div>
         </div>
       </div>
 
+      {/* MOBILE STACKED LABELED CARDS (< 768px — prevents 1,128px overflow!) */}
+      <div className="md:hidden space-y-3">
+        {paginatedEnrollments.map((enr) => {
+          const lockedFee = enr.locked_price || 0;
+          const paidAmt = enr.paid_amount || 0;
+          const pendingAmt = Math.max(0, lockedFee - paidAmt);
+          const isConf = !!(enr.confirmed || enr.is_confirmed);
+          const notesRaw = enr.order_id ? enr.notes || "" : enr.remarks || "";
+          const auditText = deskSummary(notesRaw, true);
+
+          return (
+            <article key={enr.id} className="bg-white rounded-xl border border-[#DCE3ED] p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                    <span className={`inline-flex px-2 py-0.5 rounded text-xs font-semibold border ${isConf ? "bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]" : "bg-[#F7F9FC] text-[#5B6472] border-[#DCE3ED]"}`}>
+                      {isConf ? "Confirmed" : "Unconfirmed"}
+                    </span>
+                    {!enr.batch_no && (
+                      <span className="inline-flex px-2 py-0.5 rounded text-xs font-semibold bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                        Unassigned batch
+                      </span>
+                    )}
+                    {!!enr.pending_amount && (
+                      <span className="inline-flex px-2 py-0.5 rounded text-xs font-semibold bg-[#FFF7ED] text-[#9A3412] border border-[#FED7AA] gh-num">
+                        Awaiting review: NPR {enr.pending_amount.toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-base font-bold text-[#111827] break-words">{enr.full_name}</h3>
+                  <p className="text-xs text-[#5B6472] gh-num">{enr.whatsapp_number || "No phone"}</p>
+                  <p className="text-xs text-[#5B6472] break-all">{enr.email || "No email supplied"}</p>
+                </div>
+                <label className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[#111827] shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={isConf}
+                    onChange={() => toggleConfirmation(enr.id, isConf)}
+                    className="w-4 h-4 accent-[#12326B] rounded"
+                  />
+                  <span>Confirm</span>
+                </label>
+              </div>
+
+              <dl className="grid grid-cols-3 gap-2 rounded-lg bg-[#F7F9FC] border border-[#EEF2F7] p-3 text-xs gh-num">
+                <div>
+                  <dt className="text-[#5B6472]">Locked fee</dt>
+                  <dd className="font-bold text-[#111827]">NPR {lockedFee.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt className="text-[#5B6472]">Verified paid</dt>
+                  <dd className="font-bold text-[#166534]">NPR {paidAmt.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt className="text-[#5B6472]">Remaining</dt>
+                  <dd className={`font-bold ${pendingAmt > 0 ? "text-[#991B1B]" : "text-[#111827]"}`}>
+                    NPR {pendingAmt.toLocaleString()}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="space-y-1.5">
+                <label htmlFor={`mob-enr-note-${enr.id}`} className="block text-xs font-semibold text-[#374151]">
+                  Ordinary notes (editable)
+                </label>
+                <textarea
+                  id={`mob-enr-note-${enr.id}`}
+                  key={`${enr.id}-mob-note-${notesRaw}`}
+                  rows={2}
+                  className="w-full bg-[#F7F9FC] px-3 py-2 rounded-lg border border-[#CBD5E1] text-sm text-[#111827]"
+                  placeholder="Add notes..."
+                  defaultValue={splitDeskNotes(notesRaw).ordinary}
+                  onBlur={(e) => handleNotesUpdate(enr, e.target.value)}
+                />
+                {auditText && (
+                  <div className="pt-1.5 border-t border-[#EEF2F7]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5B6472]">
+                      Audit history (read-only)
+                    </p>
+                    <p className="text-xs text-[#5B6472] whitespace-pre-wrap break-words mt-0.5">{auditText}</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                {enr.duplicateInvoice ? (
+                  <span className="text-xs font-semibold text-[#991B1B]">Multiple invoices · review links</span>
+                ) : !enr.order_id ? (
+                  <button
+                    type="button"
+                    className="min-h-[44px] px-3 rounded-lg bg-[#EEF4FD] text-xs font-semibold text-[#12326B]"
+                    onClick={() => openPaymentEdit(enr)}
+                  >
+                    Review missing invoice
+                  </button>
+                ) : (
+                  <a
+                    href={`/invoice/${enr.order_id}?desk=online&booking=${enr.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Open invoice for ${enr.full_name}`}
+                    className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#EEF4FD] border border-[#BFDBFE] text-xs font-semibold text-[#12326B]"
+                  >
+                    <FileText size={14} aria-hidden="true" />
+                    <span>Invoice</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openPaymentEdit(enr)}
+                  aria-label={`Edit booking and payment for ${enr.full_name}`}
+                  className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold text-[#12326B]"
+                >
+                  <Edit2 size={14} aria-hidden="true" />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteEnrollment(enr.id)}
+                  aria-label={`Archive booking for ${enr.full_name}`}
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B]"
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Isolated Hotfix 036 conditional Reject Pending action */}
+              {enr.pending_amount > 0 && enr.order_id && enr.order_updated_at && (
+                <div className="pt-2 border-t border-[#FED7AA]">
+                  <button
+                    type="button"
+                    onClick={() => rejectPendingEnrollmentPayment(enr.id)}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-[#FFF7ED] text-[#9A3412] border border-[#FDBA74] hover:bg-[#FFEDD5] text-xs font-bold transition-colors gh-num"
+                  >
+                    Reject pending (NPR {enr.pending_amount.toLocaleString()}) · keeps verified paid NPR {paidAmt.toLocaleString()}
+                  </button>
+                </div>
+              )}
+            </article>
+          );
+        })}
+        {paginatedEnrollments.length === 0 && (
+          <div className="bg-white rounded-xl border border-[#DCE3ED] p-8 text-center text-sm text-[#5B6472]">
+            No matching enrollments in this batch.
+          </div>
+        )}
+      </div>
+
+      {/* DESKTOP TABLE IN KEYBOARD-SCROLLABLE REGION */}
       <div
         ref={sheetTableRef}
-        className="bg-white border border-[#DCE5F7] border-t-4 border-t-[#1B3B8B] shadow-2xs overflow-x-auto w-full flex flex-col rounded-xl scroll-mt-4"
+        tabIndex={0}
+        role="region"
+        aria-label={`Online enrollments for ${selectedCourse.title}`}
+        className="hidden md:flex gh-table-region bg-white border border-[#DCE3ED] border-t-4 border-t-[#12326B] overflow-x-auto w-full flex-col rounded-xl scroll-mt-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
       >
         <div className="overflow-y-auto max-h-[650px] w-full">
-          <table className="w-full text-left border-collapse table-auto text-xs min-w-[920px]">
+          <table className="w-full text-left border-collapse table-auto text-xs min-w-[980px]">
             <thead>
-              <tr className="bg-[#EEF3FC] border-b border-[#DCE5F7] text-[#1B3B8B] uppercase font-bold tracking-wider sticky top-0 z-10">
-                <th className="px-3 py-2.5 border-r border-[#DCE5F7] w-44">
+              <tr className="bg-[#EEF4FD] border-b border-[#DCE3ED] text-[#12326B] uppercase font-bold tracking-wider sticky top-0 z-10">
+                <th scope="col" className="px-3 py-2.5 border-r border-[#DCE3ED] w-44">
                   Student Details
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#DCE5F7] w-44">
+                <th scope="col" className="px-3 py-2.5 border-r border-[#DCE3ED] w-44">
                   Contact Info
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#DCE5F7] w-24">
+                <th scope="col" className="px-3 py-2.5 border-r border-[#DCE3ED] w-28">
                   Locked Fee
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#DCE5F7] w-24">
-                  Paid Amount
+                <th scope="col" className="px-3 py-2.5 border-r border-[#DCE3ED] w-36">
+                  Verified Paid / Review
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#DCE5F7] w-24">
-                  Remaining
+                <th scope="col" className="px-3 py-2.5 border-r border-[#DCE3ED] w-28">
+                  Remaining Balance
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#DCE5F7] text-center w-20">
+                <th scope="col" className="px-3 py-2.5 border-r border-[#DCE3ED] text-center w-24">
                   Confirmed
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#DCE5F7] min-w-[160px]">
-                  Notes
+                <th scope="col" className="px-3 py-2.5 border-r border-[#DCE3ED] min-w-[180px]">
+                  Notes &amp; Audit
                 </th>
-                <th className="px-3 py-2.5 text-center w-28">Actions</th>
+                <th scope="col" className="px-3 py-2.5 text-center w-44">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -2045,106 +2203,142 @@ Confirm only after checking the actual payment records.`
                 const paidAmt = enr.paid_amount || 0;
                 const pendingAmt = Math.max(0, lockedFee - paidAmt);
                 const isConf = !!(enr.confirmed || enr.is_confirmed);
+                const notesRaw = enr.order_id ? enr.notes || "" : enr.remarks || "";
+                const auditText = deskSummary(notesRaw, true);
 
                 return (
                   <tr
                     key={enr.id}
-                    className="border-b border-[#EBF0FA] hover:bg-[#F5F8FF] transition-colors"
+                    className="border-b border-[#EEF2F7] hover:bg-[#F7F9FC] transition-colors"
                   >
-                    <td className="px-3 py-2 border-r border-[#EBF0FA] align-middle">
-                      <p
-                        className="font-bold text-[#1E293B] truncate max-w-[170px]"
-                        title={enr.full_name}
-                      >
+                    <td className="px-3 py-2.5 border-r border-[#EEF2F7] align-top">
+                      <p className="font-bold text-[#111827] break-words max-w-[170px]" title={enr.full_name}>
                         {enr.full_name}
                       </p>
+                      {!enr.batch_no && (
+                        <span className="mt-1 inline-block px-1.5 py-0.5 rounded text-[11px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                          Unassigned
+                        </span>
+                      )}
                     </td>
-                    <td className="px-3 py-2 border-r border-[#EBF0FA] align-middle">
-                      <p className="font-bold text-[#334155] leading-tight">
-                        {enr.whatsapp_number || "N/A"}
+                    <td className="px-3 py-2.5 border-r border-[#EEF2F7] align-top">
+                      <p className="font-semibold text-[#111827] leading-tight gh-num">
+                        {enr.whatsapp_number || "No phone"}
                       </p>
-                      <p
-                        className="text-[10px] font-bold text-[#64748B] truncate max-w-[170px] leading-tight mt-0.5"
-                        title={enr.email || "N/A"}
-                      >
-                        {enr.email || "N/A"}
+                      <p className="text-xs text-[#5B6472] break-all max-w-[170px] leading-tight mt-0.5">
+                        {enr.email || "No email supplied"}
                       </p>
                     </td>
-                    <td className="px-3 py-2 border-r border-[#EBF0FA] font-bold font-mono text-[#334155] align-middle whitespace-nowrap">
-                      Rs. {lockedFee}
+                    <td className="px-3 py-2.5 border-r border-[#EEF2F7] font-semibold font-mono text-[#111827] align-top whitespace-nowrap gh-num">
+                      NPR {lockedFee.toLocaleString()}
                     </td>
-                    <td className="px-3 py-2 border-r border-[#EBF0FA] text-[#1E8F6F] font-bold font-mono align-middle whitespace-nowrap">
-                      Rs. {paidAmt}
-                      {!!enr.pending_amount && <span className="block text-xs text-amber-700">Pending review Rs. {enr.pending_amount}</span>}
+                    <td className="px-3 py-2.5 border-r border-[#EEF2F7] align-top whitespace-nowrap gh-num">
+                      <span className="block font-bold font-mono text-[#166534]">
+                        NPR {paidAmt.toLocaleString()}
+                      </span>
+                      {!!enr.pending_amount && (
+                        <span className="mt-1 inline-block px-1.5 py-0.5 rounded bg-[#FFF7ED] border border-[#FED7AA] text-[11px] font-semibold text-[#9A3412]">
+                          Awaiting review: NPR {enr.pending_amount.toLocaleString()}
+                        </span>
+                      )}
                     </td>
                     <td
-                      className={`px-3 py-2 border-r border-[#EBF0FA] font-bold font-mono align-middle whitespace-nowrap ${
-                        pendingAmt > 0 ? "text-[#B23B3B]" : "text-[#334155]"
+                      className={`px-3 py-2.5 border-r border-[#EEF2F7] font-bold font-mono align-top whitespace-nowrap gh-num ${
+                        pendingAmt > 0 ? "text-[#991B1B]" : "text-[#111827]"
                       }`}
                     >
-                      Rs. {pendingAmt}
+                      NPR {pendingAmt.toLocaleString()}
                     </td>
-                    <td className="px-3 py-2 border-r border-[#EBF0FA] text-center align-middle">
-                      <input
-                        type="checkbox"
-                        checked={isConf}
-                        onChange={() => toggleConfirmation(enr.id, isConf)}
-                        className="w-4 h-4 cursor-pointer accent-[#1B3B8B] rounded"
-                      />
+                    <td className="px-3 py-2.5 border-r border-[#EEF2F7] text-center align-top">
+                      <label className="inline-flex flex-col items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={isConf}
+                          aria-label={`Confirm enrollment for ${enr.full_name}`}
+                          onChange={() => toggleConfirmation(enr.id, isConf)}
+                          className="w-4 h-4 cursor-pointer accent-[#12326B] rounded"
+                        />
+                        <span className="text-[11px] font-medium text-[#5B6472]">
+                          {isConf ? "Confirmed" : "Pending"}
+                        </span>
+                      </label>
                     </td>
-                    <td className="px-3 py-1.5 border-r border-[#EBF0FA] align-middle">
+                    <td className="px-3 py-2 border-r border-[#EEF2F7] align-top">
                       <textarea
-                        key={`${enr.id}-note-${enr.order_id ? enr.notes ?? "" : enr.remarks ?? ""}`}
+                        key={`${enr.id}-note-${notesRaw}`}
                         rows={1}
-                        className="w-full bg-[#FAFBFD] px-2 py-1.5 rounded outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] text-[11px] font-medium text-[#334155] resize-y min-h-[32px] leading-tight"
-                        placeholder="Add notes..."
-                        aria-label="Ordinary notes"
-                        defaultValue={splitDeskNotes(enr.order_id ? enr.notes || "" : enr.remarks || "").ordinary}
+                        className="w-full bg-[#F7F9FC] px-2 py-1.5 rounded outline-none border border-[#CBD5E1] focus-visible:ring-2 focus-visible:ring-[#12326B] text-xs text-[#111827] resize-y min-h-[34px] leading-tight"
+                        placeholder="Add editable notes..."
+                        aria-label={`Editable ordinary notes for ${enr.full_name}`}
+                        defaultValue={splitDeskNotes(notesRaw).ordinary}
                         onBlur={(e) => handleNotesUpdate(enr, e.target.value)}
                       />
-                      <div className="mt-1 whitespace-pre-wrap break-words text-[11px] leading-4 text-slate-500">{deskSummary(enr.order_id ? enr.notes || "" : enr.remarks || "", true)}</div>
+                      {auditText && (
+                        <div className="mt-1.5 pt-1.5 border-t border-[#EEF2F7]">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[#5B6472]">
+                            Audit log (read-only)
+                          </span>
+                          <div className="whitespace-pre-wrap break-words text-[11px] leading-4 text-[#5B6472]">
+                            {auditText}
+                          </div>
+                        </div>
+                      )}
                     </td>
-                    <td className="px-3 py-2 text-center align-middle">
-                      <div className="flex items-center justify-center gap-1.5">
-                        {enr.duplicateInvoice ? (
-                          <span className="text-xs text-red-700">Multiple invoices · review links</span>
-                        ) : !enr.order_id ? (
-                          <button className="text-xs font-semibold text-blue-800" onClick={() => openPaymentEdit(enr)}
-                            title="No active invoice. Review the booking before recovery.">Review missing invoice</button>
-                        ) : (
-                          <a
-                            href={`/invoice/${enr.order_id}?desk=online&booking=${enr.id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Invoice" aria-label="Invoice"
-                            className="p-1.5 rounded-lg bg-[#EEF3FC] hover:bg-[#DCE5F7] text-[#1B3B8B] transition-colors"
+                    <td className="px-3 py-2 text-center align-top">
+                      <div className="flex flex-col items-stretch gap-2">
+                        <div className="flex items-center justify-center gap-1.5">
+                          {enr.duplicateInvoice ? (
+                            <span className="text-xs font-semibold text-[#991B1B]">Multiple invoices</span>
+                          ) : !enr.order_id ? (
+                            <button
+                              type="button"
+                              className="min-h-[40px] px-2 text-xs font-semibold text-[#12326B] underline"
+                              onClick={() => openPaymentEdit(enr)}
+                              title="No active invoice. Review the booking before recovery."
+                            >
+                              Missing invoice
+                            </button>
+                          ) : (
+                            <a
+                              href={`/invoice/${enr.order_id}?desk=online&booking=${enr.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Open invoice"
+                              aria-label={`Open invoice for ${enr.full_name}`}
+                              className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#EEF4FD] hover:bg-[#DBEAFE] text-[#12326B] transition-colors"
+                            >
+                              <FileText size={15} aria-hidden="true" />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openPaymentEdit(enr)}
+                            title="Edit booking"
+                            aria-label={`Edit booking for ${enr.full_name}`}
+                            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-white border border-[#CBD5E1] hover:bg-[#EEF4FD] text-[#12326B] transition-colors"
                           >
-                            <FileText size={13} />
-                          </a>
-                        )}
-                        <button
-                          onClick={() => openPaymentEdit(enr)}
-                          title="Edit"
-                          className="p-1.5 rounded-lg bg-[#F8FAFF] border border-[#DCE5F7] hover:bg-[#EEF3FC] text-[#1B3B8B] transition-colors"
-                        >
-                          <Edit2 size={13} />
-                        </button>
+                            <Edit2 size={15} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteEnrollment(enr.id)}
+                            title="Archive booking"
+                            aria-label={`Archive booking for ${enr.full_name}`}
+                            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA] hover:bg-[#FEE2E2] transition-colors"
+                          >
+                            <Trash2 size={15} aria-hidden="true" />
+                          </button>
+                        </div>
                         {enr.pending_amount > 0 && enr.order_id && enr.order_updated_at && (
                           <button
+                            type="button"
                             onClick={() => rejectPendingEnrollmentPayment(enr.id)}
-                            title={`Reject unverified pending payment of Rs. ${enr.pending_amount}`}
-                            className="px-2 py-1 rounded-lg bg-[#FFF4EB] text-[#C2410C] border border-[#FFD8BA] hover:bg-[#FFE6D1] text-[10px] font-bold whitespace-nowrap transition-colors"
+                            title={`Reject unverified pending payment of NPR ${enr.pending_amount}`}
+                            className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[#FFF7ED] text-[#9A3412] border border-[#FDBA74] hover:bg-[#FFEDD5] text-xs font-bold whitespace-nowrap transition-colors gh-num"
                           >
-                            Reject Pending (Rs.{enr.pending_amount})
+                            Reject pending (NPR {enr.pending_amount.toLocaleString()})
                           </button>
                         )}
-                        <button
-                          onClick={() => deleteEnrollment(enr.id)}
-                          title="Delete"
-                          className="p-1.5 rounded-lg bg-[#F3DAD6] text-[#B23B3B] border border-[#EAC2BC] hover:opacity-80 transition-colors"
-                        >
-                          <Trash2 size={13} />
-                        </button>
                       </div>
                     </td>
                   </tr>
@@ -3094,24 +3288,25 @@ Confirm only after checking the actual payment records.`
                 l.status !== "cancelled"
             ).length;
             return (
-              <div
+              <button
                 key={course.id}
+                type="button"
                 onClick={() => setSelectedCourse(course)}
-                className="flex flex-col items-center justify-center p-4 sm:p-6 bg-white border border-[#FFD8BA] border-t-4 border-t-[#F37021] rounded-2xl hover:border-[#F37021] hover:shadow-md cursor-pointer transition-all aspect-square relative text-center group w-full max-w-full sm:max-w-[280px] mx-auto"
+                className="flex flex-col items-center justify-center p-4 sm:p-6 bg-white border border-[#FED7AA] border-t-4 border-t-[#F26B1D] rounded-xl hover:border-[#F26B1D] hover:shadow-sm cursor-pointer transition-all aspect-square relative text-center group w-full max-w-full sm:max-w-[280px] mx-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
               >
-                <div className="absolute top-2.5 right-2.5 sm:top-4 sm:right-4 bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA] font-bold text-[9px] sm:text-[10px] uppercase tracking-wider px-2 sm:px-3 py-1 rounded-lg">
-                  {activeLeadCount} Leads
-                </div>
-                <div className="w-11 h-11 sm:w-14 sm:h-14 bg-[#FFF4EB] text-[#F37021] rounded-xl flex items-center justify-center mb-3 sm:mb-4 group-hover:scale-105 transition-transform">
+                <span className="absolute top-2.5 right-2.5 sm:top-4 sm:right-4 bg-[#FFF7ED] text-[#9A3412] border border-[#FED7AA] font-semibold text-xs px-2.5 py-0.5 rounded-md">
+                  {activeLeadCount} leads
+                </span>
+                <span className="w-11 h-11 sm:w-14 sm:h-14 bg-[#FFF7ED] text-[#B44209] rounded-xl flex items-center justify-center mb-3 sm:mb-4" aria-hidden="true">
                   <Building2 size={22} className="sm:w-6 sm:h-6" />
-                </div>
-                <h3 className="font-bold text-[#1B3B8B] text-xs sm:text-sm md:text-base px-1 leading-snug line-clamp-2">
+                </span>
+                <span className="font-bold text-[#12326B] text-xs sm:text-sm md:text-base px-1 leading-snug break-words">
                   {course.title}
-                </h3>
-                <p className="text-[10px] sm:text-xs font-bold text-[#F37021] font-mono mt-1">
-                  {course.course_code || "No Code"}
-                </p>
-              </div>
+                </span>
+                <span className="text-xs font-semibold text-[#B44209] font-mono mt-1">
+                  {course.course_code || "No code"}
+                </span>
+              </button>
             );
           })}
           {visiblePhysicalCourses.length === 0 && (
@@ -3255,62 +3450,64 @@ Confirm only after checking the actual payment records.`
               0
             );
             return (
-              <div
+              <button
                 key={b}
+                type="button"
                 onClick={() => setSelectedBatch(b)}
-                className="flex items-center justify-between p-4 sm:p-5 bg-white border border-[#FFD8BA] border-l-4 border-l-[#F37021] rounded-2xl hover:border-[#F37021] hover:shadow-md cursor-pointer transition-all"
+                className="w-full text-left flex items-center justify-between p-4 sm:p-5 bg-white border border-[#FED7AA] border-l-4 border-l-[#F26B1D] rounded-xl hover:border-[#F26B1D] hover:shadow-sm cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 sm:w-12 sm:h-12 bg-[#FFF4EB] text-[#F37021] rounded-xl flex items-center justify-center font-extrabold text-lg sm:text-xl">
+                  <div className="w-11 h-11 sm:w-12 sm:h-12 bg-[#FFF7ED] text-[#B44209] rounded-lg flex items-center justify-center font-bold text-lg sm:text-xl gh-num">
                     {b}
                   </div>
                   <div>
-                    <h3 className="font-bold text-[#1B3B8B] text-base sm:text-lg">
+                    <span className="block font-bold text-[#12326B] text-base sm:text-lg">
                       Batch {b}
-                    </h3>
-                    <p className="text-xs font-mono font-bold text-[#1E8F6F] mt-0.5">
-                      Rs. {batchCollected.toLocaleString()}
-                    </p>
+                    </span>
+                    <span className="block text-xs font-mono font-semibold text-[#166534] mt-0.5 gh-num">
+                      NPR {batchCollected.toLocaleString()}
+                    </span>
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-xl sm:text-2xl font-extrabold text-[#F37021]">
+                  <span className="block text-xl sm:text-2xl font-bold text-[#B44209] gh-num">
                     {batchLeads.length}
-                  </p>
-                  <p className="text-[9px] font-bold text-[#64748B] uppercase tracking-widest">
+                  </span>
+                  <span className="block text-xs font-medium text-[#5B6472]">
                     Leads
-                  </p>
+                  </span>
                 </div>
-              </div>
+              </button>
             );
           })}
           {showUnassigned && (
-            <div
+            <button
+              type="button"
               onClick={() => setSelectedBatch("unassigned")}
-              className="flex items-center justify-between p-4 sm:p-5 bg-white border border-[#FFD8BA] border-l-4 border-l-[#64748B] rounded-2xl hover:border-[#F37021] hover:shadow-md cursor-pointer transition-all"
+              className="w-full text-left flex items-center justify-between p-4 sm:p-5 bg-white border border-[#FED7AA] border-l-4 border-l-[#64748B] rounded-xl hover:border-[#F26B1D] hover:shadow-sm cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
             >
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 sm:w-12 sm:h-12 bg-[#F1F5F9] text-[#475569] rounded-xl flex items-center justify-center font-bold text-lg">
+                <div className="w-11 h-11 sm:w-12 sm:h-12 bg-[#F1F5F9] text-[#475569] rounded-lg flex items-center justify-center font-bold text-lg">
                   ?
                 </div>
                 <div>
-                  <h3 className="font-bold text-[#1E293B] text-base sm:text-lg">
+                  <span className="block font-bold text-[#111827] text-base sm:text-lg">
                     Unassigned
-                  </h3>
-                  <p className="text-xs font-mono font-bold text-[#1E8F6F] mt-0.5">
-                    Rs. {unassignedCollected.toLocaleString()}
-                  </p>
+                  </span>
+                  <span className="block text-xs font-mono font-semibold text-[#166534] mt-0.5 gh-num">
+                    NPR {unassignedCollected.toLocaleString()}
+                  </span>
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-xl sm:text-2xl font-bold text-[#475569]">
+                <span className="block text-xl sm:text-2xl font-bold text-[#475569] gh-num">
                   {unassignedLeads.length}
-                </p>
-                <p className="text-[9px] font-bold text-[#64748B] uppercase tracking-widest">
+                </span>
+                <span className="block text-xs font-medium text-[#5B6472]">
                   Leads
-                </p>
+                </span>
               </div>
-            </div>
+            </button>
           )}
           {availableBatches.length === 0 && !showUnassigned && (
             <div className="col-span-full bg-white rounded-2xl border border-[#FFD8BA] p-8 text-center text-xs sm:text-sm font-bold text-[#5A6A85]">
@@ -3426,76 +3623,227 @@ Confirm only after checking the actual payment records.`
         </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-[#FFFBF7] p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-[#FFD8BA] gap-3 w-full">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <span className="text-[11px] sm:text-xs font-bold text-[#1E293B] bg-white px-2.5 py-1 rounded-lg border border-[#FFD8BA] whitespace-nowrap">
-            Showing {filteredLeads.length}
+      <div className="flex flex-col gap-3 bg-[#FFFBF7] p-3.5 sm:p-4 rounded-xl border border-[#FED7AA] w-full">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-[#111827] bg-white px-2.5 py-1 rounded-md border border-[#FED7AA] gh-num">
+            Physical · {selectedBatch === "unassigned" ? "Unassigned" : `Batch ${selectedBatch}`} · {filteredLeads.length} records
           </span>
-          <span className="text-[11px] sm:text-xs font-bold text-[#F37021] bg-[#FFF4EB] px-2.5 py-1 rounded-lg border border-[#FFD8BA] whitespace-nowrap">
-            Predicted:{" "}
-            <span className="font-mono font-black">
-              Rs. {predictedVolume.toLocaleString()}
-            </span>
+          <span className="text-xs font-semibold text-[#9A3412] bg-[#FFF7ED] px-2.5 py-1 rounded-md border border-[#FED7AA] gh-num">
+            Predicted: <strong>NPR {predictedVolume.toLocaleString()}</strong>
           </span>
-          <span className="text-[11px] sm:text-xs font-bold text-[#1E8F6F] bg-[#DCEEE6] px-2.5 py-1 rounded-lg border border-[#C3E3D5] whitespace-nowrap">
-            Collected:{" "}
-            <span className="font-mono font-black">
-              Rs. {collectedVolume.toLocaleString()}
-            </span>
+          <span className="text-xs font-semibold text-[#166534] bg-[#DCFCE7] px-2.5 py-1 rounded-md border border-[#BBF7D0] gh-num">
+            Verified collected: <strong>NPR {collectedVolume.toLocaleString()}</strong>
           </span>
-          <span className="text-[11px] sm:text-xs font-bold text-[#B23B3B] bg-[#F3DAD6] px-2.5 py-1 rounded-lg border border-[#EAC2BC] whitespace-nowrap">
-            Pending:{" "}
-            <span className="font-mono font-black">
-              Rs. {pendingVolume.toLocaleString()}
-            </span>
+          <span className="text-xs font-semibold text-[#991B1B] bg-[#FEF2F2] px-2.5 py-1 rounded-md border border-[#FECACA] gh-num">
+            Remaining balance: <strong>NPR {pendingVolume.toLocaleString()}</strong>
           </span>
         </div>
-        <div className="flex gap-2 w-full lg:w-auto">
-          <button
-            onClick={handleCopyContactsCSV}
-            className="flex-1 lg:flex-none justify-center flex items-center gap-1.5 bg-white text-[#F37021] border border-[#FFD8BA] px-3 py-2 rounded-xl text-xs font-bold hover:bg-[#FFF4EB] transition-colors whitespace-nowrap"
-          >
-            <Phone size={13} /> Contacts
-          </button>
-          <button
-            onClick={handleCopyFullCSV}
-            className="flex-1 lg:flex-none justify-center flex items-center gap-1.5 bg-[#F37021] text-white px-3 py-2 rounded-xl text-xs font-bold hover:bg-[#D95E14] transition-colors whitespace-nowrap"
-          >
-            <Copy size={13} /> Full CSV
-          </button>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-[#FED7AA]">
+          <p className="text-xs text-[#5B6472]">
+            Export scope: <strong className="text-[#111827]">{selectedCourse.title}</strong> ({selectedBatch === "unassigned" ? "Unassigned" : `Batch ${selectedBatch}`}, filter: {confirmedFilter}, {filteredLeads.length} rows)
+          </p>
+          <div className="flex gap-2 w-full sm:w-auto shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyContactsCSV}
+              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-white text-[#9A3412] border border-[#FED7AA] px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#FFF7ED] transition-colors whitespace-nowrap"
+            >
+              <Phone size={14} aria-hidden="true" />
+              <span>Copy Contacts CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyFullCSV}
+              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#B44209] text-white px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#9A3412] transition-colors whitespace-nowrap"
+            >
+              <Copy size={14} aria-hidden="true" />
+              <span>Copy Full CSV</span>
+            </button>
+          </div>
         </div>
       </div>
 
+      {/* MOBILE STACKED PHYSICAL LEAD CARDS (< 768px) */}
+      <div className="md:hidden space-y-3">
+        {paginatedLeads.map((lead) => {
+          const lockedFee = lead.locked_price || 0;
+          const paidAmt = lead.paid_amount || 0;
+          const pendingAmt = Math.max(0, lockedFee - paidAmt);
+          const notesRaw = lead.order_id ? lead.notes || "" : lead.remarks || "";
+          const auditText = deskSummary(notesRaw, true);
+
+          return (
+            <article key={lead.id} className="bg-white rounded-xl border border-[#FED7AA] p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                    <span className={`inline-flex px-2 py-0.5 rounded text-xs font-semibold border ${lead.is_confirmed ? "bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]" : "bg-[#F7F9FC] text-[#5B6472] border-[#DCE3ED]"}`}>
+                      {lead.is_confirmed ? "Confirmed" : "Unconfirmed"}
+                    </span>
+                    {!lead.batch_no && (
+                      <span className="inline-flex px-2 py-0.5 rounded text-xs font-semibold bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                        Unassigned batch
+                      </span>
+                    )}
+                    {!!lead.pending_amount && (
+                      <span className="inline-flex px-2 py-0.5 rounded text-xs font-semibold bg-[#FFF7ED] text-[#9A3412] border border-[#FED7AA] gh-num">
+                        Awaiting review: NPR {lead.pending_amount.toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-base font-bold text-[#111827] break-words">{lead.full_name}</h3>
+                  <p className="text-xs text-[#5B6472] gh-num">{lead.phone || "No phone"}</p>
+                  <p className="text-xs text-[#5B6472] break-all">{lead.email || "No email supplied"}</p>
+                </div>
+                <label className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[#111827] shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={!!lead.is_confirmed}
+                    onChange={() => toggleConfirmation(lead.id, !!lead.is_confirmed)}
+                    className="w-4 h-4 accent-[#B44209] rounded"
+                  />
+                  <span>Confirm</span>
+                </label>
+              </div>
+
+              <dl className="grid grid-cols-3 gap-2 rounded-lg bg-[#FFFBF7] border border-[#FED7AA] p-3 text-xs gh-num">
+                <div>
+                  <dt className="text-[#5B6472]">Locked fee</dt>
+                  <dd className="font-bold text-[#111827]">NPR {lockedFee.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt className="text-[#5B6472]">Verified paid</dt>
+                  <dd className="font-bold text-[#166534]">NPR {paidAmt.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt className="text-[#5B6472]">Remaining</dt>
+                  <dd className={`font-bold ${pendingAmt > 0 ? "text-[#991B1B]" : "text-[#111827]"}`}>
+                    NPR {pendingAmt.toLocaleString()}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="space-y-1.5">
+                <label htmlFor={`mob-lead-note-${lead.id}`} className="block text-xs font-semibold text-[#374151]">
+                  Ordinary notes (editable)
+                </label>
+                <textarea
+                  id={`mob-lead-note-${lead.id}`}
+                  key={`${lead.id}-mob-note-${notesRaw}`}
+                  rows={2}
+                  className="w-full bg-[#FFFBF7] px-3 py-2 rounded-lg border border-[#FED7AA] text-sm text-[#111827]"
+                  placeholder="Add notes..."
+                  defaultValue={splitDeskNotes(notesRaw).ordinary}
+                  onBlur={(e) => handleNotesUpdate(lead, e.target.value)}
+                />
+                {auditText && (
+                  <div className="pt-1.5 border-t border-[#FED7AA]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5B6472]">
+                      Audit history (read-only)
+                    </p>
+                    <p className="text-xs text-[#5B6472] whitespace-pre-wrap break-words mt-0.5">{auditText}</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                {lead.duplicateInvoice ? (
+                  <span className="text-xs font-semibold text-[#991B1B]">Multiple invoices · review links</span>
+                ) : !lead.order_id ? (
+                  <button
+                    type="button"
+                    className="min-h-[44px] px-3 rounded-lg bg-[#EEF4FD] text-xs font-semibold text-[#12326B]"
+                    onClick={() => openEditLead(lead)}
+                  >
+                    Review missing invoice
+                  </button>
+                ) : (
+                  <a
+                    href={`/invoice/${lead.order_id}?desk=physical&booking=${lead.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Open invoice for ${lead.full_name}`}
+                    className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] text-xs font-semibold text-[#9A3412]"
+                  >
+                    <FileText size={14} aria-hidden="true" />
+                    <span>Invoice</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openEditLead(lead)}
+                  aria-label={`Edit physical lead for ${lead.full_name}`}
+                  className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-white border border-[#FED7AA] text-xs font-semibold text-[#9A3412]"
+                >
+                  <Edit2 size={14} aria-hidden="true" />
+                  <span>Edit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteLead(lead.id)}
+                  aria-label={`Archive physical lead for ${lead.full_name}`}
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B]"
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                </button>
+              </div>
+
+              {(lead.pending_amount ?? 0) > 0 && lead.order_id && lead.order_updated_at && (
+                <div className="pt-2 border-t border-[#FED7AA]">
+                  <button
+                    type="button"
+                    onClick={() => rejectPendingLeadPayment(lead.id)}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-lg bg-[#FFF7ED] text-[#9A3412] border border-[#FDBA74] hover:bg-[#FFEDD5] text-xs font-bold transition-colors gh-num"
+                  >
+                    Reject pending (NPR {(lead.pending_amount ?? 0).toLocaleString()}) · keeps verified paid NPR {paidAmt.toLocaleString()}
+                  </button>
+                </div>
+              )}
+            </article>
+          );
+        })}
+        {paginatedLeads.length === 0 && (
+          <div className="bg-white rounded-xl border border-[#FED7AA] p-8 text-center text-sm text-[#5B6472]">
+            No matching physical leads found.
+          </div>
+        )}
+      </div>
+
+      {/* DESKTOP PHYSICAL TABLE */}
       <div
         ref={sheetTableRef}
-        className="bg-white border border-[#FFD8BA] border-t-4 border-t-[#F37021] shadow-2xs overflow-x-auto w-full flex flex-col rounded-xl scroll-mt-4"
+        tabIndex={0}
+        role="region"
+        aria-label={`Physical leads for ${selectedCourse.title}`}
+        className="hidden md:flex gh-table-region bg-white border border-[#FED7AA] border-t-4 border-t-[#F26B1D] overflow-x-auto w-full flex-col rounded-xl scroll-mt-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
       >
         <div className="overflow-y-auto max-h-[650px] w-full">
-          <table className="w-full text-left border-collapse table-auto text-xs min-w-[920px]">
+          <table className="w-full text-left border-collapse table-auto text-xs min-w-[980px]">
             <thead>
-              <tr className="bg-[#FFF4EB] border-b border-[#FFD8BA] text-[#C85512] uppercase font-bold tracking-wider sticky top-0 z-10">
-                <th className="px-3 py-2.5 border-r border-[#FFD8BA] w-44">
+              <tr className="bg-[#FFF7ED] border-b border-[#FED7AA] text-[#9A3412] uppercase font-bold tracking-wider sticky top-0 z-10">
+                <th scope="col" className="px-3 py-2.5 border-r border-[#FED7AA] w-44">
                   Student Details
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#FFD8BA] w-44">
+                <th scope="col" className="px-3 py-2.5 border-r border-[#FED7AA] w-44">
                   Contact Info
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#FFD8BA] w-24">
+                <th scope="col" className="px-3 py-2.5 border-r border-[#FED7AA] w-28">
                   Locked Fee
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#FFD8BA] w-24">
-                  Paid Amount
+                <th scope="col" className="px-3 py-2.5 border-r border-[#FED7AA] w-36">
+                  Verified Paid / Review
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#FFD8BA] w-24">
-                  Remaining
+                <th scope="col" className="px-3 py-2.5 border-r border-[#FED7AA] w-28">
+                  Remaining Balance
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#FFD8BA] text-center w-20">
+                <th scope="col" className="px-3 py-2.5 border-r border-[#FED7AA] text-center w-24">
                   Confirmed
                 </th>
-                <th className="px-3 py-2.5 border-r border-[#FFD8BA] min-w-[160px]">
-                  Notes
+                <th scope="col" className="px-3 py-2.5 border-r border-[#FED7AA] min-w-[180px]">
+                  Notes &amp; Audit
                 </th>
-                <th className="px-3 py-2.5 text-center w-28">Actions</th>
+                <th scope="col" className="px-3 py-2.5 text-center w-44">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -3503,108 +3851,142 @@ Confirm only after checking the actual payment records.`
                 const lockedFee = lead.locked_price || 0;
                 const paidAmt = lead.paid_amount || 0;
                 const pendingAmt = Math.max(0, lockedFee - paidAmt);
+                const notesRaw = lead.order_id ? lead.notes || "" : lead.remarks || "";
+                const auditText = deskSummary(notesRaw, true);
 
                 return (
                   <tr
                     key={lead.id}
-                    className="border-b border-[#FFE9D6] hover:bg-[#FFF9F4] transition-colors"
+                    className="border-b border-[#FFEDD5] hover:bg-[#FFFBF7] transition-colors"
                   >
-                    <td className="px-3 py-2 border-r border-[#FFE9D6] align-middle">
-                      <p
-                        className="font-bold text-[#1E293B] truncate max-w-[170px]"
-                        title={lead.full_name}
-                      >
+                    <td className="px-3 py-2.5 border-r border-[#FFEDD5] align-top">
+                      <p className="font-bold text-[#111827] break-words max-w-[170px]" title={lead.full_name}>
                         {lead.full_name}
                       </p>
+                      {!lead.batch_no && (
+                        <span className="mt-1 inline-block px-1.5 py-0.5 rounded text-[11px] font-semibold bg-[#F1F5F9] text-[#475569] border border-[#CBD5E1]">
+                          Unassigned
+                        </span>
+                      )}
                     </td>
-                    <td className="px-3 py-2 border-r border-[#FFE9D6] align-middle">
-                      <p className="font-bold text-[#334155] leading-tight">
+                    <td className="px-3 py-2.5 border-r border-[#FFEDD5] align-top">
+                      <p className="font-semibold text-[#111827] leading-tight gh-num">
                         {lead.phone}
                       </p>
-                      <p
-                        className="text-[10px] font-bold text-[#64748B] truncate max-w-[170px] leading-tight mt-0.5"
-                        title={lead.email || "N/A"}
-                      >
-                        {lead.email || "N/A"}
+                      <p className="text-xs text-[#5B6472] break-all max-w-[170px] leading-tight mt-0.5">
+                        {lead.email || "No email supplied"}
                       </p>
                     </td>
-                    <td className="px-3 py-2 border-r border-[#FFE9D6] font-bold font-mono text-[#334155] align-middle whitespace-nowrap">
-                      Rs. {lockedFee}
+                    <td className="px-3 py-2.5 border-r border-[#FFEDD5] font-semibold font-mono text-[#111827] align-top whitespace-nowrap gh-num">
+                      NPR {lockedFee.toLocaleString()}
                     </td>
-                    <td className="px-3 py-2 border-r border-[#FFE9D6] text-[#1E8F6F] font-bold font-mono align-middle whitespace-nowrap">
-                      Rs. {paidAmt}
-                      {!!lead.pending_amount && <span className="block text-xs text-amber-700">Pending review Rs. {lead.pending_amount}</span>}
+                    <td className="px-3 py-2.5 border-r border-[#FFEDD5] align-top whitespace-nowrap gh-num">
+                      <span className="block font-bold font-mono text-[#166534]">
+                        NPR {paidAmt.toLocaleString()}
+                      </span>
+                      {!!lead.pending_amount && (
+                        <span className="mt-1 inline-block px-1.5 py-0.5 rounded bg-[#FFF7ED] border border-[#FED7AA] text-[11px] font-semibold text-[#9A3412]">
+                          Awaiting review: NPR {lead.pending_amount.toLocaleString()}
+                        </span>
+                      )}
                     </td>
                     <td
-                      className={`px-3 py-2 border-r border-[#FFE9D6] font-bold font-mono align-middle whitespace-nowrap ${
-                        pendingAmt > 0 ? "text-[#B23B3B]" : "text-[#334155]"
+                      className={`px-3 py-2.5 border-r border-[#FFEDD5] font-bold font-mono align-top whitespace-nowrap gh-num ${
+                        pendingAmt > 0 ? "text-[#991B1B]" : "text-[#111827]"
                       }`}
                     >
-                      Rs. {pendingAmt}
+                      NPR {pendingAmt.toLocaleString()}
                     </td>
-                    <td className="px-3 py-2 border-r border-[#FFE9D6] text-center align-middle">
-                      <input
-                        type="checkbox"
-                        checked={!!lead.is_confirmed}
-                        onChange={() =>
-                          toggleConfirmation(lead.id, !!lead.is_confirmed)
-                        }
-                        className="w-4 h-4 cursor-pointer accent-[#F37021] rounded"
-                      />
+                    <td className="px-3 py-2.5 border-r border-[#FFEDD5] text-center align-top">
+                      <label className="inline-flex flex-col items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={!!lead.is_confirmed}
+                          aria-label={`Confirm physical lead for ${lead.full_name}`}
+                          onChange={() => toggleConfirmation(lead.id, !!lead.is_confirmed)}
+                          className="w-4 h-4 cursor-pointer accent-[#B44209] rounded"
+                        />
+                        <span className="text-[11px] font-medium text-[#5B6472]">
+                          {lead.is_confirmed ? "Confirmed" : "Pending"}
+                        </span>
+                      </label>
                     </td>
-                    <td className="px-3 py-1.5 border-r border-[#FFE9D6] align-middle">
+                    <td className="px-3 py-2 border-r border-[#FFEDD5] align-top">
                       <textarea
-                        key={`${lead.id}-note-${lead.order_id ? lead.notes ?? "" : lead.remarks ?? ""}`}
+                        key={`${lead.id}-note-${notesRaw}`}
                         rows={1}
-                        className="w-full bg-[#FFFBF7] px-2 py-1.5 rounded outline-none border border-[#FFD8BA] focus:border-[#F37021] text-[11px] font-medium text-[#334155] resize-y min-h-[32px] leading-tight"
-                        placeholder="Add notes..."
-                        aria-label="Ordinary notes"
-                        defaultValue={splitDeskNotes(lead.order_id ? lead.notes || "" : lead.remarks || "").ordinary}
+                        className="w-full bg-[#FFFBF7] px-2 py-1.5 rounded outline-none border border-[#FED7AA] focus-visible:ring-2 focus-visible:ring-[#12326B] text-xs text-[#111827] resize-y min-h-[34px] leading-tight"
+                        placeholder="Add editable notes..."
+                        aria-label={`Editable ordinary notes for ${lead.full_name}`}
+                        defaultValue={splitDeskNotes(notesRaw).ordinary}
                         onBlur={(e) => handleNotesUpdate(lead, e.target.value)}
                       />
-                      <div className="mt-1 whitespace-pre-wrap break-words text-[11px] leading-4 text-slate-500">{deskSummary(lead.order_id ? lead.notes || "" : lead.remarks || "", true)}</div>
+                      {auditText && (
+                        <div className="mt-1.5 pt-1.5 border-t border-[#FFEDD5]">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[#5B6472]">
+                            Audit log (read-only)
+                          </span>
+                          <div className="whitespace-pre-wrap break-words text-[11px] leading-4 text-[#5B6472]">
+                            {auditText}
+                          </div>
+                        </div>
+                      )}
                     </td>
-                    <td className="px-3 py-2 text-center align-middle">
-                      <div className="flex items-center justify-center gap-1.5">
-                        {lead.duplicateInvoice ? (
-                          <span className="text-xs text-red-700">Multiple invoices · review links</span>
-                        ) : !lead.order_id ? (
-                          <button className="text-xs font-semibold text-blue-800" onClick={() => openEditLead(lead)}
-                            title="No active invoice. Review the booking before recovery.">Review missing invoice</button>
-                        ) : (
-                          <a
-                            href={`/invoice/${lead.order_id}?desk=physical&booking=${lead.id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Invoice" aria-label="Invoice"
-                            className="p-1.5 rounded-lg bg-[#FFF4EB] hover:bg-[#FFE6D1] text-[#F37021] transition-colors"
+                    <td className="px-3 py-2 text-center align-top">
+                      <div className="flex flex-col items-stretch gap-2">
+                        <div className="flex items-center justify-center gap-1.5">
+                          {lead.duplicateInvoice ? (
+                            <span className="text-xs font-semibold text-[#991B1B]">Multiple invoices</span>
+                          ) : !lead.order_id ? (
+                            <button
+                              type="button"
+                              className="min-h-[40px] px-2 text-xs font-semibold text-[#12326B] underline"
+                              onClick={() => openEditLead(lead)}
+                              title="No active invoice. Review the booking before recovery."
+                            >
+                              Missing invoice
+                            </button>
+                          ) : (
+                            <a
+                              href={`/invoice/${lead.order_id}?desk=physical&booking=${lead.id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Open invoice"
+                              aria-label={`Open invoice for ${lead.full_name}`}
+                              className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#FFF7ED] hover:bg-[#FFEDD5] text-[#9A3412] transition-colors"
+                            >
+                              <FileText size={15} aria-hidden="true" />
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openEditLead(lead)}
+                            title="Edit lead"
+                            aria-label={`Edit physical lead for ${lead.full_name}`}
+                            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-white border border-[#FED7AA] hover:bg-[#FFF7ED] text-[#9A3412] transition-colors"
                           >
-                            <FileText size={13} />
-                          </a>
-                        )}
-                        <button
-                          onClick={() => openEditLead(lead)}
-                          title="Edit"
-                          className="p-1.5 rounded-lg bg-[#FFFBF7] border border-[#FFD8BA] hover:bg-[#FFF4EB] text-[#F37021] transition-colors"
-                        >
-                          <Edit2 size={13} />
-                        </button>
+                            <Edit2 size={15} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteLead(lead.id)}
+                            title="Archive lead"
+                            aria-label={`Archive physical lead for ${lead.full_name}`}
+                            className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#FEF2F2] text-[#991B1B] border border-[#FECACA] hover:bg-[#FEE2E2] transition-colors"
+                          >
+                            <Trash2 size={15} aria-hidden="true" />
+                          </button>
+                        </div>
                         {(lead.pending_amount ?? 0) > 0 && lead.order_id && lead.order_updated_at && (
                           <button
+                            type="button"
                             onClick={() => rejectPendingLeadPayment(lead.id)}
-                            title={`Reject unverified pending payment of Rs. ${lead.pending_amount}`}
-                            className="px-2 py-1 rounded-lg bg-[#FFF4EB] text-[#C2410C] border border-[#FFD8BA] hover:bg-[#FFE6D1] text-[10px] font-bold whitespace-nowrap transition-colors"
+                            title={`Reject unverified pending payment of NPR ${lead.pending_amount}`}
+                            className="min-h-[44px] px-2.5 py-1.5 rounded-lg bg-[#FFF7ED] text-[#9A3412] border border-[#FDBA74] hover:bg-[#FFEDD5] text-xs font-bold whitespace-nowrap transition-colors gh-num"
                           >
-                            Reject Pending (Rs.{lead.pending_amount})
+                            Reject pending (NPR {(lead.pending_amount ?? 0).toLocaleString()})
                           </button>
                         )}
-                        <button
-                          onClick={() => deleteLead(lead.id)}
-                          title="Delete"
-                          className="p-1.5 rounded-lg bg-[#F3DAD6] text-[#B23B3B] border border-[#EAC2BC] hover:opacity-80 transition-colors"
-                        >
-                          <Trash2 size={13} />
-                        </button>
                       </div>
                     </td>
                   </tr>
@@ -3990,62 +4372,68 @@ export default function BookingsPage() {
 
   if (isLocked) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4 overflow-hidden">
-        <div
-          className="absolute inset-0 opacity-[0.04] pointer-events-none"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(0deg, transparent, transparent 27px, #B8862E 28px)",
-          }}
-        />
-        <div className="bg-[#F6F3EC] p-6 sm:p-10 rounded-2xl shadow-2xl max-w-sm w-[95%] sm:w-full relative border border-[#E6E0D2]">
-          <div className="absolute -top-9 left-1/2 -translate-x-1/2 h-16 w-16 bg-[#B8862E] rounded-full flex items-center justify-center border-4 border-[#14161F] shadow-xl">
-            <Lock className="text-white" size={26} />
+      <div className="fixed inset-0 z-[9999] flex items-start sm:items-center justify-center overflow-y-auto bg-[#EFF4FA] px-4 py-10">
+        <section
+          aria-labelledby="bookings-lock-heading"
+          className="bg-white p-6 sm:p-8 rounded-2xl shadow-sm max-w-md w-full border border-[#DCE3ED] space-y-5"
+        >
+          <div className="space-y-2 pb-4 border-b border-[#EEF2F7]">
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EEF4FD] border border-[#DCE3ED] px-2.5 py-1 text-xs font-semibold text-[#12326B]">
+              <Lock size={13} aria-hidden="true" />
+              <span>Workspace access · Staff sign-in</span>
+            </span>
+            <h1 id="bookings-lock-heading" className="text-2xl font-bold text-[#111827]">
+              Bookings workspace locked
+            </h1>
+            <p className="text-sm text-[#5B6472]">
+              Sign in with authorized registrar credentials to manage bookings and leads.
+            </p>
           </div>
-          <p className="text-center text-[10px] font-bold uppercase tracking-[0.3em] text-[#B8862E] mt-8">
-            Registrar Access
-          </p>
-          <h2 className="text-2xl sm:text-3xl font-serif font-bold text-center text-[#14161F] mt-1 mb-8">
-            Ledger Locked
-          </h2>
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-2">
+              <label htmlFor="bookings-lock-user" className="block text-sm font-semibold text-[#111827] mb-1.5">
                 Username
               </label>
               <input
-                type="text" required autoComplete="username"
+                id="bookings-lock-user"
+                type="text"
+                required
+                autoComplete="username"
                 value={loginUser}
                 onChange={(e) => setLoginUser(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
-                placeholder="Username"
+                className="w-full min-h-[48px] bg-white px-4 py-3 rounded-lg border border-[#CBD5E1] text-base text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B]"
+                placeholder="Staff username"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-2">
+              <label htmlFor="bookings-lock-pass" className="block text-sm font-semibold text-[#111827] mb-1.5">
                 Password
               </label>
               <input
-                type="password" required autoComplete="current-password"
+                id="bookings-lock-pass"
+                type="password"
+                required
+                autoComplete="current-password"
                 value={loginPass}
                 onChange={(e) => setLoginPass(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
+                className="w-full min-h-[48px] bg-white px-4 py-3 rounded-lg border border-[#CBD5E1] text-base text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B]"
                 placeholder="Password"
               />
             </div>
             {loginError && (
-              <p className="text-[#B23B3B] text-xs font-bold text-center mt-2">
+              <p role="alert" className="text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 text-sm font-medium">
                 {loginError}
               </p>
             )}
             <button
-              type="submit" disabled={signingIn}
-              className="w-full bg-[#14161F] hover:bg-[#22242F] text-white font-bold py-3.5 rounded-lg shadow-lg transition-all mt-4 tracking-wide"
+              type="submit"
+              disabled={signingIn}
+              className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] disabled:bg-[#475569] text-white font-semibold py-3 rounded-lg transition-colors"
             >
-              Unlock Dashboard
+              {signingIn ? "Unlocking…" : "Unlock bookings workspace"}
             </button>
           </form>
-        </div>
+        </section>
       </div>
     );
   }
@@ -4113,20 +4501,22 @@ export default function BookingsPage() {
   };
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col md:flex-row bg-[#F4F7FC] text-[#1E293B] font-sans">
+    <div className="h-screen w-screen overflow-hidden flex flex-col md:flex-row bg-[#F7F9FC] text-[#111827] font-sans">
       {/* Mobile Top Header */}
-      <div className="md:hidden flex items-center justify-between bg-[#14161F] text-white px-3.5 py-2.5 shrink-0 shadow-md relative z-40">
+      <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-4 py-2.5 shrink-0 relative z-40">
         <div className="flex items-center gap-2.5">
-          <div className="h-7 w-7 rounded bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-xs">
+          <div className="h-8 w-8 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-bold text-xs">
             GH
           </div>
-          <span className="font-serif font-bold text-sm">The Registrar</span>
+          <span className="font-bold text-sm">GyanHub Bookings</span>
         </div>
         <button
+          type="button"
+          aria-label="Open staff navigation menu"
           onClick={() => setIsSidebarOpen(true)}
-          className="text-[#B4AF9F] p-1.5"
+          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-white/90 hover:text-white rounded-lg"
         >
-          <Menu size={20} />
+          <Menu size={22} aria-hidden="true" />
         </button>
       </div>
 
@@ -4137,7 +4527,7 @@ export default function BookingsPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 z-40 md:hidden backdrop-blur-sm"
+            className="fixed inset-0 bg-black/50 z-40 md:hidden"
             onClick={() => setIsSidebarOpen(false)}
           />
         )}
@@ -4145,33 +4535,35 @@ export default function BookingsPage() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed md:relative z-50 transform transition-transform duration-300 w-64 md:w-72 bg-[#14161F] text-[#B4AF9F] flex flex-col h-full overflow-y-auto no-scrollbar border-r border-black/30 shrink-0 ${
+        className={`fixed md:relative z-50 transform transition-transform duration-200 w-64 bg-[#0D2350] text-[#CBD5E1] flex flex-col h-full overflow-y-auto no-scrollbar border-r border-[#081736] shrink-0 ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
-        <div className="p-6 sm:p-8 flex items-center justify-between gap-3 md:justify-start">
+        <div className="p-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-base shadow-lg">
+            <div className="h-10 w-10 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-bold text-sm">
               GH
             </div>
             <div>
-              <p className="text-base sm:text-lg font-serif font-bold text-white tracking-tight leading-tight">
-                The Registrar
+              <p className="text-base font-bold text-white tracking-tight leading-tight">
+                GyanHub
               </p>
-              <p className="text-[9px] uppercase font-bold tracking-[0.22em] text-[#B8862E]">
-                Admin Ledger
+              <p className="text-[11px] uppercase font-semibold tracking-wider text-[#FDBA74]">
+                Operations
               </p>
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close staff navigation menu"
             onClick={() => setIsSidebarOpen(false)}
-            className="md:hidden text-[#B4AF9F] hover:text-white"
+            className="md:hidden min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-white/80 hover:text-white rounded-lg"
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
-        <nav className="flex-1 px-3 sm:px-4 space-y-1 mt-2 pb-8">
+        <nav aria-label="Staff operations navigation" className="flex-1 px-3 space-y-1 mt-1 pb-8">
           {navItems.map((item) => (
             <SidebarBtn
               key={item.key}
@@ -4183,29 +4575,31 @@ export default function BookingsPage() {
           ))}
         </nav>
 
-        <div className="p-3 sm:p-4 border-t border-white/10 shrink-0">
+        <div className="p-3 border-t border-white/10 shrink-0">
           <SidebarBtn
             icon={<LogOut size={16} />}
-            label="Lock Screen"
-            color="text-[#C97B6B] hover:bg-[#B23B3B]/10"
+            label="Lock workspace"
+            color="text-[#FCA5A5] hover:bg-white/10"
             onClick={handleLogout}
           />
         </div>
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 p-2.5 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-gradient-to-b from-[#EEF3FC]/70 via-[#F4F7FC] to-[#FFF9F4]/60">
-        <BookingsManager
-          courses={courses}
-          enrollments={enrollments}
-          batches={batches}
-          syllabi={syllabi}
-          physicalCourses={physicalCourses}
-          physicalLeads={physicalLeads}
-          orders={orders}
-          refresh={refreshAll}
-        />
-      </main>
+      {/* Workspace Body (no nested <main>) */}
+      <div className="flex-1 p-3 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-[#F7F9FC]">
+        <div className="max-w-[1520px] mx-auto">
+          <BookingsManager
+            courses={courses}
+            enrollments={enrollments}
+            batches={batches}
+            syllabi={syllabi}
+            physicalCourses={physicalCourses}
+            physicalLeads={physicalLeads}
+            orders={orders}
+            refresh={refreshAll}
+          />
+        </div>
+      </div>
     </div>
   );
 }

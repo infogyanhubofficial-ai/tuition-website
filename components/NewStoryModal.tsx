@@ -1,9 +1,8 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { X, CheckCircle2, Loader2, AlertCircle, FileText } from 'lucide-react';
-// FIXED: Using your exact Supabase client path
+import { X, CheckCircle2, Loader2, AlertCircle, FileText, Lock } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 interface NewStoryModalProps {
@@ -13,7 +12,8 @@ interface NewStoryModalProps {
 
 export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
   const router = useRouter();
-  
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
   const [saveStatus, setSaveStatus] = useState<'Idle' | 'Saving...' | 'Saved to Drafts' | 'Error'>('Idle');
   const [isLocked, setIsLocked] = useState(false);
   const [currentStoryId, setCurrentStoryId] = useState<string | undefined>(storyId);
@@ -23,19 +23,40 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
     title: '',
     category: '',
     excerpt: '',
-    content: ''
+    content: '',
   });
 
   const isFirstRender = useRef(true);
 
+  const handleClose = useCallback(() => {
+    router.push('/stories/dashboard');
+  }, [router]);
+
+  // Open as native modal dialog for true keyboard focus trap & Escape handling
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    const onCancel = (e: Event) => {
+      e.preventDefault();
+      handleClose();
+    };
+    dialog.addEventListener('cancel', onCancel);
+    return () => {
+      dialog.removeEventListener('cancel', onCancel);
+      if (dialog.open) dialog.close();
+    };
+  }, [handleClose]);
+
   // 1. Initialize Story (Fetch existing OR create new blank draft)
   useEffect(() => {
     let isMounted = true;
-    
+
     async function initializeStory() {
       if (storyId) {
-        // Fetch existing story
-        const { data, error } = await supabase
+        const { data } = await supabase
           .from('gyanhub_stories')
           .select('*')
           .eq('id', storyId)
@@ -46,20 +67,19 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
             title: data.title || '',
             category: data.category || '',
             excerpt: data.excerpt || '',
-            content: data.content || ''
+            content: data.content || '',
           });
           if (data.status === 'published') setIsLocked(true);
         }
       } else {
-        // Create a new blank draft instantly
         setSaveStatus('Saving...');
-        const { data, error } = await supabase
+        const { data } = await supabase
           .from('gyanhub_stories')
           .insert({
             author_id: userId,
             status: 'draft',
-            title: '', 
-            content: ''
+            title: '',
+            content: '',
           })
           .select('id')
           .single();
@@ -67,8 +87,6 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
         if (data && isMounted) {
           setCurrentStoryId(data.id);
           setSaveStatus('Saved to Drafts');
-          
-          // Silently update the URL so if they refresh, it loads this draft
           window.history.replaceState(null, '', `?action=edit&storyId=${data.id}`);
         }
       }
@@ -77,23 +95,22 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
 
     initializeStory();
 
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, [storyId, userId]);
 
   // 2. Auto-Save Logic (Debounced)
   useEffect(() => {
-    // Skip the first render to avoid useless saves
     if (isFirstRender.current) {
       isFirstRender.current = false;
       return;
     }
 
-    // Do not auto-save if the story is locked or hasn't been initialized yet
     if (isLocked || !currentStoryId || isLoading) return;
 
     setSaveStatus('Saving...');
 
-    // Wait 1.5 seconds after the user stops typing to trigger the save
     const timer = setTimeout(async () => {
       const { error } = await supabase
         .from('gyanhub_stories')
@@ -108,141 +125,166 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
 
       if (error) {
         setSaveStatus('Error');
-        console.error("Auto-save error:", error);
+        console.error('Auto-save error:', error);
       } else {
         setSaveStatus('Saved to Drafts');
       }
     }, 1500);
 
-    return () => clearTimeout(timer); // Reset the timer if they type again before 1.5s
+    return () => clearTimeout(timer);
   }, [formData, currentStoryId, isLocked, isLoading]);
 
-  // Handle inputs
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
-  };
-
-  // Close Modal
-  const handleClose = () => {
-    // Remove query params to close the modal
-    router.push('/stories/dashboard');
+    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 backdrop-blur-sm">
-      {/* Modal Container */}
-      <div className="w-full max-w-5xl h-[90vh] bg-white rounded-[32px] shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        
-        {/* Header Strip */}
-        <header className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white z-10">
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center">
-              <FileText className="w-5 h-5" />
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="story-editor-heading"
+      onClick={(e) => {
+        if (e.target === dialogRef.current) handleClose();
+      }}
+      className="m-auto w-[min(960px,calc(100vw-24px))] max-h-[90dvh] rounded-2xl border border-[#DCE3ED] bg-white p-0 text-[#111827] shadow-[0_24px_64px_rgba(18,50,107,0.22)] backdrop:bg-[#0D2350]/55"
+    >
+      <div className="flex max-h-[90dvh] flex-col overflow-hidden">
+        {/* Sticky Header */}
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-[#DCE3ED] bg-white px-5 py-3.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#DCE3ED] bg-[#EEF4FD] text-[#12326B]">
+              {isLocked ? <Lock className="h-5 w-5" aria-hidden="true" /> : <FileText className="h-5 w-5" aria-hidden="true" />}
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                {isLocked ? 'View Story' : 'Drafting Editor'}
+            <div className="min-w-0">
+              <h2 id="story-editor-heading" className="truncate text-base font-bold text-[#111827]">
+                {isLocked ? 'Published story (read-only)' : 'Story draft editor'}
               </h2>
-              {/* Save Status Indicator */}
-              <div className="flex items-center gap-1.5 mt-0.5">
-                {saveStatus === 'Saving...' && <Loader2 className="w-3.5 h-3.5 text-blue-500 animate-spin" />}
-                {saveStatus === 'Saved to Drafts' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />}
-                {saveStatus === 'Error' && <AlertCircle className="w-3.5 h-3.5 text-red-500" />}
-                <span className={`text-[11px] font-semibold uppercase tracking-wider ${
-                  saveStatus === 'Error' ? 'text-red-500' : 'text-slate-400'
-                }`}>
-                  {saveStatus}
+              <div role="status" aria-live="polite" className="mt-0.5 flex items-center gap-1.5">
+                {saveStatus === 'Saving...' && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2563C9]" aria-hidden="true" />
+                )}
+                {saveStatus === 'Saved to Drafts' && (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-[#166534]" aria-hidden="true" />
+                )}
+                {saveStatus === 'Error' && (
+                  <AlertCircle className="h-3.5 w-3.5 text-[#B91C1C]" aria-hidden="true" />
+                )}
+                <span
+                  className={`text-xs font-semibold ${
+                    saveStatus === 'Error' ? 'text-[#B91C1C]' : 'text-[#5B6472]'
+                  }`}
+                >
+                  {isLocked ? 'Read-only · edits disabled' : saveStatus}
                 </span>
               </div>
             </div>
           </div>
-          
-          <button 
+
+          <button
+            type="button"
             onClick={handleClose}
-            className="p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-900 rounded-full transition-colors"
+            aria-label="Close editor"
+            className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[#DCE3ED] bg-white px-3.5 text-sm font-semibold text-[#111827] transition-colors hover:bg-[#F7F9FC]"
           >
-            <X className="w-6 h-6" />
+            <X className="h-4 w-4" aria-hidden="true" />
+            <span>Close</span>
           </button>
         </header>
 
-        {/* Scrollable Editor Body */}
-        <div className="flex-1 overflow-y-auto bg-[#F8FAFC]">
+        {/* Scrollable Body */}
+        <div
+          className="flex-1 overflow-y-auto bg-[#F7F9FC] px-5 py-6 sm:px-8 sm:py-8"
+          style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
+        >
           {isLoading ? (
-            <div className="w-full h-full flex flex-col items-center justify-center text-slate-400">
-              <Loader2 className="w-8 h-8 animate-spin mb-4 text-blue-500" />
-              <p className="font-medium">Initializing Workspace...</p>
+            <div className="flex min-h-[320px] flex-col items-center justify-center text-[#5B6472]">
+              <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#12326B]" aria-hidden="true" />
+              <p className="text-sm font-semibold">Loading story workspace…</p>
             </div>
           ) : (
-            <div className="max-w-3xl mx-auto py-10 px-6 sm:px-12 flex flex-col gap-6">
-              
+            <div className="mx-auto flex max-w-3xl flex-col gap-5">
               {isLocked && (
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3 text-amber-800 mb-4">
-                  <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                <div
+                  role="note"
+                  className="flex items-start gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] p-4 text-[#92400E]"
+                >
+                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                   <div>
-                    <h4 className="font-bold">This story is published and locked.</h4>
-                    <p className="text-sm mt-1 opacity-90">To maintain content integrity, published articles cannot be directly edited here. Please contact an admin if changes are required.</p>
+                    <h3 className="text-sm font-bold">This story is published and read-only</h3>
+                    <p className="mt-1 text-sm leading-relaxed">
+                      Published articles cannot be modified directly here. Contact the editorial team if a correction is required.
+                    </p>
                   </div>
                 </div>
               )}
 
-              {/* Title Input */}
-              <input
-                type="text"
-                name="title"
-                value={formData.title}
-                onChange={handleChange}
-                disabled={isLocked}
-                placeholder="Story Title..."
-                className="w-full text-4xl sm:text-5xl font-black text-slate-900 bg-transparent border-none outline-none placeholder:text-slate-300 disabled:opacity-70"
-              />
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="story-title" className="text-sm font-semibold text-[#111827]">
+                  Title
+                </label>
+                <input
+                  id="story-title"
+                  type="text"
+                  name="title"
+                  value={formData.title}
+                  onChange={handleChange}
+                  disabled={isLocked}
+                  placeholder="Enter a clear headline for your story"
+                  className="w-full rounded-lg border border-[#DCE3ED] bg-white px-4 py-3 text-xl font-bold text-[#111827] placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#2563C9] disabled:bg-[#F3F4F6] disabled:text-[#4B5563]"
+                />
+              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider pl-1">Category</label>
+                  <label htmlFor="story-category" className="text-sm font-semibold text-[#111827]">
+                    Category
+                  </label>
                   <input
+                    id="story-category"
                     type="text"
                     name="category"
                     value={formData.category}
                     onChange={handleChange}
                     disabled={isLocked}
-                    placeholder="e.g. Technology, Education"
-                    className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium outline-none focus:border-blue-500 focus:ring-4 ring-blue-50 transition-all disabled:opacity-70 disabled:bg-slate-50"
+                    placeholder="e.g. Civil Engineering, GIS"
+                    className="min-h-[48px] w-full rounded-lg border border-[#DCE3ED] bg-white px-4 py-2.5 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#2563C9] disabled:bg-[#F3F4F6] disabled:text-[#4B5563] sm:text-sm"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider pl-1">Excerpt (Short Description)</label>
+                  <label htmlFor="story-excerpt" className="text-sm font-semibold text-[#111827]">
+                    Short summary
+                  </label>
                   <input
+                    id="story-excerpt"
                     type="text"
                     name="excerpt"
                     value={formData.excerpt}
                     onChange={handleChange}
                     disabled={isLocked}
-                    placeholder="A brief summary..."
-                    className="w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium outline-none focus:border-blue-500 focus:ring-4 ring-blue-50 transition-all disabled:opacity-70 disabled:bg-slate-50"
+                    placeholder="One-sentence summary shown on story cards"
+                    className="min-h-[48px] w-full rounded-lg border border-[#DCE3ED] bg-white px-4 py-2.5 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#2563C9] disabled:bg-[#F3F4F6] disabled:text-[#4B5563] sm:text-sm"
                   />
                 </div>
               </div>
 
-              {/* Rich Text Placeholder / Textarea */}
-              <div className="flex flex-col gap-1.5 flex-1 min-h-[400px]">
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider pl-1">Content</label>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="story-content" className="text-sm font-semibold text-[#111827]">
+                  Article content
+                </label>
                 <textarea
+                  id="story-content"
                   name="content"
+                  rows={14}
                   value={formData.content}
                   onChange={handleChange}
                   disabled={isLocked}
-                  placeholder="Start writing your amazing story here..."
-                  className="w-full flex-1 bg-white border border-slate-200 rounded-2xl p-6 text-base font-medium text-slate-700 outline-none focus:border-blue-500 focus:ring-4 ring-blue-50 transition-all resize-none disabled:opacity-70 disabled:bg-slate-50 leading-relaxed"
-                ></textarea>
-                <p className="text-[10px] text-slate-400 text-right mt-1 font-medium">
-                  *This basic text area can be upgraded to a Rich Text Editor (like TipTap or ReactQuill) later.
-                </p>
+                  placeholder="Write your article here. Drafts save automatically after you pause typing."
+                  className="min-h-[320px] w-full rounded-xl border border-[#DCE3ED] bg-white p-4 text-base leading-relaxed text-[#111827] placeholder:text-[#6B7280] focus:border-[#2563C9] disabled:bg-[#F3F4F6] disabled:text-[#4B5563]"
+                />
               </div>
-
             </div>
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

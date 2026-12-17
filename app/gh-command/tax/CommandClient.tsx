@@ -1034,49 +1034,60 @@ const ActionCenter = ({
               key={bill.uid}
               className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 hover:bg-[#F5F8FF]"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-sm text-[#1B3B8B]">{bill.bill_no}</span>
+                  <span className="font-mono font-extrabold text-sm text-[#12326B]">
+                    Bill {bill.bill_no}
+                  </span>
+                  <span className="rounded bg-[#FFF4EB] border border-[#F5C29B] px-2 py-0.5 text-[11px] font-bold text-[#B44209]">
+                    Awaiting payment verification
+                  </span>
                   <DirectionBadge direction={bill.direction} />
                   {ageInDays(bill.updated_at) >= 3 && (
-                    <span className="text-[10px] font-black uppercase bg-[#F3DAD6] text-[#B23B3B] px-2 py-0.5 rounded">
+                    <span className="text-[11px] font-bold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] px-2 py-0.5 rounded">
                       {ageLabel(bill.updated_at)}
                     </span>
                   )}
                 </div>
-                <p className="text-xs font-medium text-[#5A6A85] truncate mt-1">
-                  {bill.party_name} · {formatBsDate(bill.date)} · submitted{" "}
+                <p className="text-xs font-medium text-[#5B6472] break-words">
+                  {bill.party_name} · BS: {formatBsDate(bill.date)} · AD: {bill.date} · submitted{" "}
                   {ageLabel(bill.updated_at)}
                 </p>
               </div>
               <div className="text-right tabular-nums">
-                <p className="text-sm font-black text-[#1E8F6F]">
+                <p className="text-sm font-black text-[#047857]">
                   +{npr(bill.unverified_payment_amount)}
                 </p>
-                <p className="text-[11px] font-bold text-[#5A6A85]">of {npr(bill.grand_total)}</p>
+                <p className="text-xs font-semibold text-[#5B6472]">of {npr(bill.grand_total)}</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
+                  type="button"
+                  aria-label={`View payment proof for ${bill.bill_no}`}
                   onClick={() => onViewProof(bill)}
                   disabled={!hasProof}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-[#DCE5F7] text-[#1B3B8B] hover:bg-[#EEF3FC] disabled:opacity-40"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold border border-[#DCE3ED] text-[#12326B] hover:bg-[#EEF4FD] disabled:opacity-40"
                 >
-                  <FileText size={13} /> Proof
+                  <FileText size={14} /> Proof
                 </button>
                 <button
+                  type="button"
+                  aria-label={`Verify payment for ${bill.bill_no}`}
                   onClick={() => onVerify(bill)}
                   disabled={busy}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-[#1E8F6F] hover:opacity-90 disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-[#047857] hover:opacity-90 disabled:opacity-50"
                 >
-                  {busy ? <RefreshCw size={13} className="animate-spin" /> : <Check size={13} />}
+                  {busy ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
                   Verify
                 </button>
                 <button
+                  type="button"
+                  aria-label={`Reject payment for ${bill.bill_no}`}
                   onClick={() => onReject(bill)}
                   disabled={busy}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#F3DAD6] text-[#B23B3B] hover:bg-[#EAC2BC] disabled:opacity-50"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] hover:bg-[#FEE2E2] disabled:opacity-50"
                 >
-                  <X size={13} /> Reject
+                  <X size={14} /> Reject
                 </button>
               </div>
             </li>
@@ -1162,18 +1173,23 @@ const VatStatusPopover = ({
           </div>
           {!bill.vat_paid ? (
             <>
-              <input
-                type="text"
-                value={govRef}
-                onChange={(e) => setGovRef(e.target.value)}
-                placeholder="IRD / Voucher # (optional)"
-                className="w-full rounded-lg border border-[#DCE5F7] bg-[#FAFBFD] px-2.5 py-1.5 text-xs font-bold outline-none focus:border-[#1B3B8B]"
-              />
+              <label className="block space-y-1">
+                <span className="block text-[11px] font-bold text-[#12326B]">
+                  IRD / Voucher # (optional)
+                </span>
+                <input
+                  type="text"
+                  value={govRef}
+                  onChange={(e) => setGovRef(e.target.value)}
+                  placeholder="Optional reference number"
+                  className="w-full min-h-[38px] rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-[#12326B]"
+                />
+              </label>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => submit(true)}
-                className="w-full rounded-lg bg-[#1E8F6F] py-2 text-xs font-bold text-white disabled:opacity-50"
+                className="w-full min-h-[40px] rounded-lg bg-[#047857] py-2 text-xs font-bold text-white disabled:opacity-50"
               >
                 {busy ? "Saving..." : "Mark as VAT Paid"}
               </button>
@@ -1227,21 +1243,26 @@ const ProofModal = ({ bill, onClose }: { bill: LedgerBill | null; onClose: () =>
         </div>
         <div className="p-6 space-y-4 overflow-y-auto">
           {proofOf(bill).link && (
-            <div className="space-y-2">
+            <figure className="space-y-2">
               <img
                 src={proofOf(bill).link}
-                alt={`Attachment for ${bill.bill_no}`}
-                className="w-full rounded-xl border border-[#DCE5F7] object-contain max-h-[55vh] bg-[#F8FAFF]"
+                alt={`${bill.direction === "outgoing" ? "Purchase bill photo" : "Sales payment proof"} for ${bill.bill_no}`}
+                className="w-full rounded-xl border border-[#DCE3ED] object-contain max-h-[55vh] bg-[#F7F9FC]"
               />
+              <figcaption className="text-xs font-semibold text-[#12326B]">
+                {bill.direction === "outgoing"
+                  ? `Purchase Bill Photo (Outgoing) · ${bill.bill_no}`
+                  : `Sales Payment Proof (Incoming) · ${bill.bill_no}`}
+              </figcaption>
               <a
                 href={proofOf(bill).link}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1B3B8B] hover:underline"
+                className="inline-flex min-h-[40px] items-center gap-1.5 text-xs font-bold text-[#12326B] hover:underline"
               >
-                <ExternalLink size={14} /> Open original
+                <ExternalLink size={14} /> Open original file (new tab)
               </a>
-            </div>
+            </figure>
           )}
           {proofOf(bill).note && (
             <div className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] p-4">
@@ -1750,20 +1771,27 @@ const BillFormModal = ({
 
   return (
     <Modal open={isOpen} onClose={onClose} width="max-w-5xl">
-      <div className="flex items-center justify-between px-6 py-4 border-b-4 border-b-[#F37021] bg-gradient-to-r from-[#1B3B8B] to-[#2552B8] text-white">
+      <div className="flex items-center justify-between px-6 py-4 border-b-4 border-b-[#F26B1D] bg-[#0D2350] text-white">
         <div>
           <h3 className="font-sans text-xl font-extrabold">
             {isEdit
-              ? `Edit ${editingBill?.bill_no}`
+              ? direction === "incoming"
+                ? `Edit Sales Invoice ${editingBill?.bill_no}`
+                : `Edit Purchase Bill ${editingBill?.bill_no}`
               : direction === "incoming"
-              ? "Create Incoming Bill (Sales)"
-              : "Create Outgoing Bill (Purchase)"}
+              ? "Create Sales Invoice (Incoming)"
+              : "Create Purchase Bill (Outgoing)"}
           </h3>
           <p className="text-xs font-bold text-blue-100">
-            {formatBsDate(date)} ({date})
+            BS: {formatBsDate(date)} · AD: {date}
           </p>
         </div>
-        <button onClick={onClose} className="p-2 rounded-full hover:bg-white/15 text-white">
+        <button
+          type="button"
+          aria-label="Close bill dialog"
+          onClick={onClose}
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full hover:bg-white/15 text-white"
+        >
           <X size={18} />
         </button>
       </div>
@@ -1815,103 +1843,117 @@ const BillFormModal = ({
 
           {direction === "incoming" ? (
             <>
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                    Customer Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={partyName}
-                    onChange={(e) => setPartyName(e.target.value)}
-                    className={inputCls}
-                  />
+              <fieldset className="rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-3.5 space-y-3">
+                <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#12326B]">
+                  Customer Identity &amp; Tax Identifier
+                </legend>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Customer Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={partyName}
+                      onChange={(e) => setPartyName(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Customer PAN / VAT Number (Tax ID)
+                    </label>
+                    <input
+                      type="text"
+                      value={panVat}
+                      onChange={(e) => setPanVat(e.target.value)}
+                      placeholder="9-digit PAN / VAT"
+                      className={`${inputCls} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Invoice Date (AD input · BS: {formatBsDate(date)})
+                    </label>
+                    <input
+                      type="date"
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Category *
+                    </label>
+                    <select
+                      value={type}
+                      onChange={(e) => setType(e.target.value as BillType)}
+                      className={inputCls}
+                    >
+                      {SALES_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                    Date ({formatBsDate(date)})
-                  </label>
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                    PAN / VAT Number
-                  </label>
-                  <input
-                    type="text"
-                    value={panVat}
-                    onChange={(e) => setPanVat(e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                    Phone
-                  </label>
-                  <input
-                    type="tel"
-                    value={contact}
-                    onChange={(e) => setContact(e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                    Email
-                  </label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                    Category *
-                  </label>
-                  <select
-                    value={type}
-                    onChange={(e) => setType(e.target.value as BillType)}
-                    className={inputCls}
-                  >
-                    {SALES_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                    Description *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    list="tax-syllabi-list"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className={inputCls}
-                  />
-                  <datalist id="tax-syllabi-list">
-                    {syllabi.map((s) => (
-                      <option key={s.id} value={s.name} />
-                    ))}
-                  </datalist>
-                </div>
-              </div>
+              </fieldset>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <fieldset className="rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-3.5 space-y-3">
+                <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#12326B]">
+                  Customer Contact Details
+                </legend>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Customer Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      value={contact}
+                      onChange={(e) => setContact(e.target.value)}
+                      className={`${inputCls} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Customer Email
+                    </label>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Line Item Description *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      list="tax-syllabi-list"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      className={inputCls}
+                    />
+                    <datalist id="tax-syllabi-list">
+                      {syllabi.map((s) => (
+                        <option key={s.id} value={s.name} />
+                      ))}
+                    </datalist>
+                  </div>
+                </div>
+              </fieldset>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                    Unit Price *
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
+                    Unit Rate (NPR, excl. VAT) *
                   </label>
                   <input
                     type="number"
@@ -1924,7 +1966,7 @@ const BillFormModal = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
                     Quantity *
                   </label>
                   <input
@@ -1938,8 +1980,8 @@ const BillFormModal = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                    Discount %
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
+                    Discount (%)
                   </label>
                   <input
                     type="number"
@@ -1952,7 +1994,7 @@ const BillFormModal = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#1E8F6F] mb-1">
+                  <label className="block text-xs font-bold text-[#047857] mb-1">
                     Verified Paid (NPR)
                   </label>
                   <input
@@ -1966,16 +2008,19 @@ const BillFormModal = ({
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85]">
-                    Payment Proof (optional)
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#1B3B8B] px-3 py-1 text-[11px] font-bold text-white cursor-pointer hover:bg-[#142B6F]">
+              <fieldset className="rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-3.5 space-y-3">
+                <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#12326B]">
+                  Sales Payment Proof (optional)
+                </legend>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#5B6472]">
+                    Option 1: Upload image to VATBILLS storage
+                  </span>
+                  <label className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#12326B] px-3.5 py-2 text-xs font-bold text-white cursor-pointer hover:bg-[#0C2350] focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-[#12326B]">
                     {uploadingImg ? (
-                      <Loader2 size={12} className="animate-spin" />
+                      <Loader2 size={13} className="animate-spin" />
                     ) : (
-                      <Upload size={12} />
+                      <Upload size={13} />
                     )}
                     {uploadingImg ? "Compressing & Uploading..." : "Upload Image (VATBILLS)"}
                     <input
@@ -1983,29 +2028,37 @@ const BillFormModal = ({
                       accept="image/*"
                       disabled={uploadingImg}
                       onChange={(e) => handleImageUpload(e, "sales")}
-                      className="hidden"
+                      className="sr-only"
                     />
                   </label>
                 </div>
 
-                <div className="inline-flex rounded-xl bg-[#F8FAFF] border border-[#DCE5F7] p-1">
+                <div className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
+                  <span className="h-px flex-1 bg-[#DCE3ED]" />
+                  <span>OR enter a proof link / written note</span>
+                  <span className="h-px flex-1 bg-[#DCE3ED]" />
+                </div>
+
+                <div className="inline-flex rounded-xl bg-white border border-[#DCE3ED] p-1">
                   <button
                     type="button"
+                    aria-pressed={proofMode === "url"}
                     onClick={() => setProofMode("url")}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ${
-                      proofMode === "url" ? "bg-[#1B3B8B] text-white" : "text-[#5A6A85]"
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ${
+                      proofMode === "url" ? "bg-[#12326B] text-white" : "text-[#5B6472]"
                     }`}
                   >
                     <Link2 size={12} /> Screenshot Link
                   </button>
                   <button
                     type="button"
+                    aria-pressed={proofMode === "note"}
                     onClick={() => setProofMode("note")}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ${
-                      proofMode === "note" ? "bg-[#1B3B8B] text-white" : "text-[#5A6A85]"
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold ${
+                      proofMode === "note" ? "bg-[#12326B] text-white" : "text-[#5B6472]"
                     }`}
                   >
-                    <StickyNote size={12} /> Note
+                    <StickyNote size={12} /> Written Note
                   </button>
                 </div>
 
@@ -2015,7 +2068,7 @@ const BillFormModal = ({
                       type="url"
                       value={proofLink}
                       onChange={(e) => setProofLink(e.target.value)}
-                      placeholder="https://... or upload image above"
+                      placeholder="https://..."
                       className={inputCls}
                     />
                     {isLink(proofLink) && (
@@ -2023,9 +2076,9 @@ const BillFormModal = ({
                         href={proofLink}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1B3B8B] hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#12326B] hover:underline"
                       >
-                        <ExternalLink size={12} /> Preview uploaded proof
+                        <ExternalLink size={12} /> Preview uploaded sales proof
                       </a>
                     )}
                   </div>
@@ -2034,13 +2087,14 @@ const BillFormModal = ({
                     rows={2}
                     value={proofNote}
                     onChange={(e) => setProofNote(e.target.value)}
+                    placeholder="Payment reference or manual note"
                     className={`${inputCls} resize-none`}
                   />
                 )}
-              </div>
+              </fieldset>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
+                <label className="block text-xs font-bold text-[#12326B] mb-1">
                   Remarks
                 </label>
                 <textarea
@@ -2052,132 +2106,155 @@ const BillFormModal = ({
               </div>
             </>
           ) : (
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                  Vendor Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={partyName}
-                  onChange={(e) => setPartyName(e.target.value)}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                  Bill Date ({formatBsDate(date)})
-                </label>
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                  Vendor PAN
-                </label>
-                <input
-                  type="text"
-                  value={panVat}
-                  onChange={(e) => setPanVat(e.target.value)}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                  Vendor Number
-                </label>
-                <input
-                  type="text"
-                  value={contact}
-                  onChange={(e) => setContact(e.target.value)}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                  Vendor Email
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                  Location
-                </label>
-                <input
-                  type="text"
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder="Kathmandu / Lalitpur..."
-                  className={inputCls}
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                  Total Bill Amount (incl. 13% VAT) *
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  required
-                  value={outTotal}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value) || 0;
-                    const split = splitTotalWith13Vat(val);
-                    setOutTotal(val);
-                    setOutVat(split.vat);
-                  }}
-                  className={`${inputCls} tabular-nums`}
-                />
-                <p className="text-[10px] font-bold text-[#1B3B8B] mt-1 tabular-nums">
-                  Base Price: {npr(outBasePrice)} + VAT (13%): {npr(outVat)}
-                </p>
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                  VAT Amount (13% auto-calc)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={outVat}
-                  onChange={(e) => setOutVat(parseFloat(e.target.value) || 0)}
-                  className={`${inputCls} tabular-nums`}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                  Description
-                </label>
-                <input
-                  type="text"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="What was purchased?"
-                  className={inputCls}
-                />
-              </div>
-              <div className="sm:col-span-2 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85]">
-                    Bill Photo URL (optional)
+            <div className="space-y-4">
+              <fieldset className="rounded-xl border border-[#F5C29B] bg-[#FFFBF7] p-3.5 space-y-3">
+                <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#B44209]">
+                  Vendor Identity &amp; Tax Identifier
+                </legend>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Vendor Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={partyName}
+                      onChange={(e) => setPartyName(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Vendor PAN / VAT Number (Tax ID)
+                    </label>
+                    <input
+                      type="text"
+                      value={panVat}
+                      onChange={(e) => setPanVat(e.target.value)}
+                      placeholder="9-digit Vendor PAN"
+                      className={`${inputCls} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Bill Date (AD input · BS: {formatBsDate(date)})
+                    </label>
+                    <input
+                      type="date"
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Location
+                    </label>
+                    <input
+                      type="text"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      placeholder="Kathmandu / Lalitpur..."
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+              </fieldset>
+
+              <fieldset className="rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-3.5 space-y-3">
+                <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#12326B]">
+                  Vendor Contact Details
+                </legend>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Vendor Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      value={contact}
+                      onChange={(e) => setContact(e.target.value)}
+                      className={`${inputCls} font-mono`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#12326B] mb-1">
+                      Vendor Email
+                    </label>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+              </fieldset>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
+                    Final Billed Total (NPR, incl. 13% VAT) *
                   </label>
-                  <label className="inline-flex items-center gap-1.5 rounded-lg bg-[#F37021] px-3 py-1 text-[11px] font-bold text-white cursor-pointer hover:bg-[#D95E14]">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={outTotal}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value) || 0;
+                      const split = splitTotalWith13Vat(val);
+                      setOutTotal(val);
+                      setOutVat(split.vat);
+                    }}
+                    className={`${inputCls} tabular-nums`}
+                  />
+                  <p className="text-xs font-semibold text-[#12326B] mt-1 tabular-nums">
+                    Base (excl. VAT): {npr(outBasePrice)} + 13% VAT: {npr(outVat)}
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
+                    VAT Component (NPR · 13% auto-calc)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={outVat}
+                    onChange={(e) => setOutVat(parseFloat(e.target.value) || 0)}
+                    className={`${inputCls} tabular-nums`}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
+                    Purchase Description
+                  </label>
+                  <input
+                    type="text"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="What was purchased?"
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+
+              <fieldset className="rounded-xl border border-[#F5C29B] bg-[#FFFBF7] p-3.5 space-y-3">
+                <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#B44209]">
+                  Purchase Bill Photo (optional)
+                </legend>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#5B6472]">
+                    Option 1: Upload bill photo to VATBILLS storage
+                  </span>
+                  <label className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#F26B1D] px-3.5 py-2 text-xs font-bold text-white cursor-pointer hover:bg-[#D95E14] focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-[#F26B1D]">
                     {uploadingImg ? (
-                      <Loader2 size={12} className="animate-spin" />
+                      <Loader2 size={13} className="animate-spin" />
                     ) : (
-                      <Upload size={12} />
+                      <Upload size={13} />
                     )}
                     {uploadingImg ? "Compressing & Uploading..." : "Upload Bill Photo (VATBILLS)"}
                     <input
@@ -2185,15 +2262,22 @@ const BillFormModal = ({
                       accept="image/*"
                       disabled={uploadingImg}
                       onChange={(e) => handleImageUpload(e, "purchases")}
-                      className="hidden"
+                      className="sr-only"
                     />
                   </label>
                 </div>
+
+                <div className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
+                  <span className="h-px flex-1 bg-[#F5C29B]" />
+                  <span>OR paste existing bill photo URL</span>
+                  <span className="h-px flex-1 bg-[#F5C29B]" />
+                </div>
+
                 <input
                   type="url"
                   value={billPhotoUrl}
                   onChange={(e) => setBillPhotoUrl(e.target.value)}
-                  placeholder="https://... or upload bill photo above"
+                  placeholder="https://..."
                   className={inputCls}
                 />
                 {isLink(billPhotoUrl) && (
@@ -2201,12 +2285,12 @@ const BillFormModal = ({
                     href={billPhotoUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F37021] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#B44209] hover:underline"
                   >
-                    <ExternalLink size={12} /> Preview uploaded bill photo
+                    <ExternalLink size={12} /> Preview uploaded purchase bill photo
                   </a>
                 )}
-              </div>
+              </fieldset>
             </div>
           )}
 
@@ -2223,30 +2307,30 @@ const BillFormModal = ({
           </label>
         </div>
 
-        <aside className="bg-[#F8FAFF] border-t lg:border-t-0 lg:border-l border-[#DCE5F7] p-6 flex flex-col">
-          <h4 className="font-sans text-base font-extrabold text-[#1B3B8B] mb-4">
-            Bill Preview
+        <aside className="bg-[#F7F9FC] border-t lg:border-t-0 lg:border-l border-[#DCE3ED] p-6 flex flex-col">
+          <h4 className="font-sans text-base font-extrabold text-[#12326B] mb-4">
+            {direction === "incoming" ? "Sales Invoice Preview" : "Purchase Bill Preview"}
           </h4>
           <dl className="space-y-2.5 text-sm tabular-nums">
-            <div className="flex justify-between">
-              <dt className="text-[#5A6A85] font-medium">
-                {direction === "incoming" ? "Taxable" : "Base Price"}
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#5B6472] font-medium">
+                {direction === "incoming" ? "Taxable (excl. VAT)" : "Base Price (excl. VAT)"}
               </dt>
-              <dd className="font-bold text-[#1E293B]">
+              <dd className="font-bold text-[#111827]">
                 {npr(direction === "incoming" ? salesTotals.taxable : outBasePrice)}
               </dd>
             </div>
-            <div className="flex justify-between">
-              <dt className="text-[#5A6A85] font-medium">VAT (13%)</dt>
-              <dd className="font-bold text-[#1E293B]">
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#5B6472] font-medium">VAT (13%)</dt>
+              <dd className="font-bold text-[#111827]">
                 {npr(direction === "incoming" ? salesTotals.vat : outVat)}
               </dd>
             </div>
-            <div className="flex justify-between border-t border-[#DCE5F7] pt-3">
-              <dt className="font-black text-[#1B3B8B]">Grand Total</dt>
+            <div className="flex justify-between gap-2 border-t border-[#DCE3ED] pt-3">
+              <dt className="font-black text-[#12326B]">Final Total (incl. VAT)</dt>
               <dd
                 className={`text-lg font-black ${
-                  direction === "incoming" ? "text-[#1E8F6F]" : "text-[#B23B3B]"
+                  direction === "incoming" ? "text-[#047857]" : "text-[#B91C1C]"
                 }`}
               >
                 {direction === "incoming" ? "+" : "−"}
@@ -2258,10 +2342,20 @@ const BillFormModal = ({
             <button
               type="submit"
               disabled={busy || uploadingImg}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#1B3B8B] py-3 text-sm font-bold text-white shadow-md hover:bg-[#142B6F] disabled:opacity-50"
+              className={`w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white shadow-sm disabled:opacity-50 ${
+                direction === "incoming"
+                  ? "bg-[#12326B] hover:bg-[#0C2350]"
+                  : "bg-[#B44209] hover:bg-[#9A3412]"
+              }`}
             >
               {busy && <RefreshCw size={15} className="animate-spin" />}
-              {isEdit ? "Save Changes" : "Create Bill"}
+              {isEdit
+                ? direction === "incoming"
+                  ? "Save Sales Invoice"
+                  : "Save Purchase Bill"
+                : direction === "incoming"
+                ? "Create Sales Invoice"
+                : "Create Purchase Bill"}
             </button>
             <button
               type="button"
@@ -2840,18 +2934,24 @@ function TaxManager({ supabase }: { supabase: any }) {
       {/* TOP FILTER BAR */}
       <div className="sticky top-0 z-20 rounded-xl sm:rounded-2xl border border-[#DCE5F7] bg-white/95 backdrop-blur p-3 sm:p-4 shadow-2xs space-y-3">
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-          <div className="relative flex-1 min-w-[180px]">
-            <Search
-              size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B]"
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search bill no, party, PAN/VAT..."
-              className="w-full rounded-xl border border-[#DCE5F7] bg-[#FAFBFD] py-2 pl-9 pr-3 text-xs font-bold text-[#1E293B] outline-none focus:border-[#1B3B8B]"
-            />
+          <div className="flex-1 min-w-[200px] space-y-1">
+            <div className="relative">
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5B6472]"
+              />
+              <input
+                type="search"
+                aria-label="Search VAT ledger by bill number, party name, or PAN/VAT number"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search bill no, party, PAN/VAT..."
+                className="w-full min-h-[42px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] py-2 pl-9 pr-3 text-xs font-semibold text-[#111827] outline-none focus:border-[#12326B]"
+              />
+            </div>
+            <p className="text-[11px] text-[#5B6472] px-1">
+              Matches bill number, customer/vendor name, or PAN/VAT number.
+            </p>
           </div>
 
           <select
@@ -2905,31 +3005,46 @@ function TaxManager({ supabase }: { supabase: any }) {
 
         {showMoreFilters && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-[#EBF0FA]">
-            <input
-              type="number"
-              placeholder="Min Amount (NPR)"
-              value={minAmount}
-              onChange={(e) => setMinAmount(e.target.value)}
-              className="rounded-xl border border-[#DCE5F7] bg-[#FAFBFD] px-3 py-2 text-xs font-bold text-[#1E293B]"
-            />
-            <input
-              type="number"
-              placeholder="Max Amount (NPR)"
-              value={maxAmount}
-              onChange={(e) => setMaxAmount(e.target.value)}
-              className="rounded-xl border border-[#DCE5F7] bg-[#FAFBFD] px-3 py-2 text-xs font-bold text-[#1E293B]"
-            />
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="rounded-xl border border-[#DCE5F7] bg-[#FAFBFD] px-3 py-2 text-xs font-bold text-[#1B3B8B]"
-            >
-              <option value="newest">Sort: Newest</option>
-              <option value="oldest">Sort: Oldest</option>
-              <option value="amount_desc">Sort: Highest Total</option>
-              <option value="amount_asc">Sort: Lowest Total</option>
-              <option value="outstanding_desc">Sort: Highest Remaining</option>
-            </select>
+            <label className="space-y-1">
+              <span className="block text-[11px] font-bold text-[#12326B]">
+                Minimum Amount (NPR)
+              </span>
+              <input
+                type="number"
+                placeholder="0"
+                value={minAmount}
+                onChange={(e) => setMinAmount(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-2 text-xs font-bold tabular-nums text-[#111827]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[11px] font-bold text-[#12326B]">
+                Maximum Amount (NPR)
+              </span>
+              <input
+                type="number"
+                placeholder="No limit"
+                value={maxAmount}
+                onChange={(e) => setMaxAmount(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-2 text-xs font-bold tabular-nums text-[#111827]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[11px] font-bold text-[#12326B]">
+                Sort ledger by
+              </span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="w-full min-h-[42px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-2 text-xs font-bold text-[#12326B]"
+              >
+                <option value="newest">Sort: Newest</option>
+                <option value="oldest">Sort: Oldest</option>
+                <option value="amount_desc">Sort: Highest Total</option>
+                <option value="amount_asc">Sort: Lowest Total</option>
+                <option value="outstanding_desc">Sort: Highest Remaining</option>
+              </select>
+            </label>
           </div>
         )}
 
@@ -3218,13 +3333,144 @@ function TaxManager({ supabase }: { supabase: any }) {
           </p>
         </div>
 
-        <div className="w-full overflow-x-auto">
-          <table className="w-full min-w-[780px] table-fixed text-xs">
+        {/* Mobile Stacked Cards (< 768px) — Full Untruncated Tabular NPR Figures */}
+        <div className="md:hidden divide-y divide-[#EBF0FA]">
+          {loading ? (
+            <div className="p-6 text-center text-xs text-[#5B6472]">Loading bills…</div>
+          ) : paginatedBills.length === 0 ? (
+            <div className="px-4 py-12 text-center text-[#5B6472]">
+              <Receipt size={28} className="mx-auto mb-2 text-[#94A3B8]" />
+              <p className="font-bold text-[#12326B]">No bills match these filters</p>
+            </div>
+          ) : (
+            paginatedBills.map((bill) => {
+              const out = outstandingOf(bill);
+              const cancelled = bill.payment_status === "cancelled";
+              const proof = proofOf(bill);
+              const isIncoming = bill.direction === "incoming";
+              return (
+                <div
+                  key={bill.uid}
+                  className={`p-4 space-y-3 ${cancelled ? "opacity-60" : ""}`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {isIncoming ? (
+                          <button
+                            type="button"
+                            onClick={() => router.push(vatBillHref(bill))}
+                            className="font-mono font-black text-sm text-[#12326B] hover:underline"
+                          >
+                            {bill.bill_no}
+                          </button>
+                        ) : (
+                          <span className="font-mono font-black text-sm text-[#12326B]">
+                            {bill.bill_no}
+                          </span>
+                        )}
+                        <DirectionBadge direction={bill.direction} />
+                      </div>
+                      <p className="text-sm font-bold text-[#111827] break-words">
+                        {bill.party_name}
+                      </p>
+                      <p className="text-xs text-[#5B6472]">
+                        BS: {formatBsDate(bill.date)} · AD: {bill.date}
+                      </p>
+                      {bill.party_pan_vat && (
+                        <p className="text-xs font-mono text-[#5B6472]">
+                          PAN/VAT: {bill.party_pan_vat}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-col items-end gap-1">
+                      <StatusBadge status={bill.payment_status} />
+                      <VatStatusPopover
+                        bill={bill}
+                        meta={vatMetaMap[bill.uid]}
+                        onToggle={handleToggleVatPaid}
+                      />
+                    </div>
+                  </div>
+
+                  <dl className="grid grid-cols-2 gap-2 rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-3 text-xs tabular-nums">
+                    <div>
+                      <dt className="text-[#5B6472]">Taxable</dt>
+                      <dd className="font-bold text-[#111827]">{npr(bill.taxable_amount)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6472]">VAT (13%)</dt>
+                      <dd className={`font-bold ${isIncoming ? "text-[#047857]" : "text-[#B91C1C]"}`}>
+                        {npr(bill.vat_amount)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6472]">Final Total (incl. VAT)</dt>
+                      <dd className={`font-black text-sm ${isIncoming ? "text-[#047857]" : "text-[#B91C1C]"}`}>
+                        {isIncoming ? "+" : "−"}{npr(bill.grand_total)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6472]">Paid / Remaining</dt>
+                      <dd className="font-bold text-[#047857]">{npr(bill.verified_paid_amount)}</dd>
+                      <dd className={`text-[11px] font-bold ${out > 0 ? "text-[#B91C1C]" : "text-[#047857]"}`}>
+                        {out > 0 ? `Rem: ${npr(out)}` : "Settled"}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="flex flex-wrap gap-2">
+                    {proof.link && (
+                      <a
+                        href={proof.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`${isIncoming ? "Open sales payment proof" : "Open purchase bill photo"} for ${bill.bill_no}`}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#FFF4EB] border border-[#F5C29B] px-3 text-xs font-bold text-[#B44209]"
+                      >
+                        <FileText size={14} /> Proof
+                      </a>
+                    )}
+                    {isIncoming && (
+                      <button
+                        type="button"
+                        onClick={() => router.push(vatBillHref(bill))}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE3ED] bg-white px-3 text-xs font-bold text-[#12326B]"
+                      >
+                        <Eye size={14} /> Invoice
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingBill(bill);
+                        setShowFormModal(true);
+                      }}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE3ED] bg-white px-3 text-xs font-bold text-[#12326B]"
+                    >
+                      <Edit2 size={14} /> Edit
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Keyboard-Scrollable Table (>= 768px) */}
+        <div
+          className="hidden md:block gh-table-region w-full"
+          tabIndex={0}
+          role="region"
+          aria-label="VAT ledger bills table"
+        >
+          <table className="w-full min-w-[960px] text-xs">
             <thead>
-              <tr className="bg-[#EEF3FC] border-b border-[#DCE5F7] text-[#1B3B8B] uppercase tracking-wider text-[10px] font-bold">
-                <th className="w-[34px] px-2 py-3 text-center">
+              <tr className="bg-[#EEF4FD] border-b border-[#DCE3ED] text-[#12326B] uppercase tracking-wider text-[11px] font-bold">
+                <th scope="col" className="w-[38px] px-2 py-3 text-center">
                   <input
                     type="checkbox"
+                    aria-label="Select all visible bills"
                     checked={
                       paginatedBills.length > 0 &&
                       paginatedBills.every((b) => selectedUids.includes(b.uid))
@@ -3236,14 +3482,14 @@ function TaxManager({ supabase }: { supabase: any }) {
                     }
                   />
                 </th>
-                <th className="w-[15%] px-2 py-3 text-left">Bill &amp; Type</th>
-                <th className="w-[21%] px-2 py-3 text-left">Party</th>
-                <th className="w-[11%] px-2 py-3 text-left">BS Date</th>
-                <th className="w-[12%] px-2 py-3 text-right">Taxable / VAT</th>
-                <th className="w-[11%] px-2 py-3 text-right">Total</th>
-                <th className="w-[12%] px-2 py-3 text-right">Paid / Remaining</th>
-                <th className="w-[10%] px-2 py-3 text-left">Status</th>
-                <th className="w-[8%] px-2 py-3 text-right">Actions</th>
+                <th scope="col" className="px-2.5 py-3 text-left">Bill &amp; Type</th>
+                <th scope="col" className="px-2.5 py-3 text-left">Party &amp; PAN</th>
+                <th scope="col" className="px-2.5 py-3 text-left">Date (BS / AD)</th>
+                <th scope="col" className="px-2.5 py-3 text-right">Taxable / VAT</th>
+                <th scope="col" className="px-2.5 py-3 text-right">Total (incl. VAT)</th>
+                <th scope="col" className="px-2.5 py-3 text-right">Paid / Remaining</th>
+                <th scope="col" className="px-2.5 py-3 text-left">Status</th>
+                <th scope="col" className="px-2.5 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EBF0FA]">
@@ -3320,9 +3566,12 @@ function TaxManager({ supabase }: { supabase: any }) {
                           {bill.party_pan_vat || bill.party_email || bill.description}
                         </p>
                       </td>
-                      <td className="px-2 py-2.5 min-w-0">
-                        <p className="font-bold text-[#1B3B8B] truncate">
-                          {formatBsDate(bill.date)}
+                      <td className="px-2.5 py-2.5 whitespace-nowrap">
+                        <p className="font-bold text-[#12326B]">
+                          BS: {formatBsDate(bill.date)}
+                        </p>
+                        <p className="text-[11px] text-[#5B6472] tabular-nums">
+                          AD: {bill.date}
                         </p>
                       </td>
                       <td className="px-2 py-2.5 text-right tabular-nums">
@@ -3378,44 +3627,51 @@ function TaxManager({ supabase }: { supabase: any }) {
                           />
                         </div>
                       </td>
-                      <td className="px-2 py-2.5">
-                        <div className="flex items-center justify-end gap-0.5">
+                      <td className="px-2.5 py-2.5">
+                        <div className="flex items-center justify-end gap-1">
                           {proof.link && (
                             <a
                               href={proof.link}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="p-1 rounded bg-[#FFF4EB] text-[#F37021] hover:bg-[#F37021] hover:text-white transition-colors"
+                              aria-label={`${isIncoming ? "Open sales payment proof" : "Open purchase bill photo"} for ${bill.bill_no}`}
+                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg bg-[#FFF4EB] text-[#B44209] hover:bg-[#F26B1D] hover:text-white transition-colors"
                               title={
                                 isIncoming
-                                  ? "Open saved payment proof"
-                                  : "Open saved bill photo"
+                                  ? "Open saved sales payment proof"
+                                  : "Open saved purchase bill photo"
                               }
                             >
-                              <FileText size={13} />
+                              <FileText size={14} />
                             </a>
                           )}
                           {isIncoming && (
                             <button
+                              type="button"
+                              aria-label={`View invoice ${bill.bill_no}`}
                               onClick={() => router.push(vatBillHref(bill))}
-                              className="p-1 rounded text-[#5A6A85] hover:bg-[#EEF3FC] hover:text-[#1B3B8B]"
+                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[#5B6472] hover:bg-[#EEF4FD] hover:text-[#12326B]"
                               title="View tokenized invoice"
                             >
-                              <Eye size={13} />
+                              <Eye size={14} />
                             </button>
                           )}
                           <button
+                            type="button"
+                            aria-label={`Edit ${isIncoming ? "sales invoice" : "purchase bill"} ${bill.bill_no}`}
                             onClick={() => {
                               setEditingBill(bill);
                               setShowFormModal(true);
                             }}
-                            className="p-1 rounded text-[#5A6A85] hover:bg-[#EEF3FC] hover:text-[#1B3B8B]"
+                            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[#5B6472] hover:bg-[#EEF4FD] hover:text-[#12326B]"
                             title="Edit bill"
                           >
-                            <Edit2 size={13} />
+                            <Edit2 size={14} />
                           </button>
                           {isIncoming && (
                             <button
+                              type="button"
+                              aria-label={`Cancel sales invoice ${bill.bill_no}`}
                               disabled={cancelled}
                               onClick={() =>
                                 setConfirm({
@@ -3431,10 +3687,10 @@ function TaxManager({ supabase }: { supabase: any }) {
                                   ),
                                 })
                               }
-                              className="p-1 rounded text-[#5A6A85] hover:bg-[#F3DAD6] hover:text-[#B23B3B] disabled:opacity-30"
+                              className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[#5B6472] hover:bg-[#FEF2F2] hover:text-[#B91C1C] disabled:opacity-30"
                               title="Cancel bill"
                             >
-                              <Ban size={13} />
+                              <Ban size={14} />
                             </button>
                           )}
                         </div>
@@ -3650,66 +3906,61 @@ export default function TaxPage() {
 
   if (loadingAuth) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] text-[#B8862E]">
-        <Loader2 className="animate-spin" size={40} />
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0D2350] text-white">
+        <Loader2 className="animate-spin" size={36} />
       </div>
     );
   }
 
   if (!isUnlocked) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4 overflow-hidden">
-        <div
-          className="absolute inset-0 opacity-[0.04] pointer-events-none"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(0deg, transparent, transparent 27px, #B8862E 28px)",
-          }}
-        />
-        <div className="bg-[#F6F3EC] p-6 sm:p-10 rounded-2xl shadow-2xl max-w-sm w-[95%] sm:w-full relative border border-[#E6E0D2]">
-          <div className="absolute -top-9 left-1/2 -translate-x-1/2 h-16 w-16 bg-[#B8862E] rounded-full flex items-center justify-center border-4 border-[#14161F] shadow-xl">
-            <Lock className="text-white" size={26} />
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#F0F4FA] px-4 py-8 overflow-y-auto">
+        <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-lg max-w-sm w-full border border-[#DCE3ED]">
+          <div className="mx-auto mb-4 h-12 w-12 bg-[#12326B] rounded-xl flex items-center justify-center">
+            <Lock className="text-white" size={20} />
           </div>
-          <p className="text-center text-[10px] font-bold uppercase tracking-[0.3em] text-[#B8862E] mt-8">
-            Registrar Access
+          <p className="text-center text-xs font-bold uppercase tracking-[0.18em] text-[#B44209]">
+            GyanHub Staff Operations
           </p>
-          <h2 className="text-2xl sm:text-3xl font-serif font-bold text-center text-[#14161F] mt-1 mb-8">
-            Admin Sign In
-          </h2>
+          <h1 className="text-xl sm:text-2xl font-bold text-center text-[#111827] mt-1 mb-5">
+            Tax &amp; VAT Workspace Sign In
+          </h1>
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-2">
+              <label htmlFor="tax-auth-user" className="block text-xs font-bold text-[#12326B] mb-1">
                 Username
               </label>
               <input
+                id="tax-auth-user"
                 type="text" autoComplete="username"
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F]"
+                className="w-full min-h-[48px] bg-[#F7F9FC] px-3.5 py-2.5 rounded-lg outline-none border border-[#DCE3ED] focus:border-[#12326B] font-semibold text-base sm:text-sm text-[#111827]"
                 placeholder="Username"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-2">
+              <label htmlFor="tax-auth-pass" className="block text-xs font-bold text-[#12326B] mb-1">
                 Password
               </label>
               <input
+                id="tax-auth-pass"
                 type="password" autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F]"
+                className="w-full min-h-[48px] bg-[#F7F9FC] px-3.5 py-2.5 rounded-lg outline-none border border-[#DCE3ED] focus:border-[#12326B] font-semibold text-base sm:text-sm text-[#111827]"
                 placeholder="Password"
               />
             </div>
             {loginError && (
-              <p className="text-[#B23B3B] text-xs font-bold text-center">{loginError}</p>
+              <p role="alert" className="text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2 text-xs font-bold text-center">{loginError}</p>
             )}
             <button
               type="submit"
               disabled={signingIn}
-              className="w-full bg-[#14161F] hover:bg-[#22242F] text-white font-bold py-3.5 rounded-lg shadow-lg transition-all mt-4 disabled:opacity-50"
+              className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] text-white font-bold py-3 rounded-lg transition-all text-sm disabled:opacity-50"
             >
               {signingIn ? "Signing in..." : "Unlock Dashboard"}
             </button>
@@ -3746,19 +3997,21 @@ export default function TaxPage() {
   ];
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#F4F7FC] text-[#1E293B] font-sans flex flex-col md:flex-row overflow-hidden">
-      <div className="md:hidden flex items-center justify-between bg-[#14161F] text-white p-4 shrink-0 shadow-md relative z-40">
+    <div className="fixed inset-0 z-[9999] bg-[#F7F9FC] text-[#111827] font-sans flex flex-col md:flex-row overflow-hidden">
+      <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-4 py-2.5 shrink-0 shadow-md relative z-40">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold">
+          <div className="h-8 w-8 rounded bg-[#F26B1D] flex items-center justify-center text-white font-extrabold text-xs">
             GH
           </div>
-          <span className="font-serif font-bold">The Registrar</span>
+          <span className="font-bold text-sm">GyanHub Operations · Tax &amp; VAT</span>
         </div>
         <button
+          type="button"
+          aria-label="Open staff navigation menu"
           onClick={() => setIsSidebarOpen(true)}
-          className="text-[#B4AF9F] p-2 -mr-2"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-white/90 hover:text-white rounded-lg hover:bg-white/10"
         >
-          <Menu size={24} />
+          <Menu size={22} />
         </button>
       </div>
 
@@ -3775,33 +4028,36 @@ export default function TaxPage() {
       </AnimatePresence>
 
       <aside
-        className={`fixed md:relative z-50 transform transition-transform duration-300 w-72 bg-[#14161F] text-[#B4AF9F] flex flex-col h-full overflow-y-auto border-r border-black/30 shrink-0 ${
+        aria-label="Staff workspace navigation"
+        className={`fixed md:relative z-50 transform transition-transform duration-200 w-72 bg-[#0D2350] text-slate-200 flex flex-col h-full overflow-y-auto border-r border-white/10 shrink-0 ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
-        <div className="p-8 flex items-center justify-between gap-4 md:justify-start">
-          <div className="flex items-center gap-4">
-            <div className="h-11 w-11 rounded-lg bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-lg shadow-lg">
+        <div className="p-6 flex items-center justify-between gap-4 md:justify-start border-b border-white/10">
+          <div className="flex items-center gap-3.5">
+            <div className="h-10 w-10 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-extrabold text-sm">
               GH
             </div>
             <div>
-              <p className="text-lg font-serif font-bold text-white leading-tight">
-                The Registrar
+              <p className="text-base font-bold text-white leading-tight">
+                GyanHub Operations
               </p>
-              <p className="text-[10px] uppercase font-bold tracking-[0.25em] text-[#B8862E]">
+              <p className="text-[11px] uppercase font-bold tracking-[0.14em] text-[#FFB082]">
                 Admin Ledger
               </p>
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close staff navigation menu"
             onClick={() => setIsSidebarOpen(false)}
-            className="md:hidden text-[#B4AF9F] hover:text-white"
+            className="md:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-white/80 hover:text-white rounded-lg hover:bg-white/10"
           >
-            <X size={24} />
+            <X size={22} />
           </button>
         </div>
 
-        <nav className="flex-1 px-4 space-y-1 mt-4 pb-10">
+        <nav className="flex-1 px-3 space-y-1 mt-3 pb-10">
           {navItems.map((item) => (
             <SidebarBtn
               key={item.key}
@@ -3816,19 +4072,19 @@ export default function TaxPage() {
           ))}
         </nav>
 
-        <div className="p-4 border-t border-white/10 shrink-0">
+        <div className="p-3 border-t border-white/10 shrink-0">
           <SidebarBtn
             icon={<LogOut size={18} />}
             label="Sign Out"
-            color="text-[#C97B6B] hover:bg-[#B23B3B]/10"
+            color="text-[#FCA5A5] hover:bg-white/10"
             onClick={handleLogout}
           />
         </div>
       </aside>
 
-      <main className="flex-1 p-2.5 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-gradient-to-b from-[#EEF3FC]/70 via-[#F4F7FC] to-[#FFF9F4]/60">
+      <div className="flex-1 p-3 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-[#F7F9FC]">
         <TaxManager supabase={supabase} />
-      </main>
+      </div>
     </div>
   );
 }

@@ -4,29 +4,35 @@ import { CalendarX, RotateCw } from "lucide-react";
 
 interface EmptyStateProps {
   onRefresh: () => void;
+  location?: string;
+  query?: string;
 }
 
-export default function EmptyState({ onRefresh }: EmptyStateProps) {
+export default function EmptyState({
+  onRefresh,
+  location = "New Baneshwor, Kathmandu",
+  query,
+}: EmptyStateProps) {
   return (
-    <div className="mx-auto flex max-w-md flex-col items-center rounded-2xl border border-dashed border-[#221F1C]/15 bg-white/60 px-6 py-16 text-center">
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#221F1C]/5">
-        <CalendarX size={26} className="text-[#221F1C]/40" />
+    <div className="mx-auto flex max-w-lg flex-col items-center rounded-xl border border-[#DCE3ED] bg-white px-6 py-12 text-center shadow-[0_1px_2px_rgba(18,50,107,0.05)]">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] text-[#12326B]">
+        <CalendarX size={22} aria-hidden="true" />
       </div>
-      <h3 className="mb-2 font-serif text-xl font-semibold text-[#221F1C]">
-        No Classes Available at this Location
+      <h3 className="mb-2 text-lg font-bold tracking-tight text-[#111827]">
+        {query ? `No batches matching "${query}"` : "No classroom batches currently listed"}
       </h3>
-      <p className="mb-6 text-sm leading-relaxed text-neutral-500">
-        There are currently no classroom batches available at the New
-        Baneshwor office. Please check back later or refresh to view the
-        latest schedule.
+      <p className="mb-6 max-w-md text-sm leading-relaxed text-[#5B6472]">
+        {query
+          ? `Try a different course name or clear your filter to inspect upcoming batches at ${location}.`
+          : `There are currently no open classroom batches scheduled at ${location}. Refresh to check for newly opened intakes.`}
       </p>
       <button
         type="button"
         onClick={onRefresh}
-        className="inline-flex items-center gap-2 rounded-full bg-[#221F1C] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#221F1C]/85"
+        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#12326B] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0C2350]"
       >
-        <RotateCw size={14} />
-        Refresh Schedule
+        <RotateCw size={15} aria-hidden="true" />
+        Refresh schedule
       </button>
     </div>
   );

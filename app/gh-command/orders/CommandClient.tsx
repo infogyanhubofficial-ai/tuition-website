@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { createClient } from '@/lib/command-client';
+import { Modal } from "@/components/ui/learning-ui";
 
 /* ============================================================================
    INTERFACES & HELPERS
@@ -89,6 +90,7 @@ function useSupabase() {
 function useOrders(supabase: any, enabled: boolean) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   const fetchOrders = useCallback(async () => {
     setLoading(true);
@@ -168,13 +170,14 @@ function useOrders(supabase: any, enabled: boolean) {
         };
       });
       setOrders(normalized);
+      setLastUpdatedAt(new Date());
     }
     setLoading(false);
   }, [supabase]);
 
   useCommandRefresh(enabled, fetchOrders);
 
-  return { orders, loading, refresh: fetchOrders };
+  return { orders, loading, lastUpdatedAt, refresh: fetchOrders };
 }
 
 /* ============================================================================
@@ -196,17 +199,20 @@ function SidebarBtn({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`w-full flex items-center gap-4 px-5 py-3.5 rounded-lg text-sm font-bold transition-all relative ${
+      aria-current={active ? "page" : undefined}
+      className={`w-full min-h-[44px] flex items-center gap-3.5 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
         active
-          ? "bg-white/[0.06] text-white"
-          : `hover:bg-white/[0.04] ${color || "text-[#9C9788]"}`
+          ? "bg-white/12 text-white"
+          : `hover:bg-white/8 ${color || "text-[#CBD5E1] hover:text-white"}`
       }`}
     >
       {active && (
-        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[#B8862E] rounded-r" />
+        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[#F26B1D] rounded-r" aria-hidden="true" />
       )}
-      {icon} <span>{label}</span>
+      <span aria-hidden="true">{icon}</span>
+      <span>{label}</span>
     </button>
   );
 }
@@ -223,16 +229,16 @@ function SectionHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex justify-between items-end flex-wrap gap-4 pb-5 border-b border-[#E6E0D2]">
+    <div className="flex justify-between items-end flex-wrap gap-4 pb-5 border-b border-[#DCE3ED]">
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#B8862E] mb-1">
+        <p className="text-xs font-bold uppercase tracking-widest text-[#B44209] mb-1">
           {eyebrow}
         </p>
-        <h2 className="text-2xl md:text-3xl font-serif font-bold text-[#14161F] tracking-tight">
+        <h1 className="text-2xl md:text-3xl font-bold text-[#111827] tracking-tight">
           {title}
-        </h2>
+        </h1>
         {subtitle && (
-          <p className="text-[#857D6E] font-medium mt-1 text-sm">{subtitle}</p>
+          <p className="text-[#5B6472] font-medium mt-1 text-sm">{subtitle}</p>
         )}
       </div>
       {action}
@@ -251,16 +257,21 @@ function SearchBar({
 }) {
   return (
     <div className="relative w-full">
+      <label htmlFor="orders-search-input" className="sr-only">
+        Search orders by customer name, email, or course name
+      </label>
       <Search
-        className="absolute left-4 top-1/2 -translate-y-1/2 text-[#B4AF9F]"
+        aria-hidden="true"
+        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5B6472]"
         size={17}
       />
       <input
+        id="orders-search-input"
         type="text"
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full pl-11 pr-4 py-3.5 bg-white rounded-xl border border-[#E6E0D2] shadow-sm outline-none focus:border-[#B8862E] focus:ring-2 focus:ring-[#B8862E]/10 transition-all font-medium text-[#14161F] text-sm"
+        className="w-full min-h-[44px] pl-10 pr-4 py-2.5 bg-white rounded-lg border border-[#CBD5E1] outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 font-medium text-[#111827] placeholder:text-[#9CA3AF] text-sm"
       />
     </div>
   );
@@ -334,20 +345,28 @@ function OrderInsights({ data }: { data: Order[] }) {
   ];
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E6E0D2] shadow-sm p-4 md:p-5 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <p className="text-xs font-bold uppercase tracking-widest text-[#857D6E] flex items-center gap-2">
-          <TrendingUp size={14} className="text-[#B8862E]" /> Revenue Insights
-        </p>
-        <div className="flex flex-wrap gap-1 bg-[#FAF8F3] p-1 rounded-lg border border-[#E6E0D2]">
+    <section
+      aria-labelledby="order-insights-heading"
+      className="bg-white rounded-xl border border-[#DCE3ED] p-4 md:p-5 space-y-4"
+    >
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h2 id="order-insights-heading" className="text-xs font-bold uppercase tracking-wider text-[#5B6472] flex items-center gap-2">
+            <TrendingUp size={15} className="text-[#12326B]" aria-hidden="true" />
+            <span>Order summary (NPR)</span>
+          </h2>
+        </div>
+        <div className="flex flex-wrap gap-1 bg-[#F7F9FC] p-1 rounded-lg border border-[#DCE3ED]" role="group" aria-label="Order date scope">
           {rangeOptions.map((r) => (
             <button
               key={r.key}
+              type="button"
+              aria-pressed={rangeKey === r.key}
               onClick={() => setRangeKey(r.key)}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all flex-1 sm:flex-none ${
+              className={`min-h-[40px] px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex-1 sm:flex-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] ${
                 rangeKey === r.key
-                  ? "bg-[#14161F] text-white"
-                  : "text-[#857D6E] hover:text-[#14161F]"
+                  ? "bg-[#12326B] text-white"
+                  : "text-[#374151] hover:bg-white"
               }`}
             >
               {r.label}
@@ -357,97 +376,92 @@ function OrderInsights({ data }: { data: Order[] }) {
       </div>
 
       {rangeKey === "custom" && (
-        <div className="flex flex-wrap items-center gap-3 w-full">
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <CalendarRange size={14} className="text-[#B4AF9F] hidden sm:block" />
-            <label className="text-[10px] font-bold uppercase text-[#857D6E] w-8">
-              From
-            </label>
-            <input
-              type="date"
-              value={customFrom}
-              onChange={(e) => setCustomFrom(e.target.value)}
-              className="flex-1 sm:w-auto bg-[#FAF8F3] border border-[#E6E0D2] rounded-lg px-3 py-2 text-xs font-bold text-[#14161F] outline-none focus:border-[#B8862E]"
-            />
+        <fieldset className="border border-[#DCE3ED] bg-[#F7F9FC] rounded-lg p-3.5">
+          <legend className="text-xs font-bold uppercase tracking-wider text-[#5B6472] px-1">
+            Order date range (AD calendar)
+          </legend>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 mt-1">
+            <div className="flex items-center gap-2 flex-1 sm:flex-none">
+              <CalendarRange size={15} className="text-[#12326B] shrink-0 hidden sm:block" aria-hidden="true" />
+              <label htmlFor="order-date-from" className="text-xs font-semibold text-[#374151] shrink-0">
+                From
+              </label>
+              <input
+                id="order-date-from"
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="flex-1 sm:w-auto min-h-[44px] bg-white border border-[#CBD5E1] rounded-lg px-3 py-2 text-sm font-medium text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B]"
+              />
+            </div>
+            <div className="flex items-center gap-2 flex-1 sm:flex-none">
+              <label htmlFor="order-date-to" className="text-xs font-semibold text-[#374151] shrink-0">
+                To
+              </label>
+              <input
+                id="order-date-to"
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="flex-1 sm:w-auto min-h-[44px] bg-white border border-[#CBD5E1] rounded-lg px-3 py-2 text-sm font-medium text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B]"
+              />
+            </div>
           </div>
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <label className="text-[10px] font-bold uppercase text-[#857D6E] w-8 sm:ml-2">
-              To
-            </label>
-            <input
-              type="date"
-              value={customTo}
-              onChange={(e) => setCustomTo(e.target.value)}
-              className="flex-1 sm:w-auto bg-[#FAF8F3] border border-[#E6E0D2] rounded-lg px-3 py-2 text-xs font-bold text-[#14161F] outline-none focus:border-[#B8862E]"
-            />
-          </div>
-        </div>
+        </fieldset>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-[#DCEEE6] border border-[#C3E3D5] rounded-xl p-4">
-          <p className="text-[10px] font-bold uppercase text-[#1E8F6F]/80 mb-1">
-            Verified Amount
+        <div className="bg-[#DCFCE7]/50 border border-[#BBF7D0] rounded-xl p-4">
+          <p className="text-xs font-semibold text-[#166534] mb-1">Verified paid (NPR)</p>
+          <p className="text-xl md:text-2xl font-bold text-[#14532D] gh-num break-words">
+            NPR {totalVerifiedAmount.toLocaleString()}
           </p>
-          <p className="text-xl md:text-2xl font-black text-[#1E8F6F] truncate">
-            Rs. {totalVerifiedAmount.toLocaleString()}
-          </p>
-          <p className="text-[10px] font-bold text-[#1E8F6F]/70 mt-1">
+          <p className="text-xs text-[#166534] mt-1 gh-num">
             {verified.length} verified order(s)
           </p>
         </div>
-        <div className="bg-[#F5E7C8] border border-[#E9D6A2] rounded-xl p-4">
-          <p className="text-[10px] font-bold uppercase text-[#8A6416]/80 mb-1">
-            Pending Review
+        <div className="bg-[#FFF7ED] border border-[#FED7AA] rounded-xl p-4">
+          <p className="text-xs font-semibold text-[#9A3412] mb-1">Pending review (NPR)</p>
+          <p className="text-xl md:text-2xl font-bold text-[#9A3412] gh-num break-words">
+            NPR {totalPendingAmount.toLocaleString()}
           </p>
-          <p className="text-xl md:text-2xl font-black text-[#8A6416] truncate">
-            Rs. {totalPendingAmount.toLocaleString()}
-          </p>
-          <p className="text-[10px] font-bold text-[#8A6416]/70 mt-1">
-            {inRange.filter((o) => o.pending_amount > 0).length} order(s) awaiting review
+          <p className="text-xs text-[#9A3412] mt-1 gh-num">
+            {inRange.filter((o) => o.pending_amount > 0).length} awaiting review
           </p>
         </div>
-        <div className="bg-[#FAF8F3] border border-[#E6E0D2] rounded-xl p-4">
-          <p className="text-[10px] font-bold uppercase text-[#857D6E] mb-1">
-            Orders Touched
-          </p>
-          <p className="text-xl md:text-2xl font-black text-[#14161F]">
+        <div className="bg-[#F7F9FC] border border-[#DCE3ED] rounded-xl p-4">
+          <p className="text-xs font-semibold text-[#5B6472] mb-1">Orders in range</p>
+          <p className="text-xl md:text-2xl font-bold text-[#111827] gh-num">
             {inRange.length}
           </p>
-          <p className="text-[10px] font-bold text-[#857D6E] mt-1">in selected range</p>
+          <p className="text-xs text-[#5B6472] mt-1">matching selected period</p>
         </div>
       </div>
 
       <div>
-        <p className="text-[10px] font-bold uppercase text-[#857D6E] mb-2 flex items-center gap-1.5">
-          <PieChart size={12} /> Verified Amount by Order Type
+        <p className="text-xs font-semibold text-[#5B6472] mb-2 flex items-center gap-1.5">
+          <PieChart size={13} aria-hidden="true" /> Verified NPR by order type
         </p>
         {Object.keys(byType).length === 0 ? (
-          <p className="text-xs text-[#B4AF9F] font-bold italic">
-            No verified orders in this range.
-          </p>
+          <p className="text-xs text-[#5B6472]">No verified orders in this range.</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {Object.entries(byType).map(([type, v]) => (
               <div
                 key={type}
-                className="bg-[#0E7C7B]/10 border border-[#0E7C7B]/20 rounded-lg px-3 py-2 flex items-center gap-2"
+                className="bg-[#EEF4FD] border border-[#BFDBFE] rounded-lg px-3 py-1.5 flex items-center gap-2 text-xs"
               >
-                <span className="text-[10px] font-bold uppercase text-[#0E7C7B]">
-                  {type}
+                <span className="font-semibold text-[#12326B]">{type}</span>
+                <span className="font-bold text-[#111827] gh-num">
+                  NPR {v.verifiedAmount.toLocaleString()}
                 </span>
-                <span className="text-sm font-black text-[#0E7C7B]">
-                  Rs. {v.verifiedAmount.toLocaleString()}
-                </span>
-                <span className="text-[10px] font-bold text-[#0E7C7B]/70">
-                  ({v.count})
-                </span>
+                <span className="text-[#5B6472] gh-num">({v.count})</span>
               </div>
             ))}
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -459,11 +473,13 @@ function OrdersManager({
   supabase,
   data,
   loading,
+  lastUpdatedAt,
   refresh,
 }: {
   supabase: any;
   data: Order[];
   loading: boolean;
+  lastUpdatedAt: Date | null;
   refresh: () => void;
 }) {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -475,6 +491,8 @@ function OrdersManager({
     "all" | "recording" | "Online Course" | "physical" | "others"
   >("all");
   const [showAllOrders, setShowAllOrders] = useState(true);
+  const [reviewingOrderId, setReviewingOrderId] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState<{ orderId: string; message: string } | null>(null);
 
   const filteredData = useMemo(() => {
     return data.filter((o: Order) => {
@@ -587,6 +605,7 @@ function OrdersManager({
     if (order.pending_amount <= 0) return;
     const action = decision === "verify" ? "Verify" : "Reject";
     if (!confirm(`${action} Rs. ${order.pending_amount} for ${order.full_name}?`)) return;
+    setReviewingOrderId(order.id);
     try {
       const response = await fetch("/gh-command/verify-payment", {
         method: "POST",
@@ -602,6 +621,8 @@ function OrdersManager({
       if (!response.ok || body?.ok !== true) throw new Error(body?.error || "Refresh and review this payment again.");
     } catch (error) {
       alert(error instanceof Error ? error.message : "Payment review unavailable.");
+    } finally {
+      setReviewingOrderId(null);
     }
     refresh();
     setSelectedOrder(null);
@@ -612,10 +633,13 @@ function OrdersManager({
   const handleDelete = async (id: string) => {
     const row = data.find((o: Order) => o.id === id);
     if (!row || !row.id || !row.updated_at) {
-      alert("Invoice or reviewed version missing. Refresh and review before archiving.");
+      const msg = "Invoice or reviewed version missing. Refresh and review before archiving.";
+      setArchiveError({ orderId: id, message: msg });
+      alert(msg);
       return;
     }
     if (!confirm("Archive this record and its linked booking or invoice? Financial history is retained.")) return;
+    setArchiveError(null);
     try {
       const response = await fetch("/gh-command/archive", {
         method: "POST",
@@ -630,18 +654,22 @@ function OrdersManager({
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.ok !== true) {
-        alert(result?.error || "Archive blocked or unavailable. Refresh and review before retrying.");
+        const msg = result?.error || "Archive blocked or unavailable. Refresh and review before retrying.";
+        setArchiveError({ orderId: row.id, message: msg });
+        alert(msg);
       }
     } catch {
-      alert("Archive service unavailable. Refresh and review before retrying.");
+      const msg = "Archive service unavailable. Refresh and review before retrying.";
+      setArchiveError({ orderId: row.id, message: msg });
+      alert(msg);
     }
     await refresh();
   };
 
   const statusColors: Record<string, string> = {
-    pending: "bg-[#F5E7C8] text-[#8A6416] border-[#E9D6A2]",
-    verified: "bg-[#DCEEE6] text-[#1E8F6F] border-[#C3E3D5]",
-    rejected: "bg-[#F3DAD6] text-[#B23B3B] border-[#EAC2BC]",
+    pending: "bg-[#FFF7ED] text-[#9A3412] border-[#FED7AA]",
+    verified: "bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]",
+    rejected: "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]",
   };
 
   const getImageUrl = (path: string) => {
@@ -659,32 +687,42 @@ function OrdersManager({
       className="space-y-6 w-full pb-16"
     >
       <SectionHeader
-        eyebrow="Finance"
+        eyebrow="Finance & Verification"
         title="Orders & Invoices"
-        subtitle="Verify payments and reconcile accounts."
+        subtitle="Verify payment proofs, confirm admissions, and review NPR balances."
         action={
-          <button
-            onClick={refresh}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#E6E0D2] bg-white px-4 py-2.5 text-xs font-bold text-[#4A4638] shadow-sm hover:bg-[#FAF8F3] transition-colors"
-          >
-            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
-            Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            {lastUpdatedAt && (
+              <span className="text-xs font-medium text-[#5B6472] gh-num" role="status" aria-live="polite">
+                Last refreshed {lastUpdatedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={refresh}
+              disabled={loading}
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-4 py-2 text-xs font-semibold text-[#12326B] hover:bg-[#EEF4FD] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B]"
+            >
+              <RefreshCw size={15} aria-hidden="true" className={loading ? "animate-spin" : ""} />
+              <span>{loading ? "Refreshing…" : "Refresh"}</span>
+            </button>
+          </div>
         }
       />
 
       <OrderInsights data={data} />
 
-      <div className="flex flex-col sm:flex-row flex-wrap gap-3 items-start sm:items-center w-full">
-        <div className="w-full sm:flex-1 sm:min-w-[250px]">
+      <div className="flex flex-col sm:flex-row flex-wrap gap-3 items-stretch sm:items-center w-full">
+        <div className="w-full sm:flex-1 sm:min-w-[240px]">
           <SearchBar
             value={searchQuery}
             onChange={setSearchQuery}
-            placeholder="Search by name, email, or order name..."
+            placeholder="Search by customer name, email, or course..."
           />
         </div>
         <select
-          className="w-full sm:w-auto bg-white border border-[#E6E0D2] rounded-xl px-4 py-3 text-sm font-bold text-[#14161F] outline-none shadow-sm cursor-pointer"
+          aria-label="Filter by payment status"
+          className="w-full sm:w-auto min-h-[44px] bg-white border border-[#CBD5E1] rounded-lg px-3.5 py-2 text-sm font-medium text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B]"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as any)}
         >
@@ -694,7 +732,8 @@ function OrdersManager({
           <option value="rejected">Rejected Only</option>
         </select>
         <select
-          className="w-full sm:w-auto bg-white border border-[#E6E0D2] rounded-xl px-4 py-3 text-sm font-bold text-[#14161F] outline-none shadow-sm cursor-pointer"
+          aria-label="Filter by order type"
+          className="w-full sm:w-auto min-h-[44px] bg-white border border-[#CBD5E1] rounded-lg px-3.5 py-2 text-sm font-medium text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B]"
           value={orderTypeFilter}
           onChange={(e) => setOrderTypeFilter(e.target.value as any)}
         >
@@ -704,209 +743,279 @@ function OrdersManager({
           <option value="physical">Physical Class</option>
           <option value="others">Others</option>
         </select>
-        <label className="w-full sm:w-auto flex items-center gap-2 cursor-pointer text-sm font-bold text-[#4A4638] bg-white border border-[#E6E0D2] px-4 py-3 rounded-xl shadow-sm whitespace-nowrap">
+        <label className="w-full sm:w-auto min-h-[44px] flex items-center gap-2 cursor-pointer text-sm font-medium text-[#111827] bg-white border border-[#CBD5E1] px-3.5 py-2 rounded-lg whitespace-nowrap">
           <input
             type="checkbox"
             checked={showAllOrders}
             onChange={(e) => setShowAllOrders(e.target.checked)}
-            className="w-4 h-4 rounded accent-[#B8862E] cursor-pointer shrink-0"
+            className="w-4 h-4 rounded accent-[#12326B] cursor-pointer shrink-0"
           />
-          Show All Time
+          <span>Show all time</span>
         </label>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-[#E6E0D2] overflow-x-auto w-full">
-        <table className="w-full text-left border-collapse min-w-[800px]">
+      {/* MOBILE STACKED ORDER CARDS (< 768px) */}
+      <div className="md:hidden space-y-3">
+        {filteredData.length === 0 ? (
+          <div className="bg-white rounded-xl border border-[#DCE3ED] p-6 text-center text-sm text-[#5B6472]">
+            {loading
+              ? "Loading orders…"
+              : `No orders match current filters (${statusFilter}, ${orderTypeFilter}, ${showAllOrders ? "all time" : "last 3 days"}).`}
+          </div>
+        ) : (
+          filteredData.map((order) => {
+            const remainingAmount = Math.max(
+              0,
+              order.remaining_amount ?? ((order.locked_price ?? 0) - (order.paid_amount ?? 0))
+            );
+            const isBusy = reviewingOrderId === order.id;
+            const hasArchiveErr = archiveError?.orderId === order.id;
+
+            return (
+              <article key={order.id} className="bg-white rounded-xl border border-[#DCE3ED] p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold border capitalize ${statusColors[order.status] || "bg-[#F7F9FC] text-[#374151] border-[#DCE3ED]"}`}>
+                      {order.status === "verified" ? <CheckSquare size={12} aria-hidden="true" /> : <AlertCircle size={12} aria-hidden="true" />}
+                      <span>{order.status}</span>
+                    </span>
+                    <h3 className="text-base font-bold text-[#111827] break-words mt-1.5">{order.full_name}</h3>
+                    <p className="text-xs text-[#5B6472] break-all">{order.email} · {order.contact_number}</p>
+                  </div>
+                  <span className="text-xs text-[#5B6472] shrink-0">
+                    {timeAgo(order.updated_at || order.created_at)}
+                  </span>
+                </div>
+
+                <div className="rounded-lg bg-[#F7F9FC] border border-[#EEF2F7] p-3 text-xs space-y-1.5">
+                  <p className="font-semibold text-[#111827] break-words">
+                    <span className="text-[#5B6472] uppercase mr-1.5">{order.order_type}:</span>
+                    {order.order_name}
+                  </p>
+                  <div className="grid grid-cols-3 gap-2 pt-1 gh-num">
+                    <div>
+                      <span className="text-[#5B6472] block">Verified</span>
+                      <strong className="text-[#166534]">NPR {order.paid_amount.toLocaleString()}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#5B6472] block">Pending</span>
+                      <strong className="text-[#9A3412]">NPR {order.pending_amount.toLocaleString()}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#5B6472] block">Remaining</span>
+                      <strong className="text-[#111827]">NPR {remainingAmount.toLocaleString()}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                {hasArchiveErr && (
+                  <p role="alert" className="text-xs font-semibold text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-2.5">
+                    {archiveError.message}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {order.pending_amount > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleVerifyPayment(order)}
+                        className="min-h-[44px] flex-1 px-3 py-2 bg-[#166534] text-white text-xs font-semibold rounded-lg disabled:opacity-60"
+                      >
+                        {isBusy ? "Processing…" : `Verify NPR ${order.pending_amount.toLocaleString()}`}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleRejectPayment(order)}
+                        className="min-h-[44px] flex-1 px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold rounded-lg disabled:opacity-60"
+                      >
+                        {isBusy ? "Processing…" : "Reject"}
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOrder(order)}
+                    className="min-h-[44px] flex-1 px-3 py-2 bg-[#EEF4FD] border border-[#BFDBFE] text-[#12326B] text-xs font-semibold rounded-lg"
+                  >
+                    Details
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(order.id)}
+                    aria-label={`Archive order for ${order.full_name}`}
+                    className="min-h-[44px] min-w-[44px] px-3 py-2 text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg inline-flex items-center justify-center"
+                  >
+                    <Archive size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              </article>
+            );
+          })
+        )}
+      </div>
+
+      {/* DESKTOP TABLE IN KEYBOARD-SCROLLABLE REGION */}
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Order review queue"
+        className="hidden md:block gh-table-region bg-white rounded-xl border border-[#DCE3ED] overflow-x-auto w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
+      >
+        <table className="w-full text-left border-collapse min-w-[860px]">
           <thead>
-            <tr className="bg-[#FAF8F3] border-b border-[#E6E0D2] text-[10px] font-bold text-[#857D6E] uppercase tracking-widest">
-              <th className="p-4 md:p-5">Last Updated</th>
-              <th className="p-4 md:p-5">Customer</th>
-              <th className="p-4 md:p-5">Order Info</th>
-              <th className="p-4 md:p-5">Approval</th>
-              <th className="p-4 md:p-5 text-right">Actions</th>
+            <tr className="bg-[#F7F9FC] border-b border-[#DCE3ED] text-xs font-bold text-[#5B6472] uppercase tracking-wider">
+              <th scope="col" className="p-4">Last updated</th>
+              <th scope="col" className="p-4">Customer</th>
+              <th scope="col" className="p-4">Order &amp; Financial details (NPR)</th>
+              <th scope="col" className="p-4">Status &amp; Review</th>
+              <th scope="col" className="p-4 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-[#EEF2F7]">
             {filteredData.map((order) => {
               const remainingAmount = Math.max(
                 0,
                 order.remaining_amount ?? ((order.locked_price ?? 0) - (order.paid_amount ?? 0))
               );
+              const isBusy = reviewingOrderId === order.id;
+              const hasArchiveErr = archiveError?.orderId === order.id;
               return (
                 <tr
                   key={order.id}
-                  className="border-b border-[#EFEBE1] hover:bg-[#FAF8F3] cursor-pointer"
-                  onClick={() => setSelectedOrder(order)}
+                  className="hover:bg-[#F7F9FC]"
                 >
-                  <td className="p-4 md:p-5 text-xs md:text-sm text-[#857D6E] font-bold whitespace-nowrap align-top">
-                    {new Date(
-                      order.updated_at || order.created_at
-                    ).toLocaleDateString()}
-                    <p className="text-[9px] md:text-[10px] font-bold text-[#B4AF9F] mt-0.5">
+                  <td className="p-4 text-xs text-[#374151] font-medium whitespace-nowrap align-top">
+                    {new Date(order.updated_at || order.created_at).toLocaleDateString()}
+                    <p className="text-xs text-[#5B6472] mt-0.5">
                       {timeAgo(order.updated_at || order.created_at)}
                     </p>
+                    <p className="text-[11px] font-mono text-[#5B6472] mt-1">
+                      Ref: {order.id.slice(0, 8)}
+                    </p>
                   </td>
-                  <td className="p-4 md:p-5 align-top">
-                    <p className="font-bold text-sm text-[#14161F] break-words max-w-[150px]">
+                  <td className="p-4 align-top">
+                    <p className="font-semibold text-sm text-[#111827] break-words max-w-[180px]">
                       {order.full_name}
                     </p>
-                    <p className="text-[10px] md:text-xs font-bold text-[#857D6E] mt-1">
-                      {order.contact_number}
-                    </p>
-                    <p className="text-[10px] md:text-xs font-bold text-[#857D6E] truncate max-w-[150px]">
-                      {order.email}
-                    </p>
+                    <p className="text-xs text-[#5B6472] mt-1 gh-num">{order.contact_number}</p>
+                    <p className="text-xs text-[#5B6472] break-all max-w-[180px]">{order.email}</p>
                   </td>
-                  <td className="p-4 md:p-5 align-top">
-                    <p className="font-bold text-[#4A4638] flex items-center gap-2 flex-wrap mb-2">
-                      <span className="uppercase text-[9px] md:text-[10px] font-bold tracking-widest bg-[#EFEBE1] px-2 py-1 rounded text-[#857D6E] whitespace-nowrap">
+                  <td className="p-4 align-top">
+                    <p className="text-xs font-semibold text-[#111827] mb-2">
+                      <span className="uppercase text-[11px] font-bold tracking-wider bg-[#EEF4FD] text-[#12326B] border border-[#DCE3ED] px-2 py-0.5 rounded mr-2">
                         {order.order_type}
                       </span>
+                      <span className="break-words">{order.order_name}</span>
                     </p>
-                    <div className="mt-2 mb-2">
-                      {order.pending_amount > 0 && (
-                        <div className="mb-2 bg-[#F5E7C8] text-[#8A6416] px-3 py-1.5 rounded-lg border border-[#E9D6A2] text-[9px] md:text-[10px] font-bold uppercase inline-flex items-center gap-1">
-                          <AlertCircle size={13} /> Pending: Rs.{" "}
-                          {order.pending_amount}
-                        </div>
-                      )}
-                      <details
-                        className="group [&_summary::-webkit-details-marker]:hidden"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <summary className="flex items-center gap-1 cursor-pointer text-[9px] md:text-[10px] font-bold uppercase text-[#0E7C7B] bg-[#0E7C7B]/10 px-3 py-1.5 rounded-lg w-fit hover:bg-[#0E7C7B]/20 transition-colors border border-[#0E7C7B]/20">
-                          Financial Details{" "}
-                          <ChevronDown
-                            size={13}
-                            className="group-open:rotate-180 transition-transform"
-                          />
-                        </summary>
-                        <div className="flex flex-col gap-1.5 mt-2 bg-[#FAF8F3] p-3 rounded-xl border border-[#E6E0D2] min-w-[200px]">
-                          <div className="flex justify-between items-center text-xs">
-                            <span className="font-bold text-[#857D6E]">Paid:</span>
-                            <span className="font-bold text-[#1E8F6F]">
-                              Rs.{order.paid_amount}{" "}
-                              <span className="text-[#B4AF9F] font-bold text-[10px]">
-                                / Rs.{order.locked_price}
-                              </span>
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center text-xs">
-                            <span className="font-bold text-[#857D6E]">
-                              Pending:
-                            </span>
-                            <span className="font-bold text-[#C08A28]">
-                              Rs.{order.pending_amount}{" "}
-                              <span className="text-[#D8C58F] font-bold text-[10px]">
-                                / Rs.{order.locked_price}
-                              </span>
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center text-xs border-t border-[#E6E0D2] pt-1.5 mt-0.5">
-                            <span className="font-bold text-[#857D6E]">
-                              Remaining:
-                            </span>
-                            <span className="font-bold text-[#B23B3B]">
-                              Rs.{remainingAmount}{" "}
-                              <span className="text-[#D9A9A2] font-bold text-[10px]">
-                                / Rs.{order.locked_price}
-                              </span>
-                            </span>
-                          </div>
-                        </div>
-                      </details>
-                    </div>
-                    <p
-                      className="text-[10px] md:text-xs font-bold text-[#857D6E] truncate max-w-[200px]"
-                      title={order.order_name}
-                    >
-                      Target: {order.order_name}
-                    </p>
-                  </td>
-                  <td
-                    className="p-4 md:p-5 align-top"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="flex flex-col gap-2 md:gap-3 w-[120px]">
-                      <div className="relative w-full">
-                        <div
-  className={`w-full px-3 py-2 rounded-lg text-[10px] md:text-xs font-bold uppercase tracking-wider border ${
-    statusColors[order.status] ||
-    "bg-[#EFEBE1] text-[#4A4638] border-[#E6E0D2]"
-  }`}
->
-  {order.status}
-</div>
-
-{order.admission_confirmed === true ? (
-  <div className="mt-2 w-full rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-center text-[10px] font-bold text-emerald-700">
-    Admission Confirmed
-  </div>
-) : (
-  order.admission_confirmed === false &&
-  order.pending_amount === 0 &&
-  ["pending", "verified"].includes(order.status) &&
-  (
-    (
-      ["enrollment", "Online Course"].includes(order.order_type) &&
-      order.enrollment_id &&
-      !order.leads_id
-    ) ||
-    (
-      order.order_type === "Physical Class" &&
-      order.leads_id &&
-      !order.enrollment_id
-    )
-  ) && (
-    <button
-      type="button"
-      disabled={confirmingOrderId === order.id}
-      onClick={() => handleManualConfirmation(order)}
-      className="mt-2 w-full rounded-lg border border-teal-600 px-2 py-2 text-[10px] font-bold text-teal-700 hover:bg-teal-50 disabled:opacity-50"
-    >
-      {confirmingOrderId === order.id ? "Confirming…" : "Confirm Admission"}
-    </button>
-  )
-)}
+                    <div className="flex flex-col gap-1 bg-[#F7F9FC] p-2.5 rounded-lg border border-[#DCE3ED] text-xs gh-num max-w-[260px]">
+                      <div className="flex justify-between">
+                        <span className="text-[#5B6472]">Verified paid:</span>
+                        <strong className="text-[#166534]">
+                          NPR {order.paid_amount.toLocaleString()} / {order.locked_price.toLocaleString()}
+                        </strong>
                       </div>
                       {order.pending_amount > 0 && (
-                        <div className="flex flex-col gap-1 mt-1 border-t border-[#E6E0D2] pt-2">
+                        <div className="flex justify-between">
+                          <span className="text-[#9A3412] font-semibold">Pending review:</span>
+                          <strong className="text-[#9A3412]">NPR {order.pending_amount.toLocaleString()}</strong>
+                        </div>
+                      )}
+                      <div className="flex justify-between border-t border-[#DCE3ED] pt-1">
+                        <span className="text-[#5B6472]">Remaining:</span>
+                        <strong className="text-[#111827]">NPR {remainingAmount.toLocaleString()}</strong>
+                      </div>
+                    </div>
+                    {hasArchiveErr && (
+                      <p role="alert" className="mt-2 text-xs font-semibold text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-2.5 py-1.5">
+                        {archiveError.message}
+                      </p>
+                    )}
+                  </td>
+                  <td className="p-4 align-top">
+                    <div className="flex flex-col gap-2 w-[156px]">
+                      <span
+                        className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold capitalize border ${
+                          statusColors[order.status] ||
+                          "bg-[#F7F9FC] text-[#374151] border-[#DCE3ED]"
+                        }`}
+                      >
+                        {order.status === "verified" ? (
+                          <CheckSquare size={13} aria-hidden="true" />
+                        ) : (
+                          <AlertCircle size={13} aria-hidden="true" />
+                        )}
+                        <span>{order.status}</span>
+                      </span>
+
+                      {order.admission_confirmed === true ? (
+                        <span className="w-full rounded-lg border border-[#BBF7D0] bg-[#DCFCE7] px-2.5 py-1.5 text-center text-xs font-semibold text-[#166534]">
+                          Admission confirmed
+                        </span>
+                      ) : (
+                        order.admission_confirmed === false &&
+                        order.pending_amount === 0 &&
+                        ["pending", "verified"].includes(order.status) &&
+                        ((["enrollment", "Online Course"].includes(order.order_type) &&
+                          order.enrollment_id &&
+                          !order.leads_id) ||
+                          (order.order_type === "Physical Class" &&
+                            order.leads_id &&
+                            !order.enrollment_id)) && (
                           <button
-                            onClick={() => handleVerifyPayment(order)}
-                            className="px-2 py-1.5 bg-[#1E8F6F] text-white text-[9px] md:text-[10px] font-bold rounded shadow-sm hover:opacity-90 flex items-center justify-center gap-1"
+                            type="button"
+                            disabled={confirmingOrderId === order.id}
+                            onClick={() => handleManualConfirmation(order)}
+                            className="min-h-[44px] w-full rounded-lg border border-[#12326B] px-2.5 py-2 text-xs font-semibold text-[#12326B] hover:bg-[#EEF4FD] disabled:opacity-50"
                           >
-                            <CheckSquare size={12} /> Verify
+                            {confirmingOrderId === order.id ? "Confirming…" : "Confirm admission"}
+                          </button>
+                        )
+                      )}
+
+                      {order.pending_amount > 0 && (
+                        <div className="flex flex-col gap-1.5 border-t border-[#DCE3ED] pt-2">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleVerifyPayment(order)}
+                            className="min-h-[44px] px-3 py-2 bg-[#166534] hover:bg-[#14532D] text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-60"
+                          >
+                            <CheckSquare size={14} aria-hidden="true" />
+                            <span>{isBusy ? "Processing…" : "Verify"}</span>
                           </button>
                           <button
+                            type="button"
+                            disabled={isBusy}
                             onClick={() => handleRejectPayment(order)}
-                            className="px-2 py-1.5 bg-[#F3DAD6] text-[#B23B3B] text-[9px] md:text-[10px] font-bold rounded shadow-sm hover:opacity-90"
+                            className="min-h-[44px] px-3 py-2 bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold rounded-lg disabled:opacity-60"
                           >
-                            Reject
+                            {isBusy ? "Processing…" : "Reject"}
                           </button>
                         </div>
                       )}
                     </div>
                   </td>
-                  <td
-                    className="p-4 md:p-5 text-right align-top"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="flex flex-col md:flex-row justify-end items-end md:items-center gap-2 mt-1">
-                      <span
-                        className="text-xs md:text-sm font-bold text-[#0E7C7B] hover:opacity-80 whitespace-nowrap cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedOrder(order);
-                        }}
+                  <td className="p-4 text-right align-top">
+                    <div className="flex justify-end items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrder(order)}
+                        aria-label={`Open details for order ${order.id.slice(0, 8)} (${order.full_name})`}
+                        className="min-h-[44px] px-3.5 py-2 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#EEF4FD] text-xs font-semibold text-[#12326B] whitespace-nowrap"
                       >
                         Details
-                      </span>
+                      </button>
                       <button
+                        type="button"
                         onClick={() => handleDelete(order.id)}
-                        className="p-1.5 md:p-2 text-[#B23B3B] bg-[#F3DAD6] rounded-lg hover:opacity-80 transition-colors"
-                        title="Archive Order"
+                        aria-label={`Archive order ${order.id.slice(0, 8)} (${order.full_name})`}
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg hover:bg-[#FEE2E2] transition-colors"
+                        title="Archive order"
                       >
-                        <Archive size={14} />
+                        <Archive size={16} aria-hidden="true" />
                       </button>
                     </div>
                   </td>
@@ -915,11 +1024,10 @@ function OrdersManager({
             })}
             {filteredData.length === 0 && (
               <tr>
-                <td
-                  colSpan={5}
-                  className="p-6 text-center font-bold text-[#857D6E]"
-                >
-                  {loading ? "Loading orders..." : "No orders found."}
+                <td colSpan={5} className="p-8 text-center text-sm font-medium text-[#5B6472]">
+                  {loading
+                    ? "Loading orders…"
+                    : `No orders match current filters (${statusFilter}, ${orderTypeFilter}, ${showAllOrders ? "all time" : "last 3 days"}).`}
                 </td>
               </tr>
             )}
@@ -928,195 +1036,146 @@ function OrdersManager({
       </div>
 
       {selectedOrder && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#14161F]/60 p-4 backdrop-blur-sm"
-          onClick={() => setSelectedOrder(null)}
+        <Modal
+          title={`Order details · Ref ${selectedOrder.id.slice(0, 8)}`}
+          subtitle={`${selectedOrder.full_name} · ${selectedOrder.order_type}`}
+          size="lg"
+          onClose={() => setSelectedOrder(null)}
         >
-          <div
-            className="bg-white rounded-2xl shadow-2xl p-5 md:p-8 max-w-[95vw] md:max-w-2xl w-full relative overflow-y-auto max-h-[90vh]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={() => setSelectedOrder(null)}
-              className="absolute top-4 right-4 md:top-6 md:right-6 text-[#B4AF9F] hover:text-[#14161F]"
-            >
-              <X />
-            </button>
-            <h3 className="text-xl md:text-2xl font-serif font-bold mb-4 md:mb-6 flex flex-wrap items-center gap-2">
-              Order Details{" "}
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#EEF2F7]">
               <span
-                className={`text-[9px] md:text-[10px] uppercase tracking-widest px-2 py-1 rounded-full border font-sans font-bold ${
-                  statusColors[selectedOrder.status] ||
-                  "bg-[#EFEBE1] text-[#4A4638]"
+                className={`inline-flex items-center gap-1.5 text-xs capitalize px-3 py-1 rounded-md border font-semibold ${
+                  statusColors[selectedOrder.status] || "bg-[#F7F9FC] text-[#374151]"
                 }`}
               >
                 {selectedOrder.status}
               </span>
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 mb-6 text-xs md:text-sm font-medium text-[#4A4638]">
-              <div className="bg-[#FAF8F3] p-4 rounded-xl border border-[#E6E0D2] flex flex-col justify-between">
-                <div>
-                  <p className="text-[10px] font-bold uppercase text-[#B4AF9F] mb-2">
-                    Customer Info
-                  </p>
-                  <p className="break-words">
-                    <span className="font-bold text-[#14161F]">Name:</span>{" "}
-                    <span className="font-bold">{selectedOrder.full_name}</span>
-                  </p>
-                  <p className="break-all font-bold">
-                    <span className="font-bold text-[#14161F]">Email:</span>{" "}
-                    {selectedOrder.email}
-                  </p>
-                  <p className="font-bold">
-                    <span className="font-bold text-[#14161F]">Phone:</span>{" "}
-                    {selectedOrder.contact_number}
-                  </p>
+              <span className="text-xs font-mono text-[#5B6472] select-all break-all">
+                Full ref: {selectedOrder.id}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+              <div className="bg-[#F7F9FC] p-4 rounded-xl border border-[#DCE3ED] flex flex-col justify-between gap-3">
+                <div className="space-y-1.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">Customer details</h3>
+                  <p className="break-words"><strong className="text-[#111827]">Name:</strong> {selectedOrder.full_name}</p>
+                  <p className="break-all"><strong className="text-[#111827]">Email:</strong> {selectedOrder.email}</p>
+                  <p className="gh-num"><strong className="text-[#111827]">Phone:</strong> {selectedOrder.contact_number}</p>
                 </div>
                 <a
-                  href={`https://wa.me/${(
-                    selectedOrder.contact_number || ""
-                  ).replace(/\D/g, "")}`}
+                  href={`https://wa.me/${(selectedOrder.contact_number || "").replace(/\D/g, "")}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-4 flex items-center justify-center gap-2 bg-[#25D366] hover:opacity-90 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm transition-colors w-full"
+                  className="min-h-[44px] flex items-center justify-center gap-2 bg-[#15803D] hover:bg-[#166534] text-white px-4 py-2 rounded-lg text-xs font-semibold transition-colors w-full"
                 >
-                  <MessageCircle size={16} /> Contact on WhatsApp
+                  <MessageCircle size={15} aria-hidden="true" />
+                  <span>Contact on WhatsApp</span>
                 </a>
               </div>
-              <div className="bg-[#FAF8F3] p-4 rounded-xl border border-[#E6E0D2] space-y-2 relative font-bold">
-                {selectedOrder.pending_amount > 0 && (
-                  <div className="absolute -top-2 -right-2 bg-[#C08A28] text-white rounded-full p-1.5 shadow-lg">
-                    <AlertCircle size={14} />
-                  </div>
-                )}
-                <p className="text-[10px] font-bold uppercase text-[#B4AF9F] mb-2">
-                  Order Info
+
+              <div className="bg-[#F7F9FC] p-4 rounded-xl border border-[#DCE3ED] space-y-1.5 gh-num">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">Financial details (NPR)</h3>
+                <p className="break-words"><strong className="text-[#111827]">Order:</strong> {selectedOrder.order_name}</p>
+                <p>
+                  <strong className="text-[#111827]">Verified paid:</strong>{" "}
+                  <span className="font-bold text-[#166534]">NPR {selectedOrder.paid_amount.toLocaleString()}</span>{" "}
+                  / NPR {selectedOrder.locked_price.toLocaleString()}
                 </p>
                 <p>
-                  <span className="font-bold text-[#14161F]">Type:</span>{" "}
-                  <span className="uppercase">{selectedOrder.order_type}</span>
-                </p>
-                <p className="break-words">
-                  <span className="font-bold text-[#14161F]">Order Name:</span>{" "}
-                  {selectedOrder.order_name}
+                  <strong className="text-[#111827]">Pending review:</strong>{" "}
+                  <span className="font-bold text-[#9A3412]">NPR {selectedOrder.pending_amount.toLocaleString()}</span>
                 </p>
                 <p>
-                  <span className="font-bold text-[#14161F]">Verified Paid:</span>{" "}
-                  <span className="text-[#1E8F6F]">
-                    Rs. {selectedOrder.paid_amount}
-                  </span>{" "}
-                  / Rs. {selectedOrder.locked_price}
-                </p>
-                <p>
-                  <span className="font-bold text-[#14161F]">
-                    Pending Review:
-                  </span>{" "}
-                  <span className="text-[#C08A28]">
-                    Rs. {selectedOrder.pending_amount}
-                  </span>{" "}
-                  / Rs. {selectedOrder.locked_price}
-                </p>
-                <p>
-                  <span className="font-bold text-[#14161F]">Remaining Due:</span>{" "}
-                  <span className="text-[#B23B3B]">
-                    Rs.{" "}
+                  <strong className="text-[#111827]">Remaining balance:</strong>{" "}
+                  <span className="font-bold text-[#991B1B]">
+                    NPR{" "}
                     {Math.max(
                       0,
                       selectedOrder.remaining_amount ?? ((selectedOrder.locked_price ?? 0) - (selectedOrder.paid_amount ?? 0))
-                    )}
+                    ).toLocaleString()}
                   </span>
                 </p>
-                <p className="pt-2 border-t border-[#E6E0D2] mt-2">
-                  <span className="font-bold text-[#14161F]">Created:</span>{" "}
-                  {new Date(selectedOrder.created_at).toLocaleString()}
+                <p className="pt-2 border-t border-[#DCE3ED] text-xs text-[#5B6472]">
+                  Created: {new Date(selectedOrder.created_at).toLocaleString()}
                 </p>
-                <p>
-                  <span className="font-bold text-[#14161F]">Last Updated:</span>{" "}
-                  {new Date(
-                    selectedOrder.updated_at || selectedOrder.created_at
-                  ).toLocaleString()}
+                <p className="text-xs text-[#5B6472]">
+                  Updated: {new Date(selectedOrder.updated_at || selectedOrder.created_at).toLocaleString()}
                 </p>
               </div>
             </div>
 
             {selectedOrder.pending_amount > 0 && (
-              <div className="bg-[#F5E7C8] p-4 rounded-xl border border-[#E9D6A2] flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+              <div className="bg-[#FFF7ED] p-4 rounded-xl border border-[#FED7AA] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <p className="text-[#8A6416] font-bold text-sm">
-                    Action Required
-                  </p>
-                  <p className="text-[#8A6416]/80 text-xs font-bold mt-1 md:mt-0">
-                    Verify the screenshot below to approve Rs.{" "}
-                    {selectedOrder.pending_amount}.
+                  <p className="text-[#9A3412] font-bold text-sm">Payment proof awaiting review</p>
+                  <p className="text-[#374151] text-xs mt-1">
+                    Review the screenshot below before verifying or rejecting{" "}
+                    <strong className="gh-num">NPR {selectedOrder.pending_amount.toLocaleString()}</strong>.
                   </p>
                 </div>
                 <div className="flex gap-2 shrink-0">
                   <button
+                    type="button"
+                    disabled={reviewingOrderId === selectedOrder.id}
                     onClick={() => handleVerifyPayment(selectedOrder)}
-                    className="flex-1 md:flex-none px-4 py-2 bg-[#1E8F6F] text-white text-xs font-bold rounded-lg shadow hover:opacity-90 flex items-center justify-center gap-1"
+                    className="min-h-[44px] px-4 py-2 bg-[#166534] hover:bg-[#14532D] text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-60"
                   >
-                    <CheckSquare size={14} /> Verify
+                    <CheckSquare size={14} aria-hidden="true" />
+                    <span>{reviewingOrderId === selectedOrder.id ? "Processing…" : "Verify"}</span>
                   </button>
                   <button
+                    type="button"
+                    disabled={reviewingOrderId === selectedOrder.id}
                     onClick={() => handleRejectPayment(selectedOrder)}
-                    className="flex-1 md:flex-none px-4 py-2 bg-[#F3DAD6] text-[#B23B3B] text-xs font-bold rounded-lg shadow hover:opacity-90 text-center"
+                    className="min-h-[44px] px-4 py-2 bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] text-xs font-semibold rounded-lg disabled:opacity-60"
                   >
-                    Reject
+                    {reviewingOrderId === selectedOrder.id ? "Processing…" : "Reject"}
                   </button>
                 </div>
               </div>
             )}
 
-            <div className="bg-[#FAF8F3] p-4 rounded-xl border border-[#E6E0D2] flex flex-col items-center">
-              <p className="text-[10px] font-bold uppercase text-[#B4AF9F] mb-4 w-full text-center md:text-left">
-                Payment Screenshots (
-                {selectedOrder.payment_screenshots?.length ||
-                  (selectedOrder.screenshot_url ? 1 : 0)}
-                )
-              </p>
-              {selectedOrder.payment_screenshots &&
-              selectedOrder.payment_screenshots.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+            <div className="bg-[#F7F9FC] p-4 rounded-xl border border-[#DCE3ED]">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#5B6472] mb-3">
+                Payment screenshots ({selectedOrder.payment_screenshots?.length || (selectedOrder.screenshot_url ? 1 : 0)})
+              </h3>
+              {selectedOrder.payment_screenshots && selectedOrder.payment_screenshots.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {selectedOrder.payment_screenshots.map((path, idx) => (
                     <a
                       key={idx}
                       href={getImageUrl(path)}
                       target="_blank"
                       rel="noreferrer"
-                      className="block w-full relative group"
+                      className="block relative group"
                     >
-                      <div className="absolute top-2 left-2 bg-[#14161F]/70 text-white text-[10px] font-bold px-2 py-1 rounded-md z-10 backdrop-blur-md">
+                      <span className="absolute top-2 left-2 bg-[#111827]/80 text-white text-xs font-semibold px-2 py-0.5 rounded z-10">
                         Upload {idx + 1}
-                      </div>
+                      </span>
                       <img
                         src={getImageUrl(path)}
-                        alt={`Payment Receipt ${idx + 1}`}
-                        className="rounded-lg shadow-sm border border-[#E6E0D2] w-full h-40 md:h-48 object-cover cursor-zoom-in group-hover:opacity-90 transition-opacity"
+                        alt={`Payment receipt ${idx + 1}`}
+                        className="rounded-lg border border-[#DCE3ED] w-full h-44 object-cover"
                       />
                     </a>
                   ))}
                 </div>
               ) : selectedOrder.screenshot_url ? (
-                <a
-                  href={getImageUrl(selectedOrder.screenshot_url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block max-w-full"
-                >
+                <a href={getImageUrl(selectedOrder.screenshot_url)} target="_blank" rel="noreferrer" className="block">
                   <img
                     src={getImageUrl(selectedOrder.screenshot_url)}
-                    alt="Payment Receipt"
-                    className="rounded-lg shadow-sm border border-[#E6E0D2] max-h-64 md:max-h-96 object-contain cursor-zoom-in w-full"
+                    alt="Payment receipt"
+                    className="rounded-lg border border-[#DCE3ED] max-h-80 object-contain w-full bg-white"
                   />
                 </a>
               ) : (
-                <p className="text-[#B4AF9F] font-bold italic py-4">
-                  No screenshot provided.
-                </p>
+                <p className="text-sm text-[#5B6472] py-3">No screenshot provided.</p>
               )}
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </motion.div>
   );
@@ -1158,7 +1217,7 @@ export default function OrdersPage() {
   }, []);
 
   const isUnlocked = !isLocked && !loadingAuth;
-  const { orders, loading, refresh } = useOrders(supabase, isUnlocked);
+  const { orders, loading, lastUpdatedAt, refresh } = useOrders(supabase, isUnlocked);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1205,70 +1264,76 @@ export default function OrdersPage() {
 
   if (loadingAuth) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] text-[#B8862E]">
-        <Loader2 className="animate-spin" size={40} />
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0D2350] text-white">
+        <Loader2 className="animate-spin" size={36} aria-hidden="true" />
       </div>
     );
   }
 
   if (isLocked) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4 overflow-hidden">
-        <div
-          className="absolute inset-0 opacity-[0.04] pointer-events-none"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(0deg, transparent, transparent 27px, #B8862E 28px)",
-          }}
-        />
-        <div className="bg-[#F6F3EC] p-6 sm:p-10 rounded-2xl shadow-2xl max-w-sm w-[95%] sm:w-full relative border border-[#E6E0D2]">
-          <div className="absolute -top-9 left-1/2 -translate-x-1/2 h-16 w-16 bg-[#B8862E] rounded-full flex items-center justify-center border-4 border-[#14161F] shadow-xl">
-            <Lock className="text-white" size={26} />
+      <div className="fixed inset-0 z-[9999] flex items-start sm:items-center justify-center overflow-y-auto bg-[#EFF4FA] px-4 py-10">
+        <section
+          aria-labelledby="orders-lock-heading"
+          className="bg-white p-6 sm:p-8 rounded-2xl shadow-sm max-w-md w-full border border-[#DCE3ED] space-y-5"
+        >
+          <div className="space-y-2 pb-4 border-b border-[#EEF2F7]">
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EEF4FD] border border-[#DCE3ED] px-2.5 py-1 text-xs font-semibold text-[#12326B]">
+              <Lock size={13} aria-hidden="true" />
+              <span>Workspace access · Staff sign-in</span>
+            </span>
+            <h1 id="orders-lock-heading" className="text-2xl font-bold text-[#111827] tracking-tight">
+              Orders workspace locked
+            </h1>
+            <p className="text-sm text-[#5B6472]">
+              Sign in with authorized registrar credentials to access order verification.
+            </p>
           </div>
-          <p className="text-center text-[10px] font-bold uppercase tracking-[0.3em] text-[#B8862E] mt-8">
-            Registrar Access
-          </p>
-          <h2 className="text-2xl sm:text-3xl font-serif font-bold text-center text-[#14161F] mt-1 mb-8">
-            Ledger Locked
-          </h2>
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-2">
+              <label htmlFor="orders-lock-user" className="block text-sm font-semibold text-[#111827] mb-1.5">
                 Username
               </label>
               <input
-                type="text" required autoComplete="username"
+                id="orders-lock-user"
+                type="text"
+                required
+                autoComplete="username"
                 value={loginUser}
                 onChange={(e) => setLoginUser(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
-                placeholder="Username"
+                className="w-full min-h-[48px] bg-white px-4 py-3 rounded-lg border border-[#CBD5E1] text-base text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+                placeholder="Staff username"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-2">
+              <label htmlFor="orders-lock-pass" className="block text-sm font-semibold text-[#111827] mb-1.5">
                 Password
               </label>
               <input
-                type="password" required autoComplete="current-password"
+                id="orders-lock-pass"
+                type="password"
+                required
+                autoComplete="current-password"
                 value={loginPass}
                 onChange={(e) => setLoginPass(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
+                className="w-full min-h-[48px] bg-white px-4 py-3 rounded-lg border border-[#CBD5E1] text-base text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
                 placeholder="Password"
               />
             </div>
             {loginError && (
-              <p className="text-[#B23B3B] text-xs font-bold text-center mt-2">
+              <p role="alert" className="text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 text-sm font-medium">
                 {loginError}
               </p>
             )}
             <button
-              type="submit" disabled={signingIn}
-              className="w-full bg-[#14161F] hover:bg-[#22242F] text-white font-bold py-3.5 rounded-lg shadow-lg transition-all mt-4 tracking-wide"
+              type="submit"
+              disabled={signingIn}
+              className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] disabled:bg-[#475569] text-white font-semibold py-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
             >
-              Unlock Dashboard
+              {signingIn ? "Unlocking workspace…" : "Unlock orders workspace"}
             </button>
           </form>
-        </div>
+        </section>
       </div>
     );
   }
@@ -1312,20 +1377,22 @@ export default function OrdersPage() {
   };
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col md:flex-row bg-[#F6F3EC] text-[#14161F] font-sans">
+    <div className="h-screen w-screen overflow-hidden flex flex-col md:flex-row bg-[#F7F9FC] text-[#111827] font-sans">
       {/* Mobile Top Header */}
-      <div className="md:hidden flex items-center justify-between bg-[#14161F] text-white p-4 shrink-0 shadow-md relative z-40">
+      <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-4 py-3 shrink-0 relative z-40">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold">
+          <div className="h-8 w-8 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-bold text-xs">
             GH
           </div>
-          <span className="font-serif font-bold">The Registrar</span>
+          <span className="font-bold text-sm">GyanHub Operations</span>
         </div>
         <button
+          type="button"
+          aria-label="Open staff navigation menu"
           onClick={() => setIsSidebarOpen(true)}
-          className="text-[#B4AF9F] p-2 -mr-2"
+          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-white/90 hover:text-white rounded-lg"
         >
-          <Menu size={24} />
+          <Menu size={22} aria-hidden="true" />
         </button>
       </div>
 
@@ -1336,7 +1403,7 @@ export default function OrdersPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 z-40 md:hidden backdrop-blur-sm"
+            className="fixed inset-0 bg-black/50 z-40 md:hidden"
             onClick={() => setIsSidebarOpen(false)}
           />
         )}
@@ -1344,33 +1411,35 @@ export default function OrdersPage() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed md:relative z-50 transform transition-transform duration-300 w-72 bg-[#14161F] text-[#B4AF9F] flex flex-col h-full overflow-y-auto no-scrollbar border-r border-black/30 shrink-0 ${
+        className={`fixed md:relative z-50 transform transition-transform duration-200 w-64 bg-[#0D2350] text-[#CBD5E1] flex flex-col h-full overflow-y-auto no-scrollbar border-r border-[#081736] shrink-0 ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
-        <div className="p-8 flex items-center justify-between gap-4 md:justify-start">
-          <div className="flex items-center gap-4">
-            <div className="h-11 w-11 rounded-lg bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-lg shadow-lg">
+        <div className="p-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-bold text-sm">
               GH
             </div>
             <div>
-              <p className="text-lg font-serif font-bold text-white tracking-tight leading-tight">
-                The Registrar
+              <p className="text-base font-bold text-white tracking-tight leading-tight">
+                GyanHub
               </p>
-              <p className="text-[10px] uppercase font-bold tracking-[0.25em] text-[#B8862E]">
-                Admin Ledger
+              <p className="text-[11px] uppercase font-semibold tracking-wider text-[#FDBA74]">
+                Operations
               </p>
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close staff navigation menu"
             onClick={() => setIsSidebarOpen(false)}
-            className="md:hidden text-[#B4AF9F] hover:text-white"
+            className="md:hidden min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-white/80 hover:text-white rounded-lg"
           >
-            <X size={24} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
-        <nav className="flex-1 px-4 space-y-1 mt-4 pb-10">
+        <nav aria-label="Staff operations navigation" className="flex-1 px-3 space-y-1 mt-2 pb-10">
           {navItems.map((item) => (
             <SidebarBtn
               key={item.key}
@@ -1382,25 +1451,28 @@ export default function OrdersPage() {
           ))}
         </nav>
 
-        <div className="p-4 border-t border-white/10 shrink-0">
+        <div className="p-3 border-t border-white/10 shrink-0">
           <SidebarBtn
             icon={<LogOut size={18} />}
-            label="Lock Screen"
-            color="text-[#C97B6B] hover:bg-[#B23B3B]/10"
+            label="Lock workspace"
+            color="text-[#FCA5A5] hover:bg-white/10"
             onClick={handleLogout}
           />
         </div>
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 p-4 md:p-6 lg:p-10 h-full relative overflow-y-auto overflow-x-hidden">
-        <OrdersManager
-          supabase={supabase}
-          data={orders}
-          loading={loading}
-          refresh={refresh}
-        />
-      </main>
+      {/* Workspace Body (no nested <main>) */}
+      <div className="flex-1 p-4 md:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden">
+        <div className="max-w-[1520px] mx-auto">
+          <OrdersManager
+            supabase={supabase}
+            data={orders}
+            loading={loading}
+            lastUpdatedAt={lastUpdatedAt}
+            refresh={refresh}
+          />
+        </div>
+      </div>
     </div>
   );
 }

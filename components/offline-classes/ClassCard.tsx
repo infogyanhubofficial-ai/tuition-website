@@ -1,167 +1,168 @@
 import Image from "next/image";
 import { MapPin, Calendar, Clock, Hourglass } from "lucide-react";
 import type { PhysicalClass } from "@/types/physical-class";
+import { CourseIllustration } from "@/components/ui/CourseIllustration";
+
+function formatStartDate(iso: string | undefined) {
+  if (!iso) return "Schedule TBA";
+  try {
+    return new Intl.DateTimeFormat("en-NP", {
+      timeZone: "Asia/Kathmandu",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
 
 export default function ClassCard({ cls }: { cls: PhysicalClass }) {
-  // Calculate remaining seats for the progress bar
-  const maxSeats = cls.max_seats ?? 30;
+  // Only show seat capacity when max_seats is explicitly recorded in backend data.
+  const hasSeatLimit = typeof cls.max_seats === "number" && cls.max_seats > 0;
+  const maxSeats = hasSeatLimit ? cls.max_seats! : 0;
   const enrolled = cls.enrolled_count ?? 0;
-  const seatsLeft = Math.max(0, maxSeats - enrolled);
-  const progressPercent = Math.min(100, (enrolled / maxSeats) * 100);
+  const seatsLeft = hasSeatLimit ? Math.max(0, maxSeats - enrolled) : null;
+  const progressPercent = hasSeatLimit ? Math.min(100, (enrolled / maxSeats) * 100) : 0;
 
-  // Calculate discount
-  const hasDiscount = cls.discount_price && cls.discount_price < cls.price;
-  const discountPercent = hasDiscount 
-    ? Math.round(((cls.price - cls.discount_price!) / cls.price) * 100) 
+  const hasDiscount =
+    typeof cls.discount_price === "number" &&
+    cls.discount_price > 0 &&
+    cls.discount_price < cls.price;
+  const discountPercent = hasDiscount
+    ? Math.round(((cls.price - cls.discount_price!) / cls.price) * 100)
     : 0;
-
-  // Calculate days until class starts
-  const getDaysUntil = () => {
-    if (!cls.start_date) return null;
-    const start = new Date(cls.start_date);
-    const now = new Date();
-    // Reset times to compare pure dates
-    start.setHours(0, 0, 0, 0);
-    now.setHours(0, 0, 0, 0);
-    
-    const diffTime = start.getTime() - now.getTime();
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    
-    return diffDays > 0 ? diffDays : null;
-  };
-  const daysUntil = getDaysUntil();
+  const displayPrice = hasDiscount ? cls.discount_price! : cls.price;
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-[0_4px_20px_rgb(0,0,0,0.05)] transition-shadow hover:shadow-lg">
-      
-      {/* Image Banner */}
-      <div className="relative flex aspect-[16/9] w-full items-center justify-center border-b border-gray-100 bg-[#F7F8FC]">
-        {cls.course_image_url && (
+    <article className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-[#DCE3ED] bg-white shadow-[0_1px_2px_rgba(18,50,107,0.05)] transition-colors hover:border-[#2563C9]/50">
+      {/* 16:9 Media Cover */}
+      <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-[#DCE3ED] bg-[#F7F9FC]">
+        {cls.course_image_url ? (
           <Image
             src={cls.course_image_url}
             alt={cls.title}
             fill
-            className="object-contain p-2" 
+            sizes="(max-width: 767px) 100vw, (max-width: 1279px) 50vw, 33vw"
+            className="object-cover"
           />
+        ) : (
+          <CourseIllustration title={cls.title} courseCode={cls.course_code} />
         )}
-        
-        {/* Category Badge - Top Left */}
-        <div className="absolute left-2.5 top-2.5 z-10 rounded-full border border-gray-100 bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#F5821F] shadow-sm backdrop-blur-sm">
-          {cls.category}
-        </div>
 
-        {/* UPDATED: Countdown Badge - Top Right */}
-        {daysUntil !== null && (
-          <div className="absolute right-2.5 top-2.5 z-10 rounded-full border border-orange-200 bg-[#FFF0E5]/95 px-2.5 py-1 text-[11px] font-bold text-[#F5821F] shadow-sm backdrop-blur-sm">
-            Starts in {daysUntil} day{daysUntil !== 1 ? 's' : ''}
-          </div>
-        )}
+        <span className="absolute left-3 top-3 z-10 rounded-md border border-[#DCE3ED] bg-white/95 px-2.5 py-1 text-xs font-semibold text-[#12326B]">
+          Physical · {cls.category}
+        </span>
       </div>
 
       {/* Content Body */}
       <div className="flex flex-1 flex-col p-5">
-        
-        {/* Header Info */}
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-[#F5821F]">
+          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#B44209]">
             {cls.course_code}
-          </span>
-          <h3 className="mt-1 line-clamp-2 text-lg font-bold leading-tight text-neutral-900">
+          </p>
+          <h3 className="mt-1 line-clamp-3 text-lg font-bold leading-snug text-[#111827]">
             {cls.title}
           </h3>
-          
-          {/* Instructor */}
-          <div className="mt-4 flex items-center gap-3">
-            <div className="relative h-10 w-10 overflow-hidden rounded-full border border-gray-200 bg-gray-100 shrink-0">
-              {cls.instructor_image_url ? (
-                <Image 
-                  src={cls.instructor_image_url} 
-                  alt={cls.instructor_name || "Instructor"} 
-                  fill 
-                  className="object-cover" 
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center bg-[#1E2E6B] text-xs font-bold text-white">
-                  {cls.instructor_name?.charAt(0) || "I"}
-                </div>
-              )}
+
+          {cls.instructor_name && (
+            <div className="mt-4 flex items-center gap-3">
+              <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full border border-[#DCE3ED] bg-[#EEF4FD]">
+                {cls.instructor_image_url ? (
+                  <Image
+                    src={cls.instructor_image_url}
+                    alt={cls.instructor_name}
+                    fill
+                    sizes="36px"
+                    className="object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-[#12326B] text-xs font-bold text-white">
+                    {cls.instructor_name.charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </div>
+              <div className="min-w-0 text-sm">
+                <p className="text-xs text-[#5B6472]">Instructor</p>
+                <p className="truncate font-semibold text-[#111827]">{cls.instructor_name}</p>
+              </div>
             </div>
-            <div className="text-sm">
-              <p className="text-xs text-neutral-500">Instructor</p>
-              <p className="font-semibold text-neutral-900 line-clamp-1">{cls.instructor_name}</p>
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Schedule Grid */}
-        <div className="mt-5 grid grid-cols-2 gap-y-3 gap-x-2 text-sm text-neutral-600">
-          {/* UPDATED: Changed items-center to items-start, removed truncate, added line-clamp-2 for wrapping */}
+        <dl className="mt-5 grid grid-cols-2 gap-x-3 gap-y-2.5 text-sm text-[#5B6472]">
           <div className="flex items-start gap-2">
-            <MapPin size={14} className="text-neutral-400 shrink-0 mt-0.5" />
-            <span className="line-clamp-2 leading-tight">{cls.location || "TBD"}</span>
+            <Calendar size={14} className="mt-0.5 shrink-0 text-[#12326B]" aria-hidden="true" />
+            <dd className="line-clamp-2 leading-snug text-[#111827]">
+              {formatStartDate(cls.start_date)}
+            </dd>
           </div>
           <div className="flex items-start gap-2">
-            <Clock size={14} className="text-neutral-400 shrink-0 mt-0.5" />
-            <span className="line-clamp-2 leading-tight">{cls.timing || "TBD"}</span>
+            <Clock size={14} className="mt-0.5 shrink-0 text-[#12326B]" aria-hidden="true" />
+            <dd className="line-clamp-2 leading-snug">{cls.timing || "Schedule TBA"}</dd>
           </div>
           <div className="flex items-start gap-2">
-            <Calendar size={14} className="text-neutral-400 shrink-0 mt-0.5" />
-            <span className="line-clamp-2 leading-tight">
-              {cls.start_date ? new Date(cls.start_date).toLocaleDateString() : "TBD"}
-            </span>
+            <MapPin size={14} className="mt-0.5 shrink-0 text-[#12326B]" aria-hidden="true" />
+            <dd className="line-clamp-2 leading-snug">{cls.location || "Kathmandu"}</dd>
           </div>
-          <div className="flex items-start gap-2">
-            <Hourglass size={14} className="text-neutral-400 shrink-0 mt-0.5" />
-            <span className="line-clamp-2 leading-tight">{cls.duration_weeks} weeks</span>
-          </div>
-        </div>
+          {cls.duration_weeks ? (
+            <div className="flex items-start gap-2">
+              <Hourglass size={14} className="mt-0.5 shrink-0 text-[#12326B]" aria-hidden="true" />
+              <dd className="line-clamp-2 leading-snug">{cls.duration_weeks} weeks</dd>
+            </div>
+          ) : null}
+        </dl>
 
         {/* Footer Area */}
-        <div className="mt-auto pt-6">
-          
-          {/* Enrollment Progress */}
-          <div className="mb-4">
-            <div className="mb-1.5 flex justify-between text-xs font-medium">
-              <span className="text-neutral-500">{enrolled}/{maxSeats} enrolled</span>
-              <span className="text-[#00B074]">{seatsLeft} seats left</span>
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
-              <div 
-                className="h-full rounded-full bg-[#00B074] transition-all" 
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="mb-4 border-t border-dashed border-gray-200" />
-
-          {/* Pricing & CTA */}
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-xl font-bold text-neutral-900">
-                  Rs. {cls.discount_price?.toLocaleString() ?? cls.price.toLocaleString()}
+        <div className="mt-auto pt-5">
+          {hasSeatLimit && seatsLeft !== null && (
+            <div className="mb-4">
+              <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
+                <span className="text-[#5B6472] tabular-nums">
+                  {enrolled}/{maxSeats} enrolled
                 </span>
-                {hasDiscount && (
-                  <span className="text-xs text-neutral-400 line-through">
-                    Rs. {cls.price.toLocaleString()}
+                <span className="text-[#166534] tabular-nums">
+                  {seatsLeft} seat{seatsLeft === 1 ? "" : "s"} left
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EEF4FD]">
+                <div
+                  className="h-full rounded-full bg-[#12326B] transition-all"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="border-t border-[#DCE3ED] pt-4">
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-[#5B6472]">Course fee</p>
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+                  <span className="gh-num text-xl font-bold text-[#111827]">
+                    NPR {displayPrice.toLocaleString("en-NP")}
                   </span>
+                  {hasDiscount && (
+                    <span className="gh-num text-xs text-[#5B6472] line-through">
+                      NPR {cls.price.toLocaleString("en-NP")}
+                    </span>
+                  )}
+                </div>
+                {hasDiscount && (
+                  <p className="mt-0.5 text-xs font-semibold text-[#166534]">
+                    Save {discountPercent}%
+                  </p>
                 )}
               </div>
-              {hasDiscount && (
-                <p className="mt-0.5 text-xs font-bold text-[#00B074]">
-                  Save {discountPercent}%
-                </p>
-              )}
-            </div>
-            
-            <span className="rounded-full bg-[#F5821F] px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#d97016] shrink-0">
-              Reserve Seat
-            </span>
-          </div>
 
+              <span className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg bg-[#12326B] px-4 py-2 text-sm font-semibold text-white">
+                View batch
+              </span>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
+    </article>
   );
 }

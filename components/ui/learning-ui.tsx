@@ -6,9 +6,40 @@ import './learning-ui.css';
 
 export const logo =
   'https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/LOGO_BG_REMOVED.png';
-export function Logo() {
-  return <img className="gh-logo" src={logo} alt="GyanHub" width="128" height="44" />;
+
+export function Logo({ compact = false }: { compact?: boolean }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <span className="inline-flex items-center gap-2 font-bold tracking-tight text-[#12326B] select-none">
+        <span
+          aria-hidden="true"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#12326B] text-white text-sm font-bold"
+        >
+          G
+        </span>
+        {!compact && (
+          <span className="text-[18px] leading-none">
+            Gyan<span className="text-[#B44209]">Hub</span>
+          </span>
+        )}
+      </span>
+    );
+  }
+
+  return (
+    <img
+      className="gh-logo"
+      src={logo}
+      alt="GyanHub"
+      width={128}
+      height={40}
+      onError={() => setFailed(true)}
+    />
+  );
 }
+
 export function displayDate(
   value?: string | Date | null,
   style: 'long' | 'short' | 'month' = 'short',
@@ -22,6 +53,7 @@ export function displayDate(
       })
     : 'Date not available';
 }
+
 export function linkedIn(cert: PublicCertificate, url: string) {
   const params = new URLSearchParams({
     startTask: 'CERTIFICATION_NAME',
@@ -37,6 +69,7 @@ export function linkedIn(cert: PublicCertificate, url: string) {
   }
   return 'https://www.linkedin.com/dashboard/add?' + params;
 }
+
 export function StatusBadge({
   status,
   banner = false,
@@ -51,6 +84,7 @@ export function StatusBadge({
   let tone = 'neutral',
     Icon = Info;
   let label = value ? value[0].toUpperCase() + value.slice(1) : 'Status unspecified';
+
   if (key === 'active' || (!banner && !certificate && ['confirmed', 'verified'].includes(key))) {
     tone = 'success';
     Icon = CheckCircle2;
@@ -63,13 +97,15 @@ export function StatusBadge({
     tone = 'pending';
     Icon = Clock;
   }
+
   return (
     <span className={'gh-status gh-' + tone + (banner ? ' gh-banner' : '')}>
-      <Icon size={16} aria-hidden />
+      <Icon size={16} aria-hidden="true" />
       {label}
     </span>
   );
 }
+
 export function EmptyState({
   icon: Icon = Info,
   title,
@@ -83,8 +119,8 @@ export function EmptyState({
 }) {
   return (
     <div className="gh-card gh-empty">
-      <span className="gh-icon">
-        <Icon aria-hidden />
+      <span className="gh-icon" aria-hidden="true">
+        <Icon aria-hidden="true" />
       </span>
       <h2>{title}</h2>
       <p>{children}</p>
@@ -92,12 +128,14 @@ export function EmptyState({
     </div>
   );
 }
+
 export type Notice = { message: string; type: 'success' | 'error' };
+
 export function useNotice() {
   const [notice, setNotice] = useState<Notice | null>(null);
   useEffect(() => {
     if (!notice) return;
-    const id = setTimeout(() => setNotice(null), 3000);
+    const id = setTimeout(() => setNotice(null), 4000);
     return () => clearTimeout(id);
   }, [notice]);
   return {
@@ -105,52 +143,93 @@ export function useNotice() {
     notify: (message: string, type: Notice['type'] = 'success') => setNotice({ message, type }),
   };
 }
+
 export function Toast({ notice }: { notice: Notice | null }) {
   const Icon = notice?.type === 'error' ? AlertCircle : CheckCircle2;
   return notice ? (
     <div
       role="status"
+      aria-live="polite"
       className={'gh-toast gh-' + (notice.type === 'error' ? 'danger' : 'success')}
     >
-      <Icon size={18} />
-      {notice.message}
+      <Icon size={18} aria-hidden="true" />
+      <span>{notice.message}</span>
     </div>
   ) : null;
 }
+
 export function Modal({
-  title,
-  children,
-  onClose,
-  lightbox = false,
-  actions,
+  open = true,
+  ...props
 }: {
+  open?: boolean;
   title: string;
+  subtitle?: string;
   children: ReactNode;
   onClose: () => void;
   lightbox?: boolean;
+  size?: 'sm' | 'md' | 'lg';
   actions?: ReactNode;
+  leadingAction?: ReactNode;
+}) {
+  if (!open) return null;
+  return <ModalInner {...props} />;
+}
+
+function ModalInner({
+  title,
+  subtitle,
+  children,
+  onClose,
+  lightbox = false,
+  size = 'md',
+  actions,
+  leadingAction,
+}: {
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+  onClose: () => void;
+  lightbox?: boolean;
+  size?: 'sm' | 'md' | 'lg';
+  actions?: ReactNode;
+  leadingAction?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+
   useEffect(() => {
-    const node = ref.current!;
+    const node = ref.current;
+    if (!node) return;
     const previous = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
-    node.showModal();
+    if (!node.open) {
+      node.showModal();
+    }
     document.body.style.overflow = 'hidden';
     return () => {
-      node.close();
+      if (node.open) node.close();
       document.body.style.overflow = overflow;
-      previous?.focus({ preventScroll: true });
+      if (previous && typeof previous.focus === 'function') {
+        previous.focus({ preventScroll: true });
+      }
     };
   }, []);
+
+  const sizeClass = lightbox
+    ? ' gh-lightbox'
+    : size === 'sm'
+      ? ' gh-modal-sm'
+      : size === 'lg'
+        ? ' gh-modal-lg'
+        : '';
+
   return (
     <dialog
       ref={ref}
-      role="dialog"
       aria-modal="true"
       aria-labelledby={id}
-      className={'gh-modal' + (lightbox ? ' gh-lightbox' : '')}
+      className={'gh-modal' + sizeClass}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -159,19 +238,29 @@ export function Modal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="gh-modal-inner">
-        <div className="gh-row">
-          <h2 id={id}>{title}</h2>
-          <div className="gh-actions">
-            {actions}
-            <button autoFocus className="gh-btn" onClick={onClose} aria-label={'Close ' + title}>
-              <X size={16} />
-              Close
-            </button>
+      <div className="gh-modal-head">
+        <div className="flex items-center gap-2 min-w-0">
+          {leadingAction}
+          <div className="min-w-0">
+            <h2 id={id}>{title}</h2>
+            {subtitle && <p className="text-xs text-[#5B6472] mt-0.5">{subtitle}</p>}
           </div>
         </div>
-        {children}
+        <div className="gh-actions shrink-0">
+          {actions}
+          <button
+            type="button"
+            autoFocus
+            className="gh-btn"
+            onClick={onClose}
+            aria-label={'Close ' + title}
+          >
+            <X size={16} aria-hidden="true" />
+            <span>Close</span>
+          </button>
+        </div>
       </div>
+      <div className="gh-modal-body">{children}</div>
     </dialog>
   );
 }

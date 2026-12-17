@@ -72,23 +72,25 @@
 }
 .gh-reg-hero input {
   width: 100%;
-  height: 56px;
-  border: 1px solid #8b95a5;
+  min-height: 52px;
+  border: 1px solid var(--input-edge, #64748b);
   border-radius: 10px;
   background: white;
-  padding: 0 144px 0 48px;
+  color: var(--text);
+  font-size: 16px;
+  padding: 0 16px 0 44px;
 }
 .gh-search-icon {
   position: absolute;
-  left: 16px;
-  top: 18px;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
   color: var(--muted);
+  pointer-events: none;
 }
 .gh-reg-hero button {
-  position: absolute;
-  right: 6px;
-  top: 6px;
-  min-width: 104px;
+  min-height: 52px;
+  min-width: 124px;
 }
 .gh-count {
   display: inline-flex;
@@ -123,21 +125,21 @@
     display: contents;
   }
   .gh-image-card {
-    order: 1;
-  }
-  .gh-share {
     order: 2;
   }
   .gh-detail {
-    order: 3;
-  }
-  .gh-qr {
-    order: 4;
-  }
-  .gh-about {
-    order: 5;
+    order: 1;
   }
   .gh-issuer {
+    order: 3;
+  }
+  .gh-share {
+    order: 4;
+  }
+  .gh-qr {
+    order: 5;
+  }
+  .gh-about {
     order: 6;
   }
   .gh-more {
@@ -158,8 +160,19 @@
   }
   .gh-reg-hero button {
     position: static;
+    transform: none;
     width: 100%;
-    margin-top: 8px;
+    margin-top: 10px;
+  }
+  .gh-result-noimg {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .gh-result-noimg .gh-thumb {
+    aspect-ratio: auto;
+    padding: 10px 12px;
+    justify-items: start;
+    text-align: left;
   }
 }
 @media print {

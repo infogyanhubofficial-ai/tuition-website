@@ -1,67 +1,65 @@
-import React from 'react';
-import { Metadata } from 'next';
+import React from "react";
+import { Metadata } from "next";
+import { Wrench, Phone, Mail } from "lucide-react";
 
-// 1. Set the page title and description for browser tabs
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
   alternates: { canonical: "/maintenance" },
-  title: 'Under Maintenance | Be Right Back',
-  description: 'Our site is currently undergoing scheduled maintenance.',
+  title: "Scheduled Maintenance | GyanHub",
+  description: "GyanHub is currently undergoing scheduled maintenance.",
 };
 
 export default function MaintenancePage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4 font-sans">
-      <div className="max-w-lg w-full bg-white rounded-2xl shadow-xl p-8 md:p-12 text-center border border-gray-100 relative overflow-hidden">
-        
-        {/* Optional decorative top border */}
-        <div className="absolute top-0 left-0 w-full h-1 bg-blue-600" />
+    <div className="flex min-h-screen items-center justify-center bg-[#F7F9FC] px-4 py-12 text-[#111827]">
+      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#DCE3ED] bg-white shadow-[0_8px_32px_rgba(18,50,107,0.08)]">
+        <div className="h-1.5 w-full bg-[#12326B]" aria-hidden="true" />
 
-        {/* 2. Animated Gear Icon */}
-        <div className="mb-8 flex justify-center">
-          <div className="h-24 w-24 bg-blue-50 rounded-full flex items-center justify-center relative">
-            <svg 
-              className="w-12 h-12 text-blue-600 animate-[spin_4s_linear_infinite]" 
-              fill="none" 
-              stroke="currentColor" 
-              viewBox="0 0 24 24" 
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-            </svg>
+        <div className="p-7 text-center sm:p-10">
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-xl border border-[#DCE3ED] bg-[#EEF4FD] text-[#12326B]">
+            <Wrench className="h-7 w-7" aria-hidden="true" />
           </div>
-        </div>
 
-        {/* 3. Main Content */}
-        <h1 className="text-3xl font-extrabold text-gray-900 mb-4 tracking-tight">
-          We're upgrading things.
-        </h1>
-        
-        <p className="text-gray-500 mb-8 text-lg leading-relaxed">
-          We are currently performing scheduled maintenance to improve your experience. We will be back online <span className="font-semibold text-gray-900">tonight</span>. 
-          <br/>Thank you for your patience!
-        </p>
+          <p className="gh-eyebrow justify-center">GyanHub System Status</p>
 
-        {/* 4. Support / Contact Area */}
-        <div className="bg-gray-50 rounded-xl p-5 border border-gray-100 flex flex-col items-center justify-center space-y-2">
-          <div className="flex items-center space-x-2">
-            <span className="relative flex h-3 w-3">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-3 w-3 bg-blue-500"></span>
-            </span>
-            <span className="text-sm font-medium text-gray-700">System Status: Maintenance</span>
-          </div>
-          
-          {/* Change this email to whatever you need, or remove the block if you don't want contact info */}
-          <p className="text-sm text-gray-500 mt-3">
-            Need urgent assistance? Contact us at 9763695665 or {' '}
-            <a href="mailto:admin@gyanhub.com.np" className="text-blue-600 font-semibold hover:underline hover:text-blue-700 transition-colors">
-              admin@gyanhub.com.np
-            </a>
+          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#111827] sm:text-3xl">
+            Scheduled maintenance in progress
+          </h1>
+
+          <p className="mt-3 text-sm leading-relaxed text-[#5B6472] sm:text-base">
+            We are updating GyanHub to keep classes, billing, and certificate verification running
+            reliably. Please check back shortly.
           </p>
-        </div>
 
+          <p lang="ne" className="gh-ne mt-3 text-sm text-[#5B6472]">
+            हाम्रो प्रणालीमा मर्मत कार्य भइरहेको छ। कृपया केही समयपछि पुनः प्रयास गर्नुहोस्।
+          </p>
+
+          <div className="mt-6 rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-4 text-left">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#12326B]">
+              Status: Scheduled maintenance
+            </p>
+            <p className="mt-1 text-xs text-[#5B6472]">
+              Need urgent assistance with a class link or payment? Reach support directly:
+            </p>
+            <div className="mt-3 space-y-2 text-sm">
+              <a
+                href="tel:+9779763695665"
+                className="flex min-h-[40px] items-center gap-2 font-semibold text-[#12326B] hover:underline"
+              >
+                <Phone className="h-4 w-4 shrink-0 text-[#B44209]" aria-hidden="true" />
+                <span className="gh-num">+977 9763695665</span>
+              </a>
+              <a
+                href="mailto:admin@gyanhub.com.np"
+                className="flex min-h-[40px] items-center gap-2 font-semibold text-[#12326B] hover:underline"
+              >
+                <Mail className="h-4 w-4 shrink-0 text-[#B44209]" aria-hidden="true" />
+                <span>admin@gyanhub.com.np</span>
+              </a>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

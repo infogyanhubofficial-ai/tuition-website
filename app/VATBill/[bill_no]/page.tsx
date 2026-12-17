@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, use, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
+import { Modal } from "@/components/ui/learning-ui";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
@@ -472,11 +473,13 @@ const viberFallback = (
 );
 
 function ShareModal({
+  billNo,
   shareUrl,
   message,
   subject,
   onClose,
 }: {
+  billNo: string;
   shareUrl: string;
   message: string;
   subject: string;
@@ -517,7 +520,7 @@ function ShareModal({
       document.body.removeChild(el);
     }
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() => setCopied(false), 2500);
   };
 
   const shareNative = async () => {
@@ -532,100 +535,99 @@ function ShareModal({
     {
       key: "whatsapp",
       label: "WhatsApp",
-      style: { background: "#25D366" },
-      ring: "focus-visible:ring-[#25D366]",
+      style: { background: "#15803D" },
       onClick: shareWhatsApp,
       glyph: <BrandGlyph slug="whatsapp" label="WhatsApp" fallback={whatsappFallback} />,
     },
     {
       key: "messenger",
       label: "Messenger",
-      style: { background: "linear-gradient(45deg, #0099FF 0%, #A033FF 45%, #FF5280 75%, #FF7061 100%)" },
-      ring: "focus-visible:ring-[#A033FF]",
+      style: { background: "#12326B" },
       onClick: shareMessenger,
       glyph: <BrandGlyph slug="messenger" label="Messenger" fallback={messengerFallback} />,
     },
     {
       key: "viber",
       label: "Viber",
-      style: { background: "#7360F2" },
-      ring: "focus-visible:ring-[#7360F2]",
+      style: { background: "#5B21B6" },
       onClick: shareViber,
       glyph: <BrandGlyph slug="viber" label="Viber" fallback={viberFallback} />,
     },
   ];
 
   return (
-    <div
-      className="fixed inset-0 z-[10000] bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 print:hidden"
-      onClick={onClose}
+    <Modal
+      title="Share payment link"
+      subtitle={`Invoice ${billNo}`}
+      size="sm"
+      onClose={onClose}
     >
-      <div
-        className="bg-white w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl shadow-2xl relative"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button
-          onClick={onClose}
-          className="absolute top-3.5 right-3.5 text-gray-400 hover:text-gray-700"
-          aria-label="Close share options"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+      <div className="space-y-4">
+        <p className="text-sm text-[#374151] leading-relaxed">
+          Anyone with this private link can view and pay invoice <strong className="font-mono text-[#111827]">{billNo}</strong>.
+        </p>
 
-        <div className="p-6">
-          <h3 className="text-base font-bold text-[#0A2A66] mb-1">Share payment link</h3>
-          <p className="text-xs text-gray-500 mb-5 leading-relaxed">
-            Anyone with this private link can view and pay this specific invoice.
-          </p>
-
-          <div className="grid grid-cols-3 gap-3 mb-5">
-            {tiles.map((tile) => (
-              <button
-                key={tile.key}
-                onClick={tile.onClick}
-                className="flex flex-col items-center gap-2 group focus:outline-none"
+        <div className="grid grid-cols-3 gap-2.5">
+          {tiles.map((tile) => (
+            <button
+              key={tile.key}
+              type="button"
+              onClick={tile.onClick}
+              className="min-h-[84px] p-2 rounded-xl border border-[#DCE3ED] hover:border-[#12326B] bg-[#F7F9FC] flex flex-col items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+            >
+              <span
+                style={tile.style}
+                className="w-11 h-11 rounded-lg flex items-center justify-center text-white shrink-0"
+                aria-hidden="true"
               >
-                <span
-                  style={tile.style}
-                  className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-md transition-transform duration-150 group-hover:-translate-y-0.5 ${tile.ring}`}
-                >
-                  {tile.glyph}
-                </span>
-                <span className="text-[10.5px] font-semibold text-gray-600 group-hover:text-[#0A2A66]">
-                  {tile.label}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2 border border-gray-200 rounded-xl p-2 bg-gray-50/70">
-            <span className="text-[11px] text-gray-500 truncate flex-1 pl-1">{shareUrl}</span>
-            <button
-              onClick={copyLink}
-              className="flex-shrink-0 bg-[#0A2A66] hover:bg-blue-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg"
-            >
-              {copied ? "Copied" : "Copy link"}
+                {tile.glyph}
+              </span>
+              <span className="text-xs font-semibold text-[#111827] text-center leading-tight break-words">
+                {tile.label}
+              </span>
             </button>
-          </div>
-
-          {typeof navigator !== "undefined" && (navigator as any).share && (
-            <button
-              onClick={shareNative}
-              className="w-full text-xs font-semibold text-[#0A2A66] hover:underline pt-4 flex items-center justify-center gap-1.5"
-            >
-              More apps on this device
-            </button>
-          )}
+          ))}
         </div>
+
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 border border-[#DCE3ED] rounded-lg p-2 bg-[#F7F9FC]">
+          <span className="text-xs text-[#374151] font-mono truncate flex-1 pl-1 min-w-0">{shareUrl}</span>
+          <button
+            type="button"
+            onClick={copyLink}
+            className="min-h-[44px] flex-shrink-0 bg-[#12326B] hover:bg-[#0C2350] text-white text-xs font-semibold px-3.5 py-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+          >
+            {copied ? "Link copied" : "Copy link"}
+          </button>
+        </div>
+        <span className="sr-only" role="status" aria-live="polite">
+          {copied ? `Payment link for invoice ${billNo} copied to clipboard` : ""}
+        </span>
+
+        {typeof navigator !== "undefined" && (navigator as any).share && (
+          <button
+            type="button"
+            onClick={shareNative}
+            className="w-full min-h-[44px] text-sm font-semibold text-[#12326B] underline underline-offset-4 hover:text-[#0C2350] flex items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+          >
+            More apps on this device
+          </button>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 }
 
-function CopyRow({ label, value }: { label: string; value: string }) {
+function CopyRow({
+  label,
+  value,
+  announceName,
+}: {
+  label: string;
+  value: string;
+  announceName?: string;
+}) {
   const [copied, setCopied] = useState(false);
+  const spokenName = announceName || label;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
@@ -640,19 +642,25 @@ function CopyRow({ label, value }: { label: string; value: string }) {
       document.body.removeChild(el);
     }
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() => setCopied(false), 2500);
   };
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] text-gray-600 truncate">
-        <span className="text-gray-400">{label}:</span> {value}
+      <span className="text-xs text-[#374151] break-words min-w-0">
+        <span className="text-[#5B6472]">{label}:</span>{" "}
+        <strong className="font-semibold text-[#111827] select-all">{value}</strong>
       </span>
       <button
+        type="button"
         onClick={copy}
-        className="flex-shrink-0 text-[10px] font-bold text-[#0A2A66] hover:text-blue-800 border border-gray-200 hover:border-[#0A2A66] rounded px-2 py-0.5 bg-white"
+        aria-label={`Copy ${spokenName}`}
+        className="min-h-[40px] flex-shrink-0 text-xs font-semibold text-[#12326B] hover:bg-[#EEF4FD] border border-[#CBD5E1] rounded-lg px-3 py-1.5 bg-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
       >
         {copied ? "Copied" : "Copy"}
       </button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {copied ? `${spokenName} copied` : ""}
+      </span>
     </div>
   );
 }
@@ -766,135 +774,152 @@ function PaymentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[10000] bg-black/50 flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto print:hidden">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md relative my-auto">
-        <button
-          onClick={onClose}
-          className="absolute top-3.5 right-3.5 text-gray-400 hover:text-gray-700 z-10"
-          aria-label="Close payment window"
-        >
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+    <Modal
+      title={status === "success" ? "Proof received · Pending review" : "Deposit remaining balance"}
+      subtitle={`Invoice ${bill.bill_no}`}
+      size="sm"
+      onClose={onClose}
+    >
+      {status === "success" ? (
+        <div className="space-y-4">
+          <div className="rounded-lg bg-[#FFF7ED] border border-[#FED7AA] p-4 space-y-2">
+            <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-white border border-[#FED7AA] text-[#9A3412] text-xs font-bold">
+              Pending review · Not yet verified
+            </span>
+            <h3 className="text-base font-bold text-[#111827]">Payment screenshot received</h3>
+            <p className="text-sm text-[#374151] leading-relaxed">{message}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] text-white font-semibold py-3 rounded-lg text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+          >
+            Back to invoice
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <p className="text-xs text-[#5B6472] leading-relaxed">
+            <span className="font-mono font-semibold text-[#111827]">{bill.bill_no}</span> &nbsp;·&nbsp;{" "}
+            <span className="font-semibold text-[#374151] capitalize">{bill.type}</span>
+            {bill.description ? ` — ${bill.description}` : ""}
+          </p>
 
-        <div className="p-6">
-          {status === "success" ? (
-            <div className="text-center py-6">
-              <div className="w-14 h-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4">
-                <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <h3 className="text-lg font-bold text-[#0A2A66] mb-2">Screenshot uploaded</h3>
-              <p className="text-xs text-gray-500 leading-relaxed mb-6">{message}</p>
-              <button
-                onClick={onClose}
-                className="w-full bg-[#0A2A66] hover:bg-blue-800 text-white font-bold py-2.5 rounded-lg text-sm"
-              >
-                Back to invoice
-              </button>
+          {bill.unverified_payment_amount > 0 && (
+            <div className="bg-[#FFF7ED] border border-[#FED7AA] text-[#9A3412] text-xs rounded-lg px-3.5 py-2.5 leading-snug">
+              <strong className="gh-num">{formatCurrency(bill.unverified_payment_amount)}</strong> from an earlier upload is still pending review.
             </div>
-          ) : (
-            <>
-              <h3 className="text-lg font-bold text-[#0A2A66] mb-1 pr-8">Deposit the remaining amount</h3>
-              <p className="text-xs text-gray-500 mb-4 leading-relaxed">
-                {bill.bill_no} &nbsp;·&nbsp;{" "}
-                <span className="font-semibold text-gray-700 capitalize">{bill.type}</span>
-                {bill.description ? ` — ${bill.description}` : ""}
-              </p>
+          )}
 
-              {bill.unverified_payment_amount > 0 && (
-                <div className="bg-amber-50 border border-amber-200 text-amber-800 text-[11px] rounded-lg px-3 py-2 mb-4 leading-snug">
-                  {formatCurrency(bill.unverified_payment_amount)} from an earlier upload is still awaiting verification.
-                </div>
-              )}
+          <div className="bg-[#12326B] rounded-lg px-4 py-3 flex justify-between items-center gap-3">
+            <div>
+              <p className="text-xs text-white/80 uppercase tracking-wider font-semibold">Outstanding balance</p>
+              <p className="text-xs text-white/70 capitalize">For: {bill.type}</p>
+            </div>
+            <span className="text-xl font-bold text-white tracking-tight gh-num">
+              {formatCurrency(balanceDue)}
+            </span>
+          </div>
 
-              <div className="bg-[#0A2A66] rounded-lg px-4 py-3 mb-4 flex justify-between items-center">
-                <div>
-                  <p className="text-[10px] text-white/70 uppercase tracking-wider font-semibold">Remaining amount</p>
-                  <p className="text-[10px] text-white/60 capitalize">For: {bill.type}</p>
-                </div>
-                <span className="text-xl font-extrabold text-white tracking-tight">{formatCurrency(balanceDue)}</span>
-              </div>
+          <div className="flex flex-col items-center">
+            <img
+              src={PAYMENT_QR_URL}
+              alt="FonePay merchant QR for Gyan Hub Pvt. Ltd."
+              className="w-full max-w-[260px] object-contain border border-[#DCE3ED] rounded-xl bg-white p-2"
+            />
+            <a
+              href={PAYMENT_QR_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[40px] inline-flex items-center text-xs font-semibold text-[#12326B] underline underline-offset-2 hover:text-[#0C2350] mt-2"
+            >
+              Open QR image in a new tab to scan or save
+            </a>
+          </div>
 
-              <div className="flex flex-col items-center mb-4">
-                <img
-                  src={PAYMENT_QR_URL}
-                  alt="FonePay merchant QR"
-                  className="w-full max-w-[300px] object-contain border border-gray-200 rounded-xl bg-white p-2"
-                />
-                <a
-                  href={PAYMENT_QR_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[11px] font-semibold text-[#0A2A66] hover:underline mt-2 flex items-center gap-1"
-                >
-                  Open QR full size to scan or save
-                </a>
-              </div>
+          <div className="border border-[#DCE3ED] rounded-lg p-3.5 bg-[#F7F9FC] space-y-2">
+            <p className="font-bold text-[#111827] text-xs">{BANK_DETAILS.bank}</p>
+            <CopyRow label="A/C Name" announceName="Account name" value={BANK_DETAILS.accountName} />
+            <CopyRow label="A/C No." announceName="Account number" value={BANK_DETAILS.accountNo} />
+            <p className="text-xs text-[#5B6472]">
+              <span>Branch:</span> <strong className="text-[#111827] font-medium">{BANK_DETAILS.branch}</strong>
+            </p>
+          </div>
 
-              <div className="border border-gray-100 rounded-lg p-3 mb-4 bg-gray-50/60 space-y-1.5">
-                <p className="font-bold text-gray-700 text-[12px]">{BANK_DETAILS.bank}</p>
-                <CopyRow label="A/C Name" value={BANK_DETAILS.accountName} />
-                <CopyRow label="A/C No." value={BANK_DETAILS.accountNo} />
-                <p className="text-[11px] text-gray-600">
-                  <span className="text-gray-400">Branch:</span> {BANK_DETAILS.branch}
-                </p>
-              </div>
-
-              <label className="block text-xs font-semibold text-gray-700 mb-1.5">Amount deposited (NPR)</label>
+          <div>
+            <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1.5">
+              <label htmlFor="vat-deposit-amount" className="text-sm font-semibold text-[#111827]">
+                Amount deposited (NPR)
+              </label>
+              <span className="text-xs font-medium text-[#5B6472] gh-num">
+                Outstanding: {formatCurrency(balanceDue)}
+              </span>
+            </div>
+            <div className="flex items-stretch border border-[#CBD5E1] rounded-lg bg-white focus-within:ring-2 focus-within:ring-[#12326B] focus-within:ring-offset-2">
+              <span className="px-3.5 flex items-center bg-[#F7F9FC] border-r border-[#DCE3ED] text-sm font-bold text-[#12326B] rounded-l-lg">
+                NPR
+              </span>
               <input
+                id="vat-deposit-amount"
                 type="number"
                 min={1}
                 max={Math.round(balanceDue)}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="w-full border border-gray-200 rounded-md px-3 py-2 text-sm mb-3 focus:outline-none focus:border-[#0A2A66]"
+                className="w-full min-h-[48px] px-3 py-2 text-base bg-transparent outline-none text-[#111827] gh-num"
               />
+            </div>
+          </div>
 
-              <label className="block text-xs font-semibold text-gray-700 mb-1.5">Payment screenshot</label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleFileChange}
-                className="block w-full text-xs text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:bg-[#0A2A66] file:text-white file:text-xs file:font-medium hover:file:bg-blue-800 mb-3"
-              />
+          <div>
+            <label htmlFor="vat-proof-file" className="block text-sm font-semibold text-[#111827] mb-1.5">
+              Payment screenshot (max {MAX_UPLOAD_MB} MB)
+            </label>
+            <input
+              id="vat-proof-file"
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              className="block w-full text-sm text-[#374151] file:mr-3 file:min-h-[44px] file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:bg-[#12326B] file:text-white file:text-xs file:font-semibold hover:file:bg-[#0C2350]"
+            />
+          </div>
 
-              {previewUrl && (
-                <img
-                  src={previewUrl}
-                  alt="Screenshot preview"
-                  className="w-full max-h-48 object-contain rounded border border-gray-100 mb-3"
-                />
-              )}
+          {previewUrl && (
+            <img
+              src={previewUrl}
+              alt="Selected payment screenshot preview"
+              className="w-full max-h-48 object-contain rounded-lg border border-[#DCE3ED] bg-[#F7F9FC]"
+            />
+          )}
 
-              <button
-                onClick={handleSubmit}
-                disabled={status === "uploading"}
-                className="w-full bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-bold py-2.5 rounded-lg text-sm"
-              >
-                {status === "uploading" ? "Uploading…" : "Submit screenshot"}
-              </button>
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={status === "uploading"}
+            className="w-full min-h-[48px] bg-[#166534] hover:bg-[#14532D] disabled:bg-[#475569] text-white font-semibold py-3 rounded-lg text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+          >
+            {status === "uploading" ? "Uploading proof…" : "Submit screenshot for review"}
+          </button>
 
-              {message && (
-                <p className={`text-xs mt-3 text-center font-medium ${status === "error" ? "text-red-500" : "text-emerald-600"}`}>
-                  {message}
-                </p>
-              )}
+          {message && (
+            <p
+              role={status === "error" ? "alert" : "status"}
+              className={`text-sm font-medium ${status === "error" ? "text-[#B91C1C]" : "text-[#166534]"}`}
+            >
+              {message}
+            </p>
+          )}
 
-              {detail && (
-                <p className="text-[10px] mt-1.5 text-center text-gray-400 leading-snug">{detail}</p>
-              )}
+          {detail && (
+            <p className="text-xs text-[#5B6472] leading-snug">{detail}</p>
+          )}
 
-              {supportLabel && (
-                <p className="text-[10px] text-gray-400 text-center mt-3">Client&apos;s Contact: {supportLabel}</p>
-              )}
-            </>
+          {supportLabel && (
+            <p className="text-xs text-[#5B6472] text-center">Client&apos;s Contact: {supportLabel}</p>
           )}
         </div>
-      </div>
-    </div>
+      )}
+    </Modal>
   );
 }
 
@@ -937,15 +962,16 @@ function UnverifiedNotice({ amountLabel, contactLabel }: { amountLabel: string; 
 // ==========================================
 // FLOATING WHATSAPP BUTTON (BOTTOM-LEFT)
 // ==========================================
-function FloatingWhatsAppButton() {
+function FloatingWhatsAppButton({ hidden = false }: { hidden?: boolean }) {
+  if (hidden) return null;
   return (
     <a
       href={`https://wa.me/${COMPANY.phoneIntl}`}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Chat on WhatsApp"
+      aria-label="Chat on WhatsApp with GyanHub"
       title="Chat on WhatsApp"
-      className="fixed bottom-5 left-5 z-[10000] print:hidden flex items-center gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-xs pl-3.5 pr-4 py-3 rounded-full shadow-lg hover:shadow-xl transition-all active:scale-95"
+      className="fixed bottom-5 left-5 z-40 print:hidden min-h-[44px] flex items-center gap-2 bg-[#15803D] hover:bg-[#166534] text-white font-semibold text-xs pl-3.5 pr-4 py-2.5 rounded-full shadow-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
     >
       <BrandGlyph slug="whatsapp" label="WhatsApp" fallback={whatsappFallback} />
       <span className="hidden sm:inline">WhatsApp</span>
@@ -1178,18 +1204,21 @@ function VATBillContent({ billId }: { billId: string }) {
 
   if (!order) {
     return (
-      <div className="fixed inset-0 z-[9999] bg-gray-50 flex flex-col items-center justify-center font-sans p-4 print:hidden">
-        <div className="bg-white p-8 rounded-xl shadow-sm border border-gray-100 text-center max-w-md w-full">
-          <div className="text-red-500 mb-4 flex justify-center">
-            <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <div className="fixed inset-0 z-[9999] bg-[#F7F9FC] overflow-y-auto flex flex-col items-center justify-center font-sans p-4 print:hidden">
+        <section
+          role="alert"
+          className="bg-white p-6 sm:p-8 rounded-xl shadow-sm border border-[#DCE3ED] text-center max-w-md w-full space-y-3"
+        >
+          <div className="text-[#B44209] flex justify-center">
+            <svg className="w-11 h-11" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
             </svg>
           </div>
-          <h2 className="text-xl font-bold text-gray-800 mb-2">Invoice not found</h2>
-          <p className="text-gray-500 text-sm">
-            This invoice link is missing its security token or does not match any active bill. Ask GyanHub to resend the full link.
+          <h1 className="text-xl font-bold text-[#111827]">Invoice not found</h1>
+          <p className="text-[#374151] text-sm leading-relaxed max-w-[48ch] mx-auto">
+            This invoice link is missing its security token or does not match any active tax invoice. Ask GyanHub to resend the full link.
           </p>
-        </div>
+        </section>
         <FloatingWhatsAppButton />
       </div>
     );
@@ -1244,7 +1273,7 @@ function VATBillContent({ billId }: { billId: string }) {
   const showBanner = isCancelled || unverifiedAmount > 0 || isDue;
 
   return (
-    <div className="fixed inset-0 z-[9999] overflow-y-auto overflow-x-hidden bg-gray-100 font-sans text-gray-800 print:relative print:inset-auto print:overflow-visible print:bg-white print:z-auto print:h-auto flex flex-col items-center">
+    <div className="fixed inset-0 z-[9999] overflow-y-auto overflow-x-hidden bg-[#F7F9FC] font-sans text-[#111827] print:relative print:inset-auto print:overflow-visible print:bg-white print:z-auto print:h-auto flex flex-col items-center">
       {showPaymentModal && (
         <PaymentModal
           bill={order}
@@ -1259,6 +1288,7 @@ function VATBillContent({ billId }: { billId: string }) {
 
       {showShareModal && (
         <ShareModal
+          billNo={order.bill_no}
           shareUrl={shareUrl}
           message={shareMessage}
           subject={shareSubject}
@@ -1268,81 +1298,144 @@ function VATBillContent({ billId }: { billId: string }) {
 
       {showBanner && (
         <div
-          className={`w-full border-b text-sm py-2.5 px-4 flex items-center justify-between print:hidden z-50 sticky top-0 shadow-sm ${
+          className={`w-full border-b text-sm py-2.5 px-4 print:hidden z-30 sticky top-0 ${
             isCancelled
-              ? "bg-red-50 border-red-200 text-red-700"
-              : "bg-amber-50 border-amber-200 text-amber-800"
+              ? "bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]"
+              : "bg-[#FFF7ED] border-[#FED7AA] text-[#9A3412]"
           }`}
         >
-          <div className="flex-1 overflow-hidden flex items-center mr-4 min-w-0">
-            <style>{`
-              @keyframes scrollText {
-                0%   { transform: translateX(100%); }
-                100% { transform: translateX(-100%); }
-              }
-              .marquee-frame { width: 100%; overflow: hidden; }
-              .marquee-track {
-                display: inline-block;
-                min-width: 100%;
-                white-space: nowrap;
-                will-change: transform;
-                animation: scrollText 18s linear infinite;
-              }
-              .marquee-frame:hover .marquee-track { animation-play-state: paused; }
-              @media (prefers-reduced-motion: reduce) { .marquee-track { animation: none; } }
-            `}</style>
+          <div className="max-w-[800px] mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              {isCancelled ? (
+                <p className="font-medium leading-snug">
+                  Cancelled invoice · Contact {referenceLabel || COMPANY.phoneDisplay} on {COMPANY.phoneDisplay} if this appears to be a mistake.
+                </p>
+              ) : unverifiedAmount > 0 ? (
+                <UnverifiedNotice amountLabel={formatCurrency(unverifiedAmount)} contactLabel={referenceLabel} />
+              ) : (
+                <p className="font-medium leading-snug">
+                  <strong>Institutional payment guide:</strong> Share this payment link with your accounts team or download the PDF below.
+                </p>
+              )}
+            </div>
 
-            {isCancelled ? (
-              <span className="font-medium">
-                ⚫ This invoice has been cancelled. Contact {referenceLabel || COMPANY.phoneDisplay} on {COMPANY.phoneDisplay} if you think this is a mistake.
-              </span>
-            ) : unverifiedAmount > 0 ? (
-              <UnverifiedNotice amountLabel={formatCurrency(unverifiedAmount)} contactLabel={referenceLabel} />
-            ) : (
-              <div className="marquee-frame">
-                <div className="marquee-track font-medium tracking-wide">
-                  💡 <strong>Institutional Payment Guide:</strong> Please send this link to the Accounts Section to initiate the payment process, or download the PDF for your records.
-                </div>
-              </div>
+            {!isCancelled && (
+              <button
+                type="button"
+                onClick={() => setShowShareModal(true)}
+                className="min-h-[44px] flex-shrink-0 bg-[#B44209] hover:bg-[#9A3412] text-white px-4 py-2 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+              >
+                Share payment link
+              </button>
             )}
           </div>
-
-          {!isCancelled && (
-            <button
-              onClick={() => setShowShareModal(true)}
-              className="flex-shrink-0 bg-amber-500 hover:bg-amber-600 text-white px-4 py-1.5 rounded-md text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5"
-            >
-              Share payment link
-            </button>
-          )}
         </div>
       )}
 
-      {/* CONTROLS */}
-      <div className="w-full max-w-[800px] mt-6 mb-4 flex flex-col sm:flex-row justify-end items-stretch sm:items-center gap-3 print:hidden px-4 md:px-0">
-        {isDue && (
-          <button
-            onClick={() => setShowPaymentModal(true)}
-            className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2.5 rounded shadow-md transition-all flex justify-center items-center gap-2 font-bold border border-emerald-500"
-          >
-            Pay remaining: {formatCurrency(balanceDue)}
-          </button>
-        )}
+      {/* ACCESSIBLE SCREEN SUMMARY & WRAPPING CONTROLS (Print Hidden — independent of A4 scaling) */}
+      <section
+        aria-labelledby="vat-screen-heading"
+        className="w-full max-w-[800px] mt-5 mb-5 px-4 md:px-0 print:hidden space-y-4"
+      >
+        <div className="bg-white border border-[#DCE3ED] rounded-xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#EEF2F7]">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#5B6472]">
+                {COMPANY.name} · VAT No. {COMPANY.vatNo}
+              </p>
+              <h1 id="vat-screen-heading" className="text-2xl font-bold text-[#111827] mt-0.5 break-words">
+                Tax invoice {order.bill_no}
+              </h1>
+              <p className="text-xs text-[#5B6472] mt-1">
+                Issued {dateAD} · <span lang="ne" className="gh-ne">{dateBS}</span>
+              </p>
+            </div>
+            <PaymentBadge status={paymentStatus} />
+          </div>
 
-        <div className="flex flex-col items-stretch sm:items-end gap-1">
-          <button
-            onClick={handleDownloadPDF}
-            disabled={isDownloading}
-            className="w-full sm:w-auto bg-[#0A2A66] hover:bg-blue-800 text-white px-6 py-2.5 rounded shadow-md transition-all flex justify-center items-center gap-2 font-medium disabled:opacity-70 text-sm sm:text-base"
-          >
-            {isDownloading ? <span className="animate-pulse">Generating…</span> : "Download PDF"}
-          </button>
-          {downloadError && <p className="text-xs text-red-500 font-medium">{downloadError}</p>}
+          {/* Wrapping Action Controls */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isDue && (
+              <button
+                type="button"
+                onClick={() => setShowPaymentModal(true)}
+                className="min-h-[44px] bg-[#166534] hover:bg-[#14532D] text-white px-5 py-2.5 rounded-lg transition-colors inline-flex justify-center items-center gap-2 font-semibold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+              >
+                <span>Pay remaining: {formatCurrency(balanceDue)}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleDownloadPDF}
+              disabled={isDownloading}
+              className="min-h-[44px] bg-[#12326B] hover:bg-[#0C2350] disabled:bg-[#475569] text-white px-5 py-2.5 rounded-lg transition-colors inline-flex justify-center items-center gap-2 font-semibold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+            >
+              <span>{isDownloading ? "Generating PDF…" : "Download PDF"}</span>
+            </button>
+            {!isCancelled && (
+              <button
+                type="button"
+                onClick={() => setShowShareModal(true)}
+                className="min-h-[44px] border border-[#CBD5E1] bg-white hover:bg-[#EEF4FD] text-[#12326B] px-4 py-2.5 rounded-lg transition-colors inline-flex justify-center items-center font-semibold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+              >
+                Share link
+              </button>
+            )}
+          </div>
+          {downloadError && (
+            <p role="alert" className="text-sm text-[#B91C1C] font-medium">
+              {downloadError}
+            </p>
+          )}
+
+          {/* Stacked Bill To & Line Item Details (Readable 16px without zooming A4) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div className="rounded-lg bg-[#F7F9FC] border border-[#EEF2F7] p-3.5 space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">Bill to</p>
+              <p className="font-semibold text-[#111827] break-words">{order.customer_name || "N/A"}</p>
+              {customerPhone && <p className="text-xs text-[#374151] gh-num">{customerPhone}</p>}
+              {order.customer_email && <p className="text-xs text-[#374151] break-all">{order.customer_email}</p>}
+              {order.customer_pan_vat && (
+                <p className="text-xs font-semibold text-[#12326B] gh-num">PAN/VAT: {order.customer_pan_vat}</p>
+              )}
+            </div>
+            <div className="rounded-lg bg-[#F7F9FC] border border-[#EEF2F7] p-3.5 space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">Item summary</p>
+              <p className="font-semibold text-[#111827] break-words">{descTitle}</p>
+              {descSubtitle && <p className="text-xs text-[#5B6472] break-words">{descSubtitle}</p>}
+              <p className="text-xs text-[#374151] gh-num">
+                <span className="capitalize">{order.type}</span> · Qty {quantity} × {formatCurrency(rate)}
+              </p>
+            </div>
+          </div>
+
+          {/* Readable Totals */}
+          <div className="rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+            <div>
+              <span className="block text-xs text-[#5B6472]">Taxable</span>
+              <strong className="font-semibold text-[#111827] gh-num">{formatCurrency(taxableAmount)}</strong>
+            </div>
+            <div>
+              <span className="block text-xs text-[#5B6472]">VAT (13%)</span>
+              <strong className="font-semibold text-[#111827] gh-num">{formatCurrency(vatAmount)}</strong>
+            </div>
+            <div>
+              <span className="block text-xs text-[#5B6472]">Total payable</span>
+              <strong className="text-base font-bold text-[#12326B] gh-num">{formatCurrency(grandTotal)}</strong>
+            </div>
+            <div>
+              <span className="block text-xs text-[#5B6472]">Balance due</span>
+              <strong className="text-base font-bold text-[#111827] gh-num">{formatCurrency(balanceDue)}</strong>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* INVOICE VIEWER */}
-      <div className="w-full flex justify-center pb-10 print:pb-0 px-4 md:px-0">
+      <div className="w-full flex flex-col items-center pb-16 print:pb-0 px-4 md:px-0">
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#5B6472] mb-2 print:hidden">
+          Official printable A4 tax invoice
+        </p>
         <div
           className="transition-all duration-200"
           style={{
@@ -1355,7 +1448,7 @@ function VATBillContent({ billId }: { billId: string }) {
             <div
               ref={invoiceRef}
               style={{ width: `${A4_WIDTH_PX}px`, height: `${A4_HEIGHT_PX}px` }}
-              className="bg-white shadow-2xl relative overflow-hidden print:shadow-none z-0 mx-auto flex flex-col"
+              className="bg-white shadow-xl border border-[#DCE3ED] print:border-none relative overflow-hidden print:shadow-none z-0 mx-auto flex flex-col"
             >
               <div className="absolute top-0 left-0 w-full h-[6px] bg-gradient-to-r from-[#0A2A66] via-[#3d5a99] to-[#F26522] z-10"></div>
 
@@ -1376,7 +1469,7 @@ function VATBillContent({ billId }: { billId: string }) {
                   </div>
 
                   <div className="text-center flex flex-col items-center">
-                    <h1 className="text-lg font-bold text-[#0A2A66] tracking-tight leading-tight mb-1">{COMPANY.name}</h1>
+                    <p className="text-lg font-bold text-[#0A2A66] tracking-tight leading-tight mb-1">{COMPANY.name}</p>
                     <p className="text-[10px] text-gray-500 leading-[1.5]">
                       <SheetLink href={COMPANY.mapUrl} showIcon={false}>{COMPANY.address}</SheetLink>
                     </p>
@@ -1608,10 +1701,13 @@ function VATBillContent({ billId }: { billId: string }) {
 
                       {!isExporting && (
                         <button
+                          type="button"
                           onClick={openFullScreen}
+                          title="Opens invoice in full screen (or a new tab if fullscreen is blocked)"
+                          aria-label={`Open invoice ${order.bill_no} in full screen`}
                           className="print:hidden mt-1.5 text-[8.5px] font-bold text-[#0A2A66] hover:text-[#F26522] border border-[#0A2A66]/30 hover:border-[#F26522] rounded px-2 py-1 bg-white transition-colors flex items-center gap-1 whitespace-nowrap"
                         >
-                          Full screen
+                          Full screen view
                         </button>
                       )}
                     </div>
@@ -1679,8 +1775,8 @@ function VATBillContent({ billId }: { billId: string }) {
         </div>
       </div>
 
-      {/* Floating WhatsApp Button (Bottom-Left) */}
-      <FloatingWhatsAppButton />
+      {/* Floating WhatsApp Button (hidden while payment or share dialog is open) */}
+      <FloatingWhatsAppButton hidden={showPaymentModal || showShareModal} />
     </div>
   );
 }

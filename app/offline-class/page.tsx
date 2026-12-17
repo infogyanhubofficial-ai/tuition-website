@@ -2,52 +2,37 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   Search,
-  ArrowUpDown,
   MapPin,
   ExternalLink,
   PlayCircle,
   Star,
-  Quote,
   Calendar,
   Clock,
   Layers,
   User,
   ArrowRight,
-  Flame,
+  ChevronRight,
 } from "lucide-react";
-import type { CSSProperties } from "react";
 import type { PhysicalClass } from "@/types/physical-class";
 import EmptyState from "@/components/offline-classes/EmptyState";
 import CountdownBanner from "@/components/offline-classes/CountdownBanner";
+import { CourseIllustration } from "@/components/ui/CourseIllustration";
+import { Modal } from "@/components/ui/learning-ui";
 import NepaliDate from "nepali-date-converter";
-import { createClient } from '@/lib/supabase/client';
+import { createClient } from "@/lib/supabase/client";
 
 type SortOption = "soonest" | "price-asc" | "price-desc";
 
 const SORT_LABELS: Record<SortOption, string> = {
-  soonest: "Starting Soonest",
-  "price-asc": "Price: Low to High",
-  "price-desc": "Price: High to Low",
+  soonest: "Starting soonest",
+  "price-asc": "Fee: Low to high",
+  "price-desc": "Fee: High to low",
 };
-
-const TOKENS = {
-  ink: "#1B1B18",
-  paper: "#FAF7F0",
-  classroomBlue: "#2E4057",
-  chalkOrange: "#E8622C",
-  signYellow: "#F4B942",
-};
-
-/* ------------------------------------------------------------------ */
-/* DATE HELPERS                                                       */
-/* ------------------------------------------------------------------ */
 
 function formatBsDateShort(dateStr: string | null): string | null {
   if (!dateStr) return null;
-
   try {
     const bs = new NepaliDate(new Date(dateStr));
     return bs.format("DD MMMM YYYY", "np");
@@ -58,170 +43,45 @@ function formatBsDateShort(dateStr: string | null): string | null {
 
 function formatDateShort(dateStr: string | null): string {
   if (!dateStr) return "TBA";
-
   const date = new Date(dateStr);
-
-  if (Number.isNaN(date.getTime())) {
-    return "TBA";
-  }
-
+  if (Number.isNaN(date.getTime())) return "TBA";
   return date.toLocaleDateString("en-US", {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Kathmandu",
   });
 }
 
 function formatNPR(amount: number | null | undefined): string {
-  if (amount === null || amount === undefined) {
-    return "—";
-  }
-
-  return `Rs. ${amount.toLocaleString("en-IN")}`;
+  if (amount === null || amount === undefined) return "—";
+  return `NPR ${amount.toLocaleString("en-NP")}`;
 }
 
-function discountPercent(
-  full: number,
-  discounted: number | null | undefined
-): number | null {
-  if (!discounted || discounted >= full || full <= 0) {
-    return null;
-  }
-
+function discountPercent(full: number, discounted: number | null | undefined): number | null {
+  if (!discounted || discounted >= full || full <= 0) return null;
   return Math.round(((full - discounted) / full) * 100);
 }
 
-/* ------------------------------------------------------------------ */
-/* COUNTDOWN                                                          */
-/* ------------------------------------------------------------------ */
-
-function useCountdown(targetDate: string | null) {
-  const [remaining, setRemaining] = useState<{
-    days: number;
-    hours: number;
-    minutes: number;
-    seconds: number;
-    expired: boolean;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!targetDate) {
-      setRemaining(null);
-      return;
-    }
-
-    const target = new Date(targetDate).getTime();
-
-    if (Number.isNaN(target)) {
-      setRemaining(null);
-      return;
-    }
-
-    function tick() {
-      const diff = target - Date.now();
-
-      if (diff <= 0) {
-        setRemaining({
-          days: 0,
-          hours: 0,
-          minutes: 0,
-          seconds: 0,
-          expired: true,
-        });
-
-        return;
-      }
-
-      setRemaining({
-        days: Math.floor(diff / (1000 * 60 * 60 * 24)),
-        hours: Math.floor((diff / (1000 * 60 * 60)) % 24),
-        minutes: Math.floor((diff / (1000 * 60)) % 60),
-        seconds: Math.floor((diff / 1000) % 60),
-        expired: false,
-      });
-    }
-
-    tick();
-
-    const intervalId = window.setInterval(tick, 1000);
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, [targetDate]);
-
-  return remaining;
-}
-
-function CountdownChip({
-  targetDate,
-}: {
-  targetDate: string | null;
-}) {
-  const remaining = useCountdown(targetDate);
-
-  if (!remaining || remaining.expired) {
-    return null;
-  }
-
-  return (
-    <div className="mt-1 flex items-center gap-1 font-mono text-[10px] font-semibold text-[var(--chalk-orange)]">
-      <span>{String(remaining.days).padStart(2, "0")}d</span>
-
-      <span className="text-[var(--ink)]/30">:</span>
-
-      <span>{String(remaining.hours).padStart(2, "0")}h</span>
-
-      <span className="text-[var(--ink)]/30">:</span>
-
-      <span>{String(remaining.minutes).padStart(2, "0")}m</span>
-
-      <span className="text-[var(--ink)]/30">:</span>
-
-      <span>{String(remaining.seconds).padStart(2, "0")}s</span>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* YOUTUBE HELPERS                                                    */
-/* ------------------------------------------------------------------ */
-
 function getYouTubeVideoId(url: string | null): string | null {
   if (!url) return null;
-
   try {
     const parsedUrl = new URL(url);
-
     if (parsedUrl.hostname === "youtu.be") {
       return parsedUrl.pathname.slice(1).split("/")[0] || null;
     }
-
     if (
       parsedUrl.hostname.includes("youtube.com") ||
       parsedUrl.hostname.includes("youtube-nocookie.com")
     ) {
       const queryId = parsedUrl.searchParams.get("v");
-
-      if (queryId) {
-        return queryId;
-      }
-
+      if (queryId) return queryId;
       const pathParts = parsedUrl.pathname.split("/").filter(Boolean);
-
       const embedIndex = pathParts.indexOf("embed");
-
-      if (embedIndex !== -1 && pathParts[embedIndex + 1]) {
-        return pathParts[embedIndex + 1];
-      }
-
+      if (embedIndex !== -1 && pathParts[embedIndex + 1]) return pathParts[embedIndex + 1];
       const shortIndex = pathParts.indexOf("shorts");
-
-      if (shortIndex !== -1 && pathParts[shortIndex + 1]) {
-        return pathParts[shortIndex + 1];
-      }
+      if (shortIndex !== -1 && pathParts[shortIndex + 1]) return pathParts[shortIndex + 1];
     }
-
     return null;
   } catch {
     return null;
@@ -230,26 +90,13 @@ function getYouTubeVideoId(url: string | null): string | null {
 
 function getYouTubeEmbedUrl(url: string | null): string | null {
   const id = getYouTubeVideoId(url);
-
-  return id
-    ? `https://www.youtube.com/embed/${id}?autoplay=0&rel=0`
-    : null;
+  return id ? `https://www.youtube.com/embed/${id}?autoplay=0&rel=0` : null;
 }
-
-/* ------------------------------------------------------------------ */
-/* CONSTANT URLs                                                       */
-/* ------------------------------------------------------------------ */
 
 const MAPS_URL =
   "https://www.google.com/maps/place/Gyan+Hub+Pvt.+Ltd/@27.6920528,85.3336796,17z/data=!3m1!4b1!4m6!3m5!1s0x39eb1990925a6f83:0xaec6838aa0bdb23d!8m2!3d27.6920528!4d85.3362545!16s%2Fg%2F11nqx_l7r9?entry=ttu";
-
 const PARKING_VIDEO_URL = "https://youtu.be/KVTGqQwRCGY";
-
 const TESTIMONIAL_VIDEO_URL = "https://youtu.be/PwdQvIij--A";
-
-/* ------------------------------------------------------------------ */
-/* GLIMPSE STRIP                                                       */
-/* ------------------------------------------------------------------ */
 
 const GLIMPSE_PHOTOS = [
   {
@@ -266,7 +113,7 @@ const GLIMPSE_PHOTOS = [
   },
   {
     url: "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/Batch_3_Teaching.webp",
-    caption: "Physical Class",
+    caption: "Physical Classroom Session",
   },
   {
     url: "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/Batch_2_teaching.webp",
@@ -282,345 +129,148 @@ const GLIMPSE_PHOTOS = [
   },
 ];
 
-function GlimpseMarquee() {
-  const looped = [...GLIMPSE_PHOTOS, ...GLIMPSE_PHOTOS];
-
-  return (
-    <div className="relative w-full overflow-hidden border-b border-[var(--ink)]/10 bg-white py-6">
-      <div className="mx-auto mb-4 flex max-w-6xl items-center justify-between px-4 sm:px-6">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--classroom-blue)]">
-          See past batches in action
-        </h2>
-
-        <span className="hidden font-mono text-[11px] text-[var(--ink)]/40 sm:block">
-          {GLIMPSE_PHOTOS.length} photos · live from the classroom
-        </span>
-      </div>
-
-      <div className="gh-marquee-mask">
-        <div className="gh-marquee-track">
-          {looped.map((photo, index) => (
-            <div
-              key={`${photo.url}-${index}`}
-              className="relative h-52 w-72 shrink-0 overflow-hidden rounded-xl border border-[var(--ink)]/8 shadow-sm"
-            >
-              <img
-                src={photo.url}
-                alt={photo.caption}
-                className="h-full w-full object-cover"
-                loading="lazy"
-              />
-
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-3 py-2">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-white">
-                  {photo.caption}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <style jsx>{`
-        .gh-marquee-mask {
-          -webkit-mask-image: linear-gradient(
-            to right,
-            transparent 0,
-            #000 5%,
-            #000 95%,
-            transparent 100%
-          );
-          mask-image: linear-gradient(
-            to right,
-            transparent 0,
-            #000 5%,
-            #000 95%,
-            transparent 100%
-          );
-        }
-
-        .gh-marquee-track {
-          display: flex;
-          gap: 1.25rem;
-          width: max-content;
-          padding: 0 1.25rem;
-          animation: gh-scroll 40s linear infinite;
-        }
-
-        .gh-marquee-track:hover {
-          animation-play-state: paused;
-        }
-
-        @keyframes gh-scroll {
-          from {
-            transform: translateX(0);
-          }
-
-          to {
-            transform: translateX(-50%);
-          }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .gh-marquee-track {
-            animation: none;
-            overflow-x: auto;
-          }
-        }
-      `}</style>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* COURSE CARD                                                         */
-/* ------------------------------------------------------------------ */
-
-function CourseCard({
-  cls,
-  index,
-}: {
-  cls: PhysicalClass;
-  index: number;
-}) {
+function CourseCard({ cls }: { cls: PhysicalClass }) {
   const fullPrice = cls.price;
   const finalPrice = cls.discount_price ?? cls.price;
+  const percentage = discountPercent(fullPrice, cls.discount_price);
 
-  const percentage = discountPercent(
-    fullPrice,
-    cls.discount_price
-  );
-
-  const seatsLeft = Math.max(
-    (cls.max_seats ?? 30) - (cls.enrolled_count ?? 0),
-    0
-  );
-
-  const isFillingFast = seatsLeft > 0 && seatsLeft <= 5;
-  const isFull = seatsLeft <= 0;
-
-  const instructorDescription = cls.instructor_name
-    ? `Learn directly from ${cls.instructor_name} through practical, classroom-based sessions.`
-    : "Practical, classroom-based training designed to build job-ready skills.";
+  // Only render capacity counts when max_seats is actually stored in DB
+  const hasSeatLimit = typeof cls.max_seats === "number" && cls.max_seats > 0;
+  const seatsLeft = hasSeatLimit ? Math.max(cls.max_seats! - (cls.enrolled_count ?? 0), 0) : null;
+  const isFull = seatsLeft !== null && seatsLeft <= 0;
+  const bsDate = formatBsDateShort(cls.start_date);
 
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{
-        duration: 0.3,
-        delay: index * 0.04,
-      }}
-      whileHover={{ y: -6 }}
-      className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[var(--ink)]/10 bg-white shadow-[0_2px_10px_-4px_rgba(27,27,24,0.12)] transition-shadow duration-300 hover:shadow-[0_20px_40px_-12px_rgba(46,64,87,0.35)]"
-    >
-      {/* Image */}
-      <div className="relative h-40 w-full overflow-hidden bg-[var(--classroom-blue)]">
+    <article className="group flex h-full flex-col overflow-hidden rounded-xl border border-[#DCE3ED] bg-white shadow-[0_1px_2px_rgba(18,50,107,0.05)] transition-colors hover:border-[#2563C9]/55">
+      {/* 16:9 Media Cover — zero external picsum placeholders */}
+      <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-[#DCE3ED] bg-[#F7F9FC]">
         {cls.course_image_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={cls.course_image_url}
             alt={cls.title}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            loading="lazy"
           />
         ) : (
-          <div
-            className="h-full w-full bg-cover bg-center opacity-40 grayscale"
-            style={{
-              backgroundImage: `url("https://picsum.photos/seed/${cls.id}/640/400")`,
-            }}
-            aria-hidden
-          />
+          <CourseIllustration title={cls.title} courseCode={cls.course_code} />
         )}
 
-        <div className="absolute inset-0 bg-gradient-to-t from-[var(--classroom-blue)] via-[var(--classroom-blue)]/10 to-transparent" />
-
-        <div className="absolute inset-x-0 top-0 flex items-center justify-between px-4 py-2.5">
-          <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-white/80">
-            {cls.course_code ?? "GH-000"}
+        <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+          <span className="rounded-md bg-[#12326B] px-2.5 py-1 font-mono text-[11px] font-semibold text-white">
+            {cls.course_code ?? "Physical"}
           </span>
-
-          <span
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide ${
-              isFull
-                ? "bg-white/20 text-white/70"
-                : isFillingFast
-                ? "bg-[var(--chalk-orange)] text-white"
-                : "bg-[var(--sign-yellow)] text-[var(--ink)]"
-            }`}
-          >
-            {isFull ? (
-              "Full"
-            ) : isFillingFast ? (
-              <>
-                <Flame size={10} />
-                Filling Fast
-              </>
-            ) : (
-              "Open"
-            )}
-          </span>
+          {isFull ? (
+            <span className="rounded-md bg-[#111827] px-2.5 py-1 text-[11px] font-semibold text-white">
+              Batch full
+            </span>
+          ) : (
+            <span className="rounded-md border border-[#BBF7D0] bg-[#DCFCE7] px-2.5 py-1 text-[11px] font-semibold text-[#166534]">
+              Open
+            </span>
+          )}
         </div>
 
         {percentage !== null && (
-          <div className="pointer-events-none absolute right-3 top-11 z-10">
-            <div className="rotate-3 rounded-md bg-[var(--chalk-orange)] px-2.5 py-1 shadow-md">
-              <span className="font-mono text-[11px] font-extrabold text-white">
-                SAVE {percentage}%
-              </span>
-            </div>
-          </div>
+          <span className="absolute right-3 top-3 rounded-md bg-[#F26B1D] px-2 py-1 text-[11px] font-bold text-white">
+            Save {percentage}%
+          </span>
         )}
       </div>
 
-      {/* Content */}
+      {/* Body */}
       <div className="flex flex-1 flex-col p-5">
-        <h3 className="font-serif text-lg font-bold leading-snug text-[var(--ink)] transition-colors group-hover:text-[var(--chalk-orange)]">
+        <h3 className="line-clamp-3 text-lg font-bold leading-snug text-[#111827] group-hover:text-[#12326B]">
           {cls.title}
         </h3>
 
-        {/* Price */}
-        <div className="mt-3 flex items-baseline gap-2 font-mono">
-          <span className="text-2xl font-extrabold text-[var(--ink)]">
-            {formatNPR(finalPrice)}
-          </span>
-
-          {cls.discount_price !== null &&
-            cls.discount_price !== undefined && (
-              <span className="text-sm text-[var(--ink)]/35 line-through">
-                {formatNPR(fullPrice)}
-              </span>
+        {/* Schedule Metadata */}
+        <dl className="mt-4 grid grid-cols-2 gap-2.5">
+          <div className="rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-2">
+            <dt className="flex items-center gap-1 text-[11px] font-semibold text-[#5B6472]">
+              <Calendar size={12} className="text-[#12326B]" aria-hidden="true" /> Starts
+            </dt>
+            <dd className="mt-0.5 text-xs font-bold text-[#111827]">
+              {formatDateShort(cls.start_date)}
+            </dd>
+            {bsDate && (
+              <dd lang="ne" className="gh-ne mt-0.5 text-[11px] text-[#5B6472]">
+                {bsDate}
+              </dd>
             )}
-        </div>
-
-        {/* Course details */}
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
-          {/* Start date */}
-          <div className="flex items-center gap-2 rounded-lg bg-[var(--paper)] px-2.5 py-2">
-            <Calendar
-              size={14}
-              className="mt-0.5 shrink-0 text-[var(--classroom-blue)]"
-            />
-
-            <div className="min-w-0">
-              <p className="font-mono text-[9px] uppercase tracking-wide text-[var(--ink)]/40">
-                Starts
-              </p>
-
-              <p className="truncate text-xs font-semibold text-[var(--ink)]">
-                {formatDateShort(cls.start_date)}
-              </p>
-
-              {formatBsDateShort(cls.start_date) && (
-                <p className="truncate text-[10px] text-[var(--ink)]/50">
-                  {formatBsDateShort(cls.start_date)}
-                </p>
-              )}
-
-              <CountdownChip targetDate={cls.start_date} />
-            </div>
           </div>
 
-          {/* Duration */}
-          <div className="flex items-center gap-2 rounded-lg bg-[var(--paper)] px-2.5 py-2">
-            <Layers
-              size={14}
-              className="shrink-0 text-[var(--classroom-blue)]"
-            />
-
-            <div className="min-w-0">
-              <p className="font-mono text-[9px] uppercase tracking-wide text-[var(--ink)]/40">
-                Duration
-              </p>
-
-              <p className="truncate text-xs font-semibold text-[var(--ink)]">
-                {cls.duration_weeks
-                  ? `${cls.duration_weeks} weeks`
-                  : "—"}
-              </p>
-            </div>
+          <div className="rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-2">
+            <dt className="flex items-center gap-1 text-[11px] font-semibold text-[#5B6472]">
+              <Clock size={12} className="text-[#12326B]" aria-hidden="true" /> Timing
+            </dt>
+            <dd className="mt-0.5 text-xs font-bold text-[#111827]">{cls.timing || "TBA"}</dd>
+            {cls.duration_weeks ? (
+              <dd className="mt-0.5 flex items-center gap-1 text-[11px] text-[#5B6472]">
+                <Layers size={11} aria-hidden="true" /> {cls.duration_weeks} weeks
+              </dd>
+            ) : null}
           </div>
-
-          {/* Timing */}
-          <div className="flex items-center gap-2 rounded-lg bg-[var(--paper)] px-2.5 py-2">
-            <Clock
-              size={14}
-              className="shrink-0 text-[var(--classroom-blue)]"
-            />
-
-            <div className="min-w-0">
-              <p className="font-mono text-[9px] uppercase tracking-wide text-[var(--ink)]/40">
-                Timing
-              </p>
-
-              <p className="truncate text-xs font-semibold text-[var(--ink)]">
-                {cls.timing || "TBA"}
-              </p>
-            </div>
-          </div>
-        </div>
+        </dl>
 
         {/* Instructor */}
-        <div className="mt-3 flex items-start gap-3 rounded-lg bg-[var(--paper)] px-3 py-2.5">
-          <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full bg-[var(--classroom-blue)]">
+        <div className="mt-3.5 flex items-center gap-3 rounded-lg bg-[#F7F9FC] px-3 py-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#12326B] text-white">
             {cls.instructor_image_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={cls.instructor_image_url}
                 alt={cls.instructor_name ?? "Instructor"}
                 className="h-full w-full object-cover"
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-center">
-                <User size={16} className="text-white/70" />
-              </div>
+              <User size={15} aria-hidden="true" />
             )}
           </div>
-
           <div className="min-w-0">
-            <p className="truncate text-xs font-semibold text-[var(--ink)]">
-              {cls.instructor_name || "Instructor TBA"}
-            </p>
-
-            <p
-              className="mt-0.5 text-[11px] leading-snug text-[var(--ink)]/60"
-              style={{
-                display: "-webkit-box",
-                WebkitLineClamp: 3,
-                WebkitBoxOrient: "vertical",
-                overflow: "hidden",
-              }}
-            >
-              {instructorDescription}
+            <p className="text-[11px] text-[#5B6472]">Instructor</p>
+            <p className="truncate text-xs font-bold text-[#111827]">
+              {cls.instructor_name || "GyanHub Faculty"}
             </p>
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="mt-5 flex items-center justify-between border-t border-dashed border-[var(--ink)]/10 pt-4">
-          <span
-            className={`font-mono text-xs font-semibold ${
-              isFillingFast
-                ? "text-[var(--chalk-orange)]"
-                : "text-[var(--ink)]/50"
-            }`}
-          >
-            {isFull ? "Waitlist open" : `${seatsLeft} seats left`}
-          </span>
+        {/* Footer: Fee + Action */}
+        <div className="mt-auto pt-4">
+          {seatsLeft !== null && (
+            <p className="gh-num mb-2 text-xs font-semibold text-[#166534]">
+              {isFull
+                ? "Current seats filled — waitlist open"
+                : `${seatsLeft} of ${cls.max_seats} seats available`}
+            </p>
+          )}
 
-          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3.5 py-2 text-xs font-bold text-white transition-colors group-hover:bg-[var(--chalk-orange)]">
-            Detailed Course Info
-            <ArrowRight size={13} />
-          </span>
+          <div className="flex items-end justify-between gap-3 border-t border-[#DCE3ED] pt-3.5">
+            <div>
+              <p className="text-xs font-medium text-[#5B6472]">Course fee</p>
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+                <span className="gh-num text-xl font-extrabold text-[#111827]">
+                  {formatNPR(finalPrice)}
+                </span>
+                {cls.discount_price !== null &&
+                  cls.discount_price !== undefined &&
+                  cls.discount_price < fullPrice && (
+                    <span className="gh-num text-xs text-[#5B6472] line-through">
+                      {formatNPR(fullPrice)}
+                    </span>
+                  )}
+              </div>
+            </div>
+
+            <span className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-[#12326B] px-4 text-xs font-semibold text-white transition-colors group-hover:bg-[#0C2350]">
+              Course details <ArrowRight size={14} aria-hidden="true" />
+            </span>
+          </div>
         </div>
       </div>
-    </motion.div>
+    </article>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/* REVIEWS                                                             */
-/* ------------------------------------------------------------------ */
 
 export type DbReview = {
   id: string;
@@ -636,176 +286,36 @@ type ReviewQueryRow = {
   overall_rating: number | null;
   testimonial: string | null;
   syllabi_v2:
-    | {
-        name: string | null;
-      }
-    | {
-        name: string | null;
-      }[]
+    | { name: string | null }
+    | { name: string | null }[]
     | null;
 };
 
 function processReviews(data: ReviewQueryRow[]): DbReview[] {
-  const byRating = data.reduce(
-    (acc, review) => {
-      const rating = review.overall_rating ?? 0;
-
-      if (!acc[rating]) {
-        acc[rating] = [];
-      }
-
-      const syllabus = review.syllabi_v2;
-
-      const courseTitle = Array.isArray(syllabus)
-        ? syllabus[0]?.name ?? null
-        : syllabus?.name ?? null;
-
-      acc[rating].push({
-        id: review.id,
-        name: review.name,
-        overall_rating: review.overall_rating,
-        testimonial: review.testimonial,
-        course_name: courseTitle,
-      });
-
-      return acc;
-    },
-    {} as Record<number, DbReview[]>
-  );
+  const byRating = data.reduce((acc, review) => {
+    const rating = review.overall_rating ?? 0;
+    if (!acc[rating]) acc[rating] = [];
+    const syllabus = review.syllabi_v2;
+    const courseTitle = Array.isArray(syllabus) ? syllabus[0]?.name ?? null : syllabus?.name ?? null;
+    acc[rating].push({
+      id: review.id,
+      name: review.name,
+      overall_rating: review.overall_rating,
+      testimonial: review.testimonial,
+      course_name: courseTitle,
+    });
+    return acc;
+  }, {} as Record<number, DbReview[]>);
 
   const sortedRatings = Object.keys(byRating)
     .map(Number)
     .sort((a, b) => b - a);
-
   const finalReviews: DbReview[] = [];
-
   for (const rating of sortedRatings) {
-    const group = [...byRating[rating]];
-
-    group.sort(() => Math.random() - 0.5);
-
-    finalReviews.push(...group);
+    finalReviews.push(...byRating[rating]);
   }
-
-  return finalReviews.slice(0, 15);
+  return finalReviews.slice(0, 12);
 }
-
-function ReviewsMarquee({
-  reviews,
-}: {
-  reviews: DbReview[];
-}) {
-  if (!reviews.length) {
-    return null;
-  }
-
-  const looped = [...reviews, ...reviews];
-
-  return (
-    <div className="relative overflow-hidden">
-      <div className="gh-review-mask">
-        <div className="gh-review-track">
-          {looped.map((review, index) => {
-            const rating = Math.min(
-              Math.max(review.overall_rating ?? 5, 1),
-              5
-            );
-
-            return (
-              <div
-                key={`${review.id}-${index}`}
-                className="w-[320px] shrink-0 rounded-xl border border-[var(--ink)]/5 bg-white p-6 shadow-sm"
-              >
-                <div className="mb-3 flex text-[var(--sign-yellow)]">
-                  {Array.from({ length: rating }).map((_, starIndex) => (
-                    <Star
-                      key={starIndex}
-                      size={14}
-                      fill="currentColor"
-                    />
-                  ))}
-                </div>
-
-                <p className="relative font-serif italic leading-relaxed text-[var(--ink)]/90">
-                  <Quote
-                    size={20}
-                    className="absolute -left-1 -top-1 -z-10 text-[var(--ink)]/10"
-                  />
-
-                  &ldquo;
-                  {review.testimonial || "Great learning experience."}
-                  &rdquo;
-                </p>
-
-                <p className="mt-4 font-mono text-xs font-semibold uppercase text-[var(--classroom-blue)]">
-                  — {review.name || "Student"}
-
-                  <span className="px-2 text-[var(--ink)]/40">
-                    |
-                  </span>
-
-                  {review.course_name || "Course"}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <style jsx>{`
-        .gh-review-mask {
-          -webkit-mask-image: linear-gradient(
-            to right,
-            transparent 0,
-            #000 4%,
-            #000 96%,
-            transparent 100%
-          );
-          mask-image: linear-gradient(
-            to right,
-            transparent 0,
-            #000 4%,
-            #000 96%,
-            transparent 100%
-          );
-        }
-
-        .gh-review-track {
-          display: flex;
-          gap: 1.5rem;
-          width: max-content;
-          padding: 0 1.5rem;
-          animation: gh-review-scroll 55s linear infinite;
-        }
-
-        .gh-review-track:hover {
-          animation-play-state: paused;
-        }
-
-        @keyframes gh-review-scroll {
-          from {
-            transform: translateX(0);
-          }
-
-          to {
-            transform: translateX(-50%);
-          }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .gh-review-track {
-            animation: none;
-            overflow-x: auto;
-          }
-        }
-      `}</style>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* TESTIMONIAL VIDEO                                                   */
-/* ------------------------------------------------------------------ */
 
 function TestimonialVideoCard({
   url,
@@ -814,178 +324,72 @@ function TestimonialVideoCard({
   url: string;
   onClick: (title: string) => void;
 }) {
-  const [meta, setMeta] = useState<{
-    title: string;
-    thumbnail: string;
-  } | null>(null);
-
-  const videoId = useMemo(
-    () => getYouTubeVideoId(url),
-    [url]
-  );
+  const [meta, setMeta] = useState<{ title: string; thumbnail: string } | null>(null);
+  const videoId = useMemo(() => getYouTubeVideoId(url), [url]);
 
   useEffect(() => {
-    if (!url) {
-      return;
-    }
-
+    if (!url) return;
     let mounted = true;
-
-    const fetchMetadata = async () => {
-      try {
-        const response = await fetch(
-          `https://www.youtube.com/oembed?url=${encodeURIComponent(
-            url
-          )}&format=json`
-        );
-
-        if (!response.ok) {
-          throw new Error("Failed to load YouTube metadata");
-        }
-
-        const data = await response.json();
-
-        if (mounted) {
-          setMeta({
-            title: data.title || "Student Testimonial",
-            thumbnail:
-              data.thumbnail_url ||
-              (videoId
-                ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
-                : ""),
-          });
-        }
-      } catch {
+    fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!mounted) return;
+        setMeta({
+          title: data?.title || "Student Classroom Experience",
+          thumbnail:
+            data?.thumbnail_url ||
+            (videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : ""),
+        });
+      })
+      .catch(() => {
         if (mounted && videoId) {
           setMeta({
-            title: "Student Testimonial",
+            title: "Student Classroom Experience",
             thumbnail: `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
           });
         }
-      }
-    };
-
-    fetchMetadata();
-
+      });
     return () => {
       mounted = false;
     };
   }, [url, videoId]);
 
-  const displayTitle =
-    meta?.title || "Student Testimonial";
-
+  const displayTitle = meta?.title || "Student Classroom Experience";
   const displayThumb =
-    meta?.thumbnail ||
-    (videoId
-      ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
-      : "https://picsum.photos/seed/testimonial-vid/1200/675");
+    meta?.thumbnail || (videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : "");
 
   return (
-    <div
+    <button
+      type="button"
       onClick={() => onClick(displayTitle)}
-      className="group relative aspect-video w-full cursor-pointer overflow-hidden rounded-xl bg-black shadow-md"
-      role="button"
-      tabIndex={0}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onClick(displayTitle);
-        }
-      }}
+      className="group relative block aspect-video w-full overflow-hidden rounded-xl border border-[#DCE3ED] bg-[#0D2350] text-left"
     >
-      <img
-        src={displayThumb}
-        alt={displayTitle}
-        className="h-full w-full object-cover opacity-80 transition group-hover:scale-105 group-hover:opacity-60"
-      />
-
+      {displayThumb ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={displayThumb}
+          alt={displayTitle}
+          className="h-full w-full object-cover opacity-80 transition-opacity group-hover:opacity-65"
+          loading="lazy"
+        />
+      ) : null}
       <div className="absolute inset-0 flex items-center justify-center">
-        <PlayCircle
-          size={72}
-          strokeWidth={1.5}
-          className="text-white drop-shadow-lg"
-        />
+        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#12326B]/90 text-white shadow-lg transition-transform group-hover:scale-105">
+          <PlayCircle size={36} aria-hidden="true" />
+        </span>
       </div>
-
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-6 pt-16">
-        <p className="line-clamp-2 font-semibold text-white sm:text-lg">
-          {displayTitle}
-        </p>
-
-        <p className="mt-1 text-sm text-white/80">
-          Play Video
-        </p>
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0D2350]/95 via-[#0D2350]/60 to-transparent p-5 pt-14">
+        <p className="line-clamp-2 text-base font-bold text-white">{displayTitle}</p>
+        <p className="mt-0.5 text-xs font-semibold text-white/80">Watch video</p>
       </div>
-    </div>
+    </button>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/* VIDEO MODAL                                                         */
-/* ------------------------------------------------------------------ */
-
-function VideoModal({
-  videoUrl,
-  title,
-  onClose,
-}: {
-  videoUrl: string;
-  title: string;
-  onClose: () => void;
-}) {
-  const embedUrl = getYouTubeEmbedUrl(videoUrl);
-
-  if (!embedUrl) {
-    return null;
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-    >
-      <div
-        className="relative aspect-video w-full max-w-5xl overflow-hidden rounded-2xl bg-black shadow-2xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-black"
-          aria-label="Close video"
-        >
-          ✕
-        </button>
-
-        <iframe
-          src={embedUrl}
-          title={title}
-          className="h-full w-full"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowFullScreen
-        />
-      </div>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* HELPERS                                                             */
-/* ------------------------------------------------------------------ */
 
 function enrollHref(cls: PhysicalClass): string {
   const identifier = cls.course_code || cls.id;
-
   return `/offline-class/${encodeURIComponent(identifier)}`;
 }
-
-/* ------------------------------------------------------------------ */
-/* PAGE                                                                */
-/* ------------------------------------------------------------------ */
 
 export default function OfflineClassesPage() {
   const [classes, setClasses] = useState<PhysicalClass[]>([]);
@@ -993,67 +397,32 @@ export default function OfflineClassesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [sortBy, setSortBy] =
-    useState<SortOption>("soonest");
+  const [sortBy, setSortBy] = useState<SortOption>("soonest");
+  const [activeVideo, setActiveVideo] = useState<{ url: string; title: string } | null>(null);
 
-  const [activeVideo, setActiveVideo] = useState<{
-    url: string;
-    title: string;
-  } | null>(null);
-
-  const supabase = useMemo(
-    () =>
-      createClient(),
-    []
-  );
+  const supabase = useMemo(() => createClient(), []);
 
   const fetchClassesAndReviews = useCallback(async () => {
     setLoading(true);
     setError(null);
-
     try {
-      /* ------------------------------------------------------------ */
-      /* FETCH PHYSICAL CLASSES                                       */
-      /* ------------------------------------------------------------ */
-
-      const classesResponse = await fetch(
-        "/api/physicalcourses",
-        {
-          cache: "no-store",
-        }
-      );
-
+      const classesResponse = await fetch("/api/physicalcourses", { cache: "no-store" });
       if (!classesResponse.ok) {
-        const errorData = await classesResponse
-          .json()
-          .catch(() => null);
-
+        const errorData = await classesResponse.json().catch(() => null);
         throw new Error(
-          errorData?.error ||
-            `Classes request failed with status ${classesResponse.status}`
+          errorData?.error || `Classes request failed with status ${classesResponse.status}`
         );
       }
-
       const classesData = await classesResponse.json();
-
       if (!Array.isArray(classesData)) {
-        throw new Error(
-          "Physical courses API did not return an array."
-        );
+        throw new Error("Physical courses API did not return an array.");
       }
-
       setClasses(classesData);
 
-      /* ------------------------------------------------------------ */
-      /* FETCH APPROVED REVIEWS                                       */
-      /* ------------------------------------------------------------ */
-
-      const {
-        data: reviewsData,
-        error: reviewsError,
-      } = await supabase
+      const { data: reviewsData, error: reviewsError } = await supabase
         .from("reviews")
-        .select(`
+        .select(
+          `
           id,
           name,
           overall_rating,
@@ -1061,42 +430,23 @@ export default function OfflineClassesPage() {
           syllabi_v2 (
             name
           )
-        `)
+        `
+        )
         .not("testimonial", "is", null)
         .not("name", "is", null)
         .eq("status", "approved")
-        .order("overall_rating", {
-          ascending: false,
-        });
+        .order("overall_rating", { ascending: false });
 
       if (reviewsError) {
-        console.error(
-          "Failed to load reviews:",
-          reviewsError.message,
-          reviewsError.details,
-          reviewsError.hint
-        );
-
         setReviews([]);
       } else if (reviewsData) {
-        setReviews(
-          processReviews(
-            reviewsData as unknown as ReviewQueryRow[]
-          )
-        );
+        setReviews(processReviews(reviewsData as unknown as ReviewQueryRow[]));
       } else {
         setReviews([]);
       }
     } catch (err) {
-      console.error(
-        "Failed to load page data:",
-        err
-      );
-
       setError(
-        err instanceof Error
-          ? err.message
-          : "Couldn't load the requested data."
+        err instanceof Error ? err.message : "Could not load physical classroom schedules."
       );
     } finally {
       setLoading(false);
@@ -1107,424 +457,406 @@ export default function OfflineClassesPage() {
     void fetchClassesAndReviews();
   }, [fetchClassesAndReviews]);
 
-  /* -------------------------------------------------------------- */
-  /* NEXT UPCOMING BATCH                                            */
-  /* -------------------------------------------------------------- */
+  const activeCount = useMemo(
+    () => classes.filter((course) => course.is_active).length,
+    [classes]
+  );
 
   const nextUpcoming = useMemo(() => {
     const now = new Date();
-
     const upcoming = classes
-      .filter(
-        (course) =>
-          course.is_active &&
-          new Date(course.start_date) > now
-      )
-      .sort(
-        (a, b) =>
-          new Date(a.start_date).getTime() -
-          new Date(b.start_date).getTime()
-      );
-
+      .filter((course) => course.is_active && new Date(course.start_date) > now)
+      .sort((a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime());
     return upcoming[0] ?? null;
   }, [classes]);
 
-  /* -------------------------------------------------------------- */
-  /* SEARCH + SORT                                                   */
-  /* -------------------------------------------------------------- */
-
   const visibleClasses = useMemo(() => {
     let list = [...classes];
-
     const normalizedQuery = query.trim().toLowerCase();
-
     if (normalizedQuery) {
-      list = list.filter((course) => {
-        return (
-          course.title
-            .toLowerCase()
-            .includes(normalizedQuery) ||
-          Boolean(
-            course.course_code
-              ?.toLowerCase()
-              .includes(normalizedQuery)
-          ) ||
-          Boolean(
-            course.instructor_name
-              ?.toLowerCase()
-              .includes(normalizedQuery)
-          )
-        );
-      });
+      list = list.filter(
+        (course) =>
+          course.title.toLowerCase().includes(normalizedQuery) ||
+          Boolean(course.course_code?.toLowerCase().includes(normalizedQuery)) ||
+          Boolean(course.instructor_name?.toLowerCase().includes(normalizedQuery))
+      );
     }
 
-    const effectivePrice = (course: PhysicalClass) =>
-      course.discount_price ?? course.price;
-
+    const effectivePrice = (course: PhysicalClass) => course.discount_price ?? course.price;
     switch (sortBy) {
       case "price-asc":
-        list.sort(
-          (a, b) =>
-            effectivePrice(a) -
-            effectivePrice(b)
-        );
+        list.sort((a, b) => effectivePrice(a) - effectivePrice(b));
         break;
-
       case "price-desc":
-        list.sort(
-          (a, b) =>
-            effectivePrice(b) -
-            effectivePrice(a)
-        );
+        list.sort((a, b) => effectivePrice(b) - effectivePrice(a));
         break;
-
       case "soonest":
       default:
         list.sort(
-          (a, b) =>
-            new Date(a.start_date).getTime() -
-            new Date(b.start_date).getTime()
+          (a, b) => new Date(a.start_date).getTime() - new Date(b.start_date).getTime()
         );
         break;
     }
-
     return list;
   }, [classes, query, sortBy]);
 
-  /* -------------------------------------------------------------- */
-  /* STYLES                                                          */
-  /* -------------------------------------------------------------- */
-
-  const pageStyle = {
-    backgroundColor: TOKENS.paper,
-    "--ink": TOKENS.ink,
-    "--paper": TOKENS.paper,
-    "--classroom-blue": TOKENS.classroomBlue,
-    "--chalk-orange": TOKENS.chalkOrange,
-    "--sign-yellow": TOKENS.signYellow,
-  } as CSSProperties;
-
   return (
-    <div
-      className="min-h-screen text-[var(--ink)]"
-      style={pageStyle}
-    >
+    <div className="min-h-screen bg-[#F7F9FC] text-[#111827]">
       <CountdownBanner nextClass={nextUpcoming} />
 
-      {/* ---------------------------------------------------------- */}
-      {/* HERO                                                       */}
-      {/* ---------------------------------------------------------- */}
-
-      <div className="relative overflow-hidden border-b border-[var(--classroom-blue)]/20 bg-[var(--classroom-blue)]">
-        <div
-          className="absolute inset-0 bg-cover bg-center opacity-30 mix-blend-multiply grayscale"
-          style={{
-            backgroundImage:
-              'url("https://picsum.photos/seed/classroom/1920/1080")',
-          }}
-          aria-hidden
-        />
-
-        <div
-          className="absolute inset-0 bg-[var(--classroom-blue)] opacity-60 mix-blend-color"
-          aria-hidden
-        />
-
-        <div
-          className="absolute inset-0 opacity-10"
-          style={{
-            backgroundImage:
-              "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)",
-            backgroundSize: "28px 28px",
-          }}
-          aria-hidden
-        />
-
-        <div className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
-          <div className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-[var(--chalk-orange)]/40 bg-[var(--chalk-orange)]/10 px-3 py-1 font-mono text-xs uppercase tracking-widest text-[var(--chalk-orange)]">
-            <MapPin size={13} className="shrink-0" />
-            <span>Near Eyeplex Mall, New Baneshwor</span>
-          </div>
-
-          <h1 className="font-serif text-4xl font-semibold leading-tight text-white sm:text-6xl">
-            कक्षाकोठा तालिम
-            <br />
-            <span className="text-[var(--chalk-orange)]">
-              Physical Courses
+      {/* ============================================================
+          1. NAVY HERO — Clear Location, Clean Devanagari Typography
+         ============================================================ */}
+      <header className="border-b border-[#DCE3ED] bg-[#12326B] text-white">
+        <div className="gh-container-public py-8 sm:py-12">
+          <nav
+            aria-label="Breadcrumb"
+            className="mb-4 flex items-center gap-1.5 text-xs font-semibold text-white/75"
+          >
+            <Link href="/" className="hover:text-white hover:underline">
+              Home
+            </Link>
+            <ChevronRight size={14} aria-hidden="true" />
+            <span aria-current="page" className="text-white">
+              Physical Classes
             </span>
-          </h1>
+          </nav>
 
-          <p className="mt-4 max-w-xl text-sm font-medium text-white/90 sm:text-lg">
-            प्रत्यक्ष कक्षाकोठामा सिक्नुहोस्, विज्ञबाट सिकेर आफ्नो
-            सीप निखार्नुहोस्। नयाँ बानेश्वर केन्द्रमा सञ्चालन हुने
-            आगामी ब्याचमा आफ्नो सिट आजै सुरक्षित गर्नुहोस्।
+          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/90">
+            <MapPin size={14} className="shrink-0 text-[#F26B1D]" aria-hidden="true" />
+            <span>Near Eyeplex Mall, New Baneshwor, Kathmandu</span>
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 font-mono text-xs font-medium uppercase tracking-wide text-white backdrop-blur-sm">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--sign-yellow)]" />
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
+            Physical classroom courses
+          </h1>
 
-              {classes.filter((course) => course.is_active).length}{" "}
-              ब्याचमा भर्ना खुला छ
-            </div>
+          <p lang="ne" className="gh-ne mt-3 max-w-2xl text-base text-white/90 sm:text-lg">
+            प्रत्यक्ष कक्षाकोठामा विज्ञ प्रशिक्षकहरूसँग सिक्नुहोस्। नयाँ बानेश्वर केन्द्रमा सञ्चालन हुने आगामी ब्याचहरूको तालिका र शुल्क तल हेर्नुहोस्।
+          </p>
 
+          {/* Truthful batch status pill — fixes 0-open contradiction */}
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white">
+              {loading
+                ? "Checking open batches…"
+                : activeCount > 0
+                ? `${activeCount} open classroom ${activeCount === 1 ? "batch" : "batches"}`
+                : "No open batches currently listed"}
+            </span>
             {nextUpcoming && (
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/5 px-4 py-2 font-mono text-xs font-medium text-white/90 backdrop-blur-sm">
-                <Clock size={13} />
-
-                <span>अर्को ब्याच सुरु हुन बाँकी:</span>
-
-                <CountdownChip
-                  targetDate={nextUpcoming.start_date}
-                />
-              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-medium text-white/90">
+                <Calendar size={13} className="text-[#F26B1D]" aria-hidden="true" />
+                Next start: {formatDateShort(nextUpcoming.start_date)}
+              </span>
             )}
           </div>
         </div>
-      </div>
+      </header>
 
-      <GlimpseMarquee />
-
-      {/* ---------------------------------------------------------- */}
-      {/* FILTER BAR                                                 */}
-      {/* ---------------------------------------------------------- */}
-
-      <div className="sticky top-0 z-30 border-b border-[var(--ink)]/10 bg-[var(--paper)]/95 py-4 shadow-sm backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 sm:px-6 md:flex-row md:items-center md:justify-between">
-          <p className="font-mono text-xs uppercase tracking-wide text-[var(--ink)]/50">
-            {visibleClasses.length} batch
-            {visibleClasses.length !== 1 && "es"} open
-          </p>
-
-          <div className="flex flex-1 justify-end gap-3 sm:max-w-md">
-            <div className="relative w-full max-w-xs">
+      {/* ============================================================
+          2. SEARCH & OPEN BATCHES FIRST (Moved above past-batch gallery)
+         ============================================================ */}
+      <section aria-label="Physical classroom schedule" className="gh-container-public py-8 sm:py-10">
+        {/* Labelled Filter Bar */}
+        <div className="mb-6 grid grid-cols-1 gap-3 rounded-xl border border-[#DCE3ED] bg-white p-4 sm:grid-cols-12 sm:items-end">
+          <div className="min-w-0 sm:col-span-6 lg:col-span-7">
+            <label
+              htmlFor="physical-batch-search"
+              className="mb-1 block text-xs font-semibold text-[#5B6472]"
+            >
+              Search batches
+            </label>
+            <div className="relative">
               <Search
                 size={16}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink)]/50"
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#5B6472]"
               />
-
               <input
-                type="text"
+                id="physical-batch-search"
+                type="search"
                 value={query}
-                onChange={(event) =>
-                  setQuery(event.target.value)
-                }
-                placeholder="Search batches..."
-                className="w-full rounded-md border border-[var(--ink)]/20 bg-white py-2 pl-9 pr-4 text-sm outline-none transition focus:border-[var(--chalk-orange)] focus:ring-1 focus:ring-[var(--chalk-orange)]"
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search by course title, code, or instructor..."
+                className="min-h-[44px] w-full min-w-0 rounded-lg border border-[#DCE3ED] bg-white pl-9 pr-3 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#2563C9] sm:text-sm"
               />
-            </div>
-
-            <div className="relative w-40 shrink-0">
-              <ArrowUpDown
-                size={14}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink)]/50"
-              />
-
-              <select
-                value={sortBy}
-                onChange={(event) =>
-                  setSortBy(
-                    event.target.value as SortOption
-                  )
-                }
-                className="w-full appearance-none rounded-md border border-[var(--ink)]/20 bg-white py-2 pl-9 pr-4 font-mono text-sm outline-none transition focus:border-[var(--chalk-orange)] focus:ring-1 focus:ring-[var(--chalk-orange)]"
-              >
-                {(
-                  Object.keys(
-                    SORT_LABELS
-                  ) as SortOption[]
-                ).map((option) => (
-                  <option key={option} value={option}>
-                    {SORT_LABELS[option]}
-                  </option>
-                ))}
-              </select>
             </div>
           </div>
+
+          <div className="min-w-0 sm:col-span-4 lg:col-span-3">
+            <label
+              htmlFor="physical-batch-sort"
+              className="mb-1 block text-xs font-semibold text-[#5B6472]"
+            >
+              Start order
+            </label>
+            <select
+              id="physical-batch-sort"
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value as SortOption)}
+              className="min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-[#DCE3ED] bg-white px-3 text-base text-[#111827] focus:border-[#2563C9] sm:text-sm"
+            >
+              {(Object.keys(SORT_LABELS) as SortOption[]).map((option) => (
+                <option key={option} value={option}>
+                  {SORT_LABELS[option]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sm:col-span-2 lg:col-span-2 sm:text-right">
+            <p className="gh-num text-xs font-semibold text-[#5B6472] sm:pb-3">
+              {visibleClasses.length} {visibleClasses.length === 1 ? "batch" : "batches"} shown
+            </p>
+          </div>
         </div>
-      </div>
 
-      {/* ---------------------------------------------------------- */}
-      {/* BATCH GRID                                                  */}
-      {/* ---------------------------------------------------------- */}
-
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        {/* Batch Cards Grid */}
         {loading ? (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, index) => (
+            {[0, 1, 2].map((index) => (
               <div
                 key={index}
-                className="h-[420px] animate-pulse rounded-2xl bg-[var(--classroom-blue)]/10"
+                className="h-[380px] animate-pulse rounded-xl border border-[#DCE3ED] bg-white"
               />
             ))}
           </div>
         ) : error ? (
-          <div className="mx-auto max-w-md rounded-xl border border-rose-200 bg-rose-50 px-6 py-10 text-center text-sm text-rose-700">
-            <p>{error}</p>
-
+          <div
+            role="alert"
+            className="mx-auto max-w-md rounded-xl border border-[#FECACA] bg-white px-6 py-10 text-center"
+          >
+            <h2 className="text-base font-bold text-[#111827]">
+              Physical schedules could not load
+            </h2>
+            <p className="mt-1.5 text-sm text-[#5B6472]">{error}</p>
             <button
               type="button"
               onClick={() => void fetchClassesAndReviews()}
-              className="mt-4 block w-full rounded-md bg-rose-600 py-2 font-semibold text-white transition hover:bg-rose-700"
+              className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#12326B] px-5 text-sm font-semibold text-white hover:bg-[#0C2350]"
             >
-              Try Again
+              Retry
             </button>
           </div>
         ) : visibleClasses.length === 0 ? (
-          <div className="mx-auto max-w-md text-center">
+          <div className="space-y-4 text-center">
             <EmptyState
-              onRefresh={() =>
-                void fetchClassesAndReviews()
-              }
+              onRefresh={() => void fetchClassesAndReviews()}
+              query={query.trim() || undefined}
             />
-
-            <p className="mt-4 text-sm text-[var(--ink)]/60">
-              No batches open right now. Message us on
-              WhatsApp for the next intake date.
+            <p className="text-sm text-[#5B6472]">
+              Need the next intake date?{" "}
+              <a
+                href="https://wa.me/9763695665"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#2563C9] hover:underline"
+              >
+                Message Baneshwor admissions on WhatsApp
+              </a>
+              .
             </p>
           </div>
         ) : (
-          <AnimatePresence mode="popLayout">
-            <motion.div
-              layout
-              className="grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3"
-            >
-              {visibleClasses.map((course, index) => (
-                <Link
-                  key={course.id}
-                  href={enrollHref(course)}
-                  aria-label={`Reserve a seat for ${course.title}`}
-                  className="flex h-full flex-col rounded-2xl transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--chalk-orange)] focus-visible:ring-offset-2"
-                >
-                  <CourseCard
-                    cls={course}
-                    index={index}
-                  />
-                </Link>
-              ))}
-            </motion.div>
-          </AnimatePresence>
+          <div className="grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleClasses.map((course) => (
+              <Link
+                key={course.id}
+                href={enrollHref(course)}
+                aria-label={`View physical batch details for ${course.title}`}
+                className="flex h-full flex-col rounded-xl"
+              >
+                <CourseCard cls={course} />
+              </Link>
+            ))}
+          </div>
         )}
-      </div>
+      </section>
 
-      {/* ---------------------------------------------------------- */}
-      {/* LOCATION & PARKING                                         */}
-      {/* ---------------------------------------------------------- */}
-
-      <div className="border-t border-[var(--ink)]/10 bg-white py-16">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="grid grid-cols-1 gap-12 lg:grid-cols-2 lg:items-center">
+      {/* ============================================================
+          3. PAST BATCHES GALLERY (Static keyboard-scrollable grid/strip)
+         ============================================================ */}
+      <section className="border-y border-[#DCE3ED] bg-white py-12">
+        <div className="gh-container-public">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h2 className="mb-4 font-serif text-3xl font-semibold text-[var(--ink)]">
-                Finding Our Centre
+              <p className="gh-eyebrow">Classroom Photos</p>
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#111827]">
+                Past batches in action
               </h2>
+            </div>
+            <p className="text-xs font-medium text-[#5B6472]">
+              {GLIMPSE_PHOTOS.length} classroom photos · scroll horizontally to view all
+            </p>
+          </div>
 
-              <p className="mb-8 text-[var(--ink)]/80">
-                We are located right near Eyeplex Mall in
-                New Baneshwor. Easy to reach via public
-                transit, with dedicated on-site parking for
-                two-wheelers.
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Past classroom batch photos"
+            className="gh-table-region flex gap-4 pb-2"
+          >
+            {GLIMPSE_PHOTOS.map((photo) => (
+              <figure
+                key={photo.url}
+                className="w-72 shrink-0 overflow-hidden rounded-xl border border-[#DCE3ED] bg-[#F7F9FC]"
+              >
+                <div className="aspect-[16/10] w-full overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={photo.url}
+                    alt={photo.caption}
+                    className="h-full w-full object-cover"
+                    loading="lazy"
+                  />
+                </div>
+                <figcaption className="px-3.5 py-2.5 text-xs font-semibold text-[#111827]">
+                  {photo.caption}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ============================================================
+          4. FINDING OUR CENTRE
+         ============================================================ */}
+      <section className="border-b border-[#DCE3ED] bg-[#F7F9FC] py-12">
+        <div className="gh-container-public">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-6">
+              <p className="gh-eyebrow">Kathmandu Location</p>
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#111827]">
+                Finding our New Baneshwor center
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-[#5B6472] sm:text-base">
+                Located near Eyeplex Mall in New Baneshwor, Kathmandu. Accessible by public transit
+                with dedicated nearby two-wheeler parking.
               </p>
 
-              <div className="flex flex-col gap-4 sm:flex-row">
+              <div className="mt-6 flex flex-wrap gap-3">
                 <a
                   href={MAPS_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group inline-flex items-center justify-center gap-2 rounded-md bg-[var(--classroom-blue)] px-6 py-3 font-semibold transition hover:bg-[var(--classroom-blue)]/90"
-                  style={{ color: "#FFFFFF" }}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#12326B] px-5 text-sm font-semibold text-white hover:bg-[#0C2350]"
                 >
-                  <MapPin size={18} color="#FFFFFF" />
-
-                  <span style={{ color: "#FFFFFF" }}>
-                    Open in Google Maps
-                  </span>
-
-                  <ExternalLink
-                    size={14}
-                    color="#FFFFFF"
-                    className="transition group-hover:translate-x-0.5"
-                  />
+                  <MapPin size={16} aria-hidden="true" />
+                  Open in Google Maps
+                  <ExternalLink size={14} aria-hidden="true" />
                 </a>
 
                 <button
                   type="button"
                   onClick={() =>
-                    setActiveVideo({
-                      url: PARKING_VIDEO_URL,
-                      title: "Parking Guide",
-                    })
+                    setActiveVideo({ url: PARKING_VIDEO_URL, title: "Baneshwor Parking Guide" })
                   }
-                  className="inline-flex items-center justify-center gap-2 rounded-md border border-[var(--ink)]/20 bg-[var(--paper)] px-6 py-3 font-semibold text-[var(--ink)] transition hover:border-[var(--chalk-orange)] hover:text-[var(--chalk-orange)]"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#DCE3ED] bg-white px-5 text-sm font-semibold text-[#111827] hover:border-[#2563C9] hover:text-[#12326B]"
                 >
-                  <PlayCircle size={18} />
-                  Watch Parking Guide
+                  <PlayCircle size={16} aria-hidden="true" />
+                  Watch parking guide
                 </button>
               </div>
             </div>
 
-            <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-neutral-200 shadow-inner">
-              <iframe
-                src="https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d14130.826620579247!2d85.3362545!3d27.6920528!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39eb1990925a6f83%3A0xaec6838aa0bdb23d!2sGyan%20Hub%20Pvt.%20Ltd!5e0!3m2!1sen!2snp!4v1700000000000!5m2!1sen!2snp"
-                width="100%"
-                height="100%"
-                style={{ border: 0 }}
-                allowFullScreen={false}
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-                title="GyanHub Location Map"
-              />
+            <div className="lg:col-span-6">
+              <div className="aspect-video w-full overflow-hidden rounded-xl border border-[#DCE3ED] bg-[#E6ECF5]">
+                <iframe
+                  src="https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d14130.826620579247!2d85.3362545!3d27.6920528!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39eb1990925a6f83%3A0xaec6838aa0bdb23d!2sGyan%20Hub%20Pvt.%20Ltd!5e0!3m2!1sen!2snp!4v1700000000000!5m2!1sen!2snp"
+                  width="100%"
+                  height="100%"
+                  style={{ border: 0 }}
+                  allowFullScreen={false}
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                  title="GyanHub New Baneshwor Location Map"
+                />
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* ---------------------------------------------------------- */}
-      {/* REVIEWS                                                     */}
-      {/* ---------------------------------------------------------- */}
+      {/* ============================================================
+          5. PAST STUDENT EXPERIENCES
+         ============================================================ */}
+      <section className="bg-white py-12 sm:py-16">
+        <div className="gh-container-public">
+          <div className="mb-8 max-w-2xl">
+            <p className="gh-eyebrow">Verified Learner Feedback</p>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#111827]">
+              Hear from past students
+            </h2>
+            <p className="mt-1.5 text-sm text-[#5B6472]">
+              Experiences shared by graduates of GyanHub classroom and technical batches.
+            </p>
+          </div>
 
-      <div className="bg-[var(--paper)] py-16">
-        <div className="mx-auto mb-10 max-w-6xl px-4 text-center sm:px-6">
-          <h2 className="font-serif text-3xl font-semibold text-[var(--ink)]">
-            Hear from Past Students
-          </h2>
+          <div className="mx-auto mb-8 max-w-3xl">
+            <TestimonialVideoCard
+              url={TESTIMONIAL_VIDEO_URL}
+              onClick={(title) => setActiveVideo({ url: TESTIMONIAL_VIDEO_URL, title })}
+            />
+          </div>
 
-          <p className="mt-2 text-[var(--ink)]/70">
-            Genuine experiences from our physical classroom
-            batches.
-          </p>
+          {reviews.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {reviews.slice(0, 6).map((review) => {
+                const rating = Math.min(Math.max(review.overall_rating ?? 5, 1), 5);
+                return (
+                  <article
+                    key={review.id}
+                    className="flex flex-col rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-5"
+                  >
+                    <div
+                      className="mb-3 flex gap-0.5 text-[#F26B1D]"
+                      aria-label={`${rating} out of 5 stars`}
+                    >
+                      {Array.from({ length: rating }).map((_, i) => (
+                        <Star key={i} size={14} fill="currentColor" aria-hidden="true" />
+                      ))}
+                    </div>
+                    <p className="flex-1 text-sm leading-relaxed text-[#111827]">
+                      &ldquo;{review.testimonial || "Great learning experience."}&rdquo;
+                    </p>
+                    <p className="mt-4 border-t border-[#DCE3ED] pt-3 text-xs font-semibold text-[#12326B]">
+                      {review.name || "Student"}
+                      {review.course_name ? (
+                        <span className="font-normal text-[#5B6472]">
+                          {" "}
+                          · {review.course_name}
+                        </span>
+                      ) : null}
+                    </p>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
+      </section>
 
-        <div className="mx-auto mb-8 max-w-4xl px-4 sm:px-6">
-          <TestimonialVideoCard
-            url={TESTIMONIAL_VIDEO_URL}
-            onClick={(title) =>
-              setActiveVideo({
-                url: TESTIMONIAL_VIDEO_URL,
-                title,
-              })
-            }
-          />
-        </div>
-
-        {reviews.length > 0 && (
-          <ReviewsMarquee reviews={reviews} />
+      {/* Native <dialog> Video Modal */}
+      <Modal
+        open={Boolean(activeVideo)}
+        onClose={() => setActiveVideo(null)}
+        title={activeVideo?.title || "Video"}
+        size="lg"
+      >
+        {activeVideo && getYouTubeEmbedUrl(activeVideo.url) && (
+          <div className="aspect-video w-full overflow-hidden rounded-xl bg-black">
+            <iframe
+              src={getYouTubeEmbedUrl(activeVideo.url)!}
+              title={activeVideo.title}
+              className="h-full w-full"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+            />
+          </div>
         )}
-      </div>
-
-      {/* ---------------------------------------------------------- */}
-      {/* VIDEO MODAL                                                  */}
-      {/* ---------------------------------------------------------- */}
-
-      <AnimatePresence>
-        {activeVideo && (
-          <VideoModal
-            videoUrl={activeVideo.url}
-            title={activeVideo.title}
-            onClose={() => setActiveVideo(null)}
-          />
-        )}
-      </AnimatePresence>
+      </Modal>
     </div>
   );
 }

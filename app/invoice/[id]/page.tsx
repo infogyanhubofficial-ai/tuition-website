@@ -52,7 +52,7 @@ function amountToWords(amount: number): string {
 // Wrap params in a Promise
 export default function SingleInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
-  
+
   // Unwrap the params Promise
   const resolvedParams = use(params);
   const orderId = resolvedParams.id;
@@ -60,20 +60,25 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
   const admissions = query.get("source") === "admissions" && (query.has("desk") || query.has("booking"));
   const registrar = !admissions && (query.has("desk") || query.has("booking"));
   const staffView = registrar || admissions;
-  const endpoint = staffView ? (admissions ? "/api/admissions/invoice?" : "/gh-command/invoice?") + new URLSearchParams({
-    id: orderId, desk: query.get("desk") ?? "", booking: query.get("booking") ?? "",
-  }) : "/api/dashboard/order?id=" + encodeURIComponent(orderId);
+  const endpoint = staffView
+    ? (admissions ? "/api/admissions/invoice?" : "/gh-command/invoice?") +
+      new URLSearchParams({
+        id: orderId,
+        desk: query.get("desk") ?? "",
+        booking: query.get("booking") ?? "",
+      })
+    : "/api/dashboard/order?id=" + encodeURIComponent(orderId);
   const [failure, setFailure] = useState("");
 
   const [order, setOrder] = useState<OrderData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
-  
+
   // States for responsive mobile scaling
   const [scale, setScale] = useState(1);
   const [invoiceHeight, setInvoiceHeight] = useState(1131); // Default A4 ratio height for 800px width
-  
+
   const invoiceRef = useRef<HTMLDivElement>(null);
 
   // Fetch the specific order based on the URL parameter
@@ -88,15 +93,24 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
         const body = await response.json().catch(() => null);
         if (controller.signal.aborted) return;
         if (response.status === 401) {
-          router.replace(admissions ? "/priya-mam" : registrar ? "/gh-command/login" : "/login?next=" + encodeURIComponent("/invoice/" + orderId));
+          router.replace(
+            admissions
+              ? "/priya-mam"
+              : registrar
+                ? "/gh-command/login"
+                : "/login?next=" + encodeURIComponent("/invoice/" + orderId)
+          );
           return;
         }
         if (response.ok && body?.id === orderId.toLowerCase()) setOrder(body);
         else if (response.status === 404 && !staffView)
-          setFailure("Check your invoice link and sign in with the booking account, or use the original checkout session.");
-        else setFailure(body?.error || "Invoice service unavailable. Please try again.");
+          setFailure(
+            "Check your supplied invoice link and sign in with the booking account, or open it from the original checkout browser."
+          );
+        else setFailure(body?.error || "Invoice service unavailable. Please check the link and try again.");
       } catch {
-        if (!controller.signal.aborted) setFailure("Unable to load the invoice. Check your connection and retry.");
+        if (!controller.signal.aborted)
+          setFailure("Unable to load this invoice right now. Check your connection and try again.");
       } finally {
         if (!controller.signal.aborted) setIsLoading(false);
       }
@@ -110,14 +124,12 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
     const handleResize = () => {
       if (typeof window !== "undefined") {
         const screenWidth = window.innerWidth;
-        // Target width is 800px, reserving 32px for horizontal padding (16px per side)
         if (screenWidth < 832) {
           setScale((screenWidth - 32) / 800);
         } else {
           setScale(1);
         }
-        
-        // Track height to correctly adjust the container margin dynamically when scaled
+
         if (invoiceRef.current) {
           setInvoiceHeight(invoiceRef.current.offsetHeight);
         }
@@ -126,10 +138,9 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
 
     handleResize();
     window.addEventListener("resize", handleResize);
-    
-    // Ensure accurate scaling after fonts/images render
+
     const timeoutId = setTimeout(handleResize, 300);
-    
+
     return () => {
       window.removeEventListener("resize", handleResize);
       clearTimeout(timeoutId);
@@ -138,39 +149,39 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
 
   const handleDownloadPDF = async () => {
     if (!invoiceRef.current || !order) return;
-    
+
     try {
       setIsDownloading(true);
-      
-      const htmlToImage = await import('html-to-image');
-      const { jsPDF } = await import('jspdf');
-      
-      const element = invoiceRef.current;
-      
-      // Allow DOM to process any immediate repaints
-      await new Promise(r => setTimeout(r, 100));
 
-      const dataUrl = await htmlToImage.toJpeg(element, { 
+      const htmlToImage = await import("html-to-image");
+      const { jsPDF } = await import("jspdf");
+
+      const element = invoiceRef.current;
+
+      await new Promise((r) => setTimeout(r, 100));
+
+      const dataUrl = await htmlToImage.toJpeg(element, {
         // A failed remote image must not prevent a financial record being saved.
-        filter: node => !(node instanceof HTMLImageElement && node.complete && !node.naturalWidth),
+        filter: (node) => !(node instanceof HTMLImageElement && node.complete && !node.naturalWidth),
         imagePlaceholder: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
-        quality: 0.9, // Higher quality
-        pixelRatio: 2, // Hi-res scaling for sharper text
-        backgroundColor: '#ffffff',
+        quality: 0.9,
+        pixelRatio: 2,
+        backgroundColor: "#ffffff",
       });
-      
-      const pdf = new jsPDF({ format: 'a4', orientation: 'portrait', unit: 'mm' });
+
+      const pdf = new jsPDF({ format: "a4", orientation: "portrait", unit: "mm" });
       const pdfWidth = pdf.internal.pageSize.getWidth();
-      // Calculate dynamic height to maintain document aspect ratio
-      const pdfHeight = Math.min(pdf.internal.pageSize.getHeight(), (element.offsetHeight * pdfWidth) / element.offsetWidth);
-      
-      pdf.addImage(dataUrl, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
-      
+      const pdfHeight = Math.min(
+        pdf.internal.pageSize.getHeight(),
+        (element.offsetHeight * pdfWidth) / element.offsetWidth
+      );
+
+      pdf.addImage(dataUrl, "JPEG", 0, 0, pdfWidth, pdfHeight, undefined, "FAST");
+
       const firstName = order.full_name?.trim().split(" ")[0] || "Client";
       const pdfFilename = `${firstName}_Invoice_GyanHub.pdf`;
 
       pdf.save(pdfFilename);
-      
     } catch (error) {
       console.error("Error generating PDF:", error);
       alert("Failed to generate PDF. Please try again.");
@@ -182,13 +193,12 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
   const handleCopyLink = () => {
     navigator.clipboard.writeText(window.location.href);
     setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
+    setTimeout(() => setIsCopied(false), 2500);
   };
 
   const handlePayRemaining = () => {
     if (!order) return;
-    
-    // Construct the URL parameters for the checkout page
+
     const params = new URLSearchParams({
       order_id: order.id,
       price: order.remaining_amount.toString(),
@@ -214,13 +224,23 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
   // ==========================================
   if (isLoading) {
     return (
-      <div className="fixed inset-0 z-[9999] bg-gray-50 flex items-center justify-center font-sans print:hidden">
-        <div className="animate-pulse text-[#0A2A66] font-medium flex items-center gap-2">
-          <svg className="animate-spin h-5 w-5 text-[#F26522]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+      <div className="fixed inset-0 z-[9999] bg-[#F7F9FC] flex items-center justify-center p-4 font-sans print:hidden">
+        <div role="status" aria-live="polite" className="text-[#12326B] font-semibold flex items-center gap-2.5 text-sm">
+          <svg
+            className="animate-spin h-5 w-5 text-[#F26B1D]"
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            <path
+              className="opacity-75"
+              fill="currentColor"
+              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+            ></path>
           </svg>
-          Loading Invoice Data...
+          <span>Loading invoice record…</span>
         </div>
       </div>
     );
@@ -228,22 +248,35 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
 
   if (!order) {
     return (
-      <div className="fixed inset-0 z-[9999] bg-gray-50 flex flex-col items-center justify-center font-sans p-4 print:hidden">
-        <div className="bg-white p-8 rounded-xl shadow-sm border border-gray-100 text-center max-w-md w-full">
-          <div className="text-red-500 mb-4 flex justify-center">
-             <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
-             </svg>
+      <div className="fixed inset-0 z-[9999] bg-[#F7F9FC] overflow-y-auto flex flex-col items-center justify-center font-sans p-4 print:hidden">
+        <section
+          role="alert"
+          className="bg-white p-6 sm:p-8 rounded-xl shadow-sm border border-[#DCE3ED] text-center max-w-md w-full space-y-4"
+        >
+          <div className="text-[#B44209] flex justify-center">
+            <svg className="w-11 h-11" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+              ></path>
+            </svg>
           </div>
-          <h2 className="text-xl font-bold text-gray-800 mb-2">Invoice unavailable</h2>
-          <p className="text-gray-500 text-sm mb-6">{failure}</p>
-          <button 
-            onClick={() => registrar ? router.push('/gh-command/bookings') : router.back()}
-            className="w-full bg-[#0A2A66] hover:bg-blue-800 text-white px-4 py-2 rounded shadow transition-all font-medium"
-          >
-            Go Back
-          </button>
-        </div>
+          <h1 className="text-xl font-bold text-[#111827]">Invoice unavailable</h1>
+          <p className="text-[#374151] text-sm leading-relaxed max-w-[48ch] mx-auto">
+            {failure || "We could not retrieve this GyanHub invoice. Check the supplied link and try again."}
+          </p>
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => (admissions ? router.push("/priya-mam") : registrar ? router.push("/gh-command/bookings") : router.back())}
+              className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] text-white px-5 py-3 rounded-lg transition-colors font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+            >
+              Go back
+            </button>
+          </div>
+        </section>
       </div>
     );
   }
@@ -251,57 +284,65 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
   // ==========================================
   // INVOICE LOGIC
   // ==========================================
-  
   const isDue = order.remaining_amount > 0;
   const canPay = !staffView && isDue && !order.pending_amount;
   const amountToConvert = isDue ? order.remaining_amount : order.locked_price;
   const amountWordsLabel = isDue ? "Due Amount (in words):" : "Total Amount (in words):";
-  
-  // Logic to determine signature style based on order_type
-  const isCourseOrRecording = order.order_type === 'Online Course' || order.order_type === 'recording';
+  const isCourseOrRecording = order.order_type === "Online Course" || order.order_type === "recording";
+
+  const paymentStatusLabel =
+    order.status === "rejected"
+      ? "Rejected"
+      : order.pending_amount > 0
+        ? "Pending review"
+        : !isDue
+          ? order.locked_price === 0
+            ? "No fee"
+            : "Paid in full"
+          : order.paid_amount > 0
+            ? "Partially paid"
+            : "Unpaid";
+
+  const paymentStatusTone =
+    order.status === "rejected"
+      ? "bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]"
+      : order.pending_amount > 0
+        ? "bg-[#FFF7ED] text-[#9A3412] border-[#FED7AA]"
+        : !isDue
+          ? "bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]"
+          : "bg-[#EEF4FD] text-[#12326B] border-[#BFDBFE]";
+
+  const formattedDate = new Date(order.created_at).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 
   return (
-    <div className="fixed inset-0 z-[9999] overflow-y-auto overflow-x-hidden bg-gray-100 font-sans text-gray-800 print:relative print:inset-auto print:overflow-visible print:bg-white print:z-auto print:h-auto flex flex-col items-center">
-      
+    <div className="fixed inset-0 z-[9999] overflow-y-auto overflow-x-hidden bg-[#F7F9FC] font-sans text-[#111827] print:relative print:inset-auto print:overflow-visible print:bg-white print:z-auto print:h-auto flex flex-col items-center">
       {/* ==========================================
-          RUNNING INFO BANNER (Print Hidden)
-          ========================================= */}
+          PRIVATE LINK ACCESS BANNER (Print Hidden, static readable)
+          ========================================== */}
       {canPay && (
-        <div className="w-full bg-amber-50 border-b border-amber-200 text-amber-800 text-sm py-2.5 px-4 flex items-center justify-between print:hidden z-50 sticky top-0 shadow-sm">
-          <div className="flex-1 overflow-hidden flex items-center mr-4 whitespace-nowrap">
-            <style>{`
-              @keyframes scrollText {
-                0% { transform: translateX(100%); }
-                100% { transform: translateX(-100%); }
-              }
-              .animate-scroll {
-                display: inline-block;
-                animation: scrollText 15s linear infinite;
-              }
-            `}</style>
-            <div className="font-medium tracking-wide animate-scroll">
-              This private link requires the booking account or the original checkout session.
-            </div>
+        <div className="w-full bg-[#FFF7ED] border-b border-[#FED7AA] text-[#9A3412] text-sm py-2.5 px-4 print:hidden z-50 sticky top-0">
+          <div className="max-w-[800px] mx-auto flex flex-wrap items-center justify-between gap-3">
+            <p className="font-medium leading-snug">
+              Private invoice link · Sign in with the booking account or open from your original checkout session.
+            </p>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="min-h-[44px] flex-shrink-0 bg-[#B44209] hover:bg-[#9A3412] text-white px-4 py-2 rounded-lg text-xs font-semibold transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+            >
+              <span role="status" aria-live="polite">
+                {isCopied ? "Invoice link copied" : "Copy link"}
+              </span>
+            </button>
           </div>
-          <button 
-            onClick={handleCopyLink} 
-            className="flex-shrink-0 bg-amber-500 hover:bg-amber-600 text-white px-4 py-1.5 rounded-md text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5"
-          >
-            {isCopied ? (
-              <>
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
-                Copied!
-              </>
-            ) : (
-              <>
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
-                Copy Link
-              </>
-            )}
-          </button>
         </div>
       )}
 
+      {/* PRESERVED PRINT GEOMETRY */}
       <style>{`
         @media print {
           @page { size: A4; margin: 0; }
@@ -312,96 +353,178 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
           #invoice-paper { position: absolute; top: 0; left: 0; width: 800px; min-height: 1131px; zoom: var(--paper-zoom); print-color-adjust: exact; }
         }
       `}</style>
-      {/* Buttons Controls */}
-      <div className="w-full max-w-[800px] mt-6 mb-4 flex flex-col sm:flex-row justify-between items-center gap-4 print:hidden px-4 md:px-0">
+
+      {/* SCREEN ACTION TOOLBAR (Print Hidden, 44px+ targets) */}
+      <div className="w-full max-w-[800px] mt-5 mb-4 flex flex-wrap justify-between items-center gap-3 print:hidden px-4 md:px-0">
         <button
-          onClick={() => admissions ? router.push('/priya-mam') : registrar ? router.push('/gh-command/bookings') : router.back()}
-          className="w-full sm:w-auto bg-white sm:bg-transparent border border-gray-200 sm:border-none text-gray-600 sm:text-gray-500 hover:text-[#0A2A66] font-medium flex items-center justify-center sm:justify-start gap-1.5 transition-colors py-2.5 sm:py-0 rounded shadow-sm sm:shadow-none"
+          type="button"
+          onClick={() =>
+            admissions
+              ? router.push("/priya-mam")
+              : registrar
+                ? router.push("/gh-command/bookings")
+                : router.back()
+          }
+          className="min-h-[44px] bg-white border border-[#DCE3ED] text-[#12326B] hover:bg-[#EEF4FD] font-semibold inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
           </svg>
-          Go Back
+          <span>Go back</span>
         </button>
-        
-        <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-3">
+
+        <div className="flex flex-wrap items-center gap-2.5">
           {canPay && (
             <button
+              type="button"
               onClick={handlePayRemaining}
-              className="flex-1 sm:flex-none bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2.5 rounded shadow-md transition-all flex justify-center items-center gap-2 font-bold border border-emerald-500 animate-pulse hover:animate-none"
+              className="min-h-[44px] bg-[#166534] hover:bg-[#14532D] text-white px-5 py-2.5 rounded-lg transition-colors inline-flex justify-center items-center gap-2 font-semibold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path>
-              </svg>
-              Pay Remaining: {formatCurrency(order.remaining_amount)}
+              <span>Pay remaining: {formatCurrency(order.remaining_amount)}</span>
             </button>
           )}
 
-          <div className="flex flex-1 sm:flex-none gap-3">
-            <button onClick={() => window.print()} className="rounded border bg-white px-5 py-2 font-semibold text-blue-950">Print</button>
-            <button
-              onClick={handleDownloadPDF}
-              disabled={isDownloading}
-              className="w-full sm:w-auto bg-[#0A2A66] hover:bg-blue-800 text-white px-6 py-2.5 rounded shadow-md transition-all flex justify-center items-center gap-2 font-medium disabled:opacity-70 text-sm sm:text-base"
-            >
-              {isDownloading ? (
-                 <span className="animate-pulse">Generating...</span>
-              ) : (
-                <>
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
-                  </svg>
-                  Download PDF
-                </>
-              )}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="min-h-[44px] rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#EEF4FD] px-4 py-2.5 font-semibold text-sm text-[#12326B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+          >
+            Print
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadPDF}
+            disabled={isDownloading}
+            className="min-h-[44px] bg-[#12326B] hover:bg-[#0C2350] disabled:bg-[#475569] text-white px-5 py-2.5 rounded-lg transition-colors inline-flex justify-center items-center gap-2 font-semibold text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+          >
+            <span>{isDownloading ? "Generating PDF…" : "Download PDF"}</span>
+          </button>
         </div>
       </div>
 
+      {/* ACCESSIBLE SCREEN SUMMARY CARD (Print Hidden — readable 16px+ type independent of A4 scaling) */}
+      <section
+        aria-labelledby="invoice-screen-heading"
+        className="w-full max-w-[800px] mb-6 px-4 md:px-0 print:hidden"
+      >
+        <div className="bg-white border border-[#DCE3ED] rounded-xl p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#EEF2F7]">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#5B6472]">
+                Gyan Hub Pvt. Ltd. · Official invoice
+              </p>
+              <h1 id="invoice-screen-heading" className="text-2xl font-bold text-[#111827] mt-0.5 break-words">
+                Invoice GH-{order.bill_no}
+              </h1>
+              <p className="text-xs text-[#5B6472] mt-1 font-mono select-all break-all">
+                Ref: {order.id} · Issued {formattedDate}
+              </p>
+            </div>
+            <span className={`inline-flex items-center px-3 py-1 rounded-md border text-xs font-bold shrink-0 ${paymentStatusTone}`}>
+              {paymentStatusLabel}
+            </span>
+          </div>
+
+          {/* Stacked Issuer + Bill To */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div className="rounded-lg bg-[#F7F9FC] border border-[#EEF2F7] p-3.5 space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">Issuer</p>
+              <p className="font-semibold text-[#111827]">Gyan Hub Pvt. Ltd.</p>
+              <p className="text-xs text-[#5B6472]">PAN: 622327826 · New Baneshwor, Kathmandu</p>
+              <p className="text-xs text-[#5B6472]">Email: admin@gyanhub.com.np · Phone: +977-9763695665</p>
+            </div>
+            <div className="rounded-lg bg-[#F7F9FC] border border-[#EEF2F7] p-3.5 space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">Bill to</p>
+              <p className="font-semibold text-[#111827] break-words">{order.full_name || "N/A"}</p>
+              <p className="text-xs text-[#374151] break-all">{order.email || "N/A"}</p>
+              <p className="text-xs text-[#374151] gh-num">{order.whatsapp_number || "N/A"}</p>
+            </div>
+          </div>
+
+          {/* Item & Totals at readable 16px+ */}
+          <div className="rounded-lg border border-[#DCE3ED] divide-y divide-[#EEF2F7]">
+            <div className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-base font-semibold text-[#111827] break-words">{order.order_name}</p>
+                <p className="text-xs text-[#5B6472] capitalize mt-0.5">{order.order_type}</p>
+              </div>
+              <p className="text-base font-bold text-[#12326B] gh-num shrink-0 sm:text-right">
+                {formatCurrency(order.locked_price)}
+              </p>
+            </div>
+            <div className="p-4 bg-[#F7F9FC] grid grid-cols-1 sm:grid-cols-3 gap-3 text-base">
+              <div>
+                <span className="block text-xs text-[#5B6472]">Total fee</span>
+                <strong className="font-bold text-[#111827] gh-num">{formatCurrency(order.locked_price)}</strong>
+              </div>
+              <div>
+                <span className="block text-xs text-[#5B6472]">Verified paid</span>
+                <strong className="font-bold text-[#166534] gh-num">{formatCurrency(order.paid_amount)}</strong>
+              </div>
+              <div>
+                <span className="block text-xs text-[#5B6472]">Balance due</span>
+                <strong className="font-bold text-[#12326B] gh-num">{formatCurrency(order.remaining_amount)}</strong>
+              </div>
+            </div>
+          </div>
+
+          {order.pending_amount > 0 && (
+            <p className="text-sm font-medium text-[#9A3412] bg-[#FFF7ED] border border-[#FED7AA] rounded-lg px-4 py-3">
+              Pending review: <strong className="gh-num">{formatCurrency(order.pending_amount)}</strong> is awaiting verification and remains included in the balance above. Additional online payment is disabled until review finishes.
+            </p>
+          )}
+          {staffView && isDue && (
+            <p className="text-xs text-[#5B6472]">
+              Staff preview mode · Online payment action is only available from the student&apos;s own link.
+            </p>
+          )}
+        </div>
+      </section>
+
       {/* ==========================================
-          INVOICE VIEWER WRAPPER 
-          Uses dynamic bounded box width/height sizing to prevent 
-          the scaled element from triggering horizontal scrollbars.
+          INVOICE VIEWER WRAPPER (Original A4 Printable Sheet)
           ========================================== */}
-      <div className="w-full flex justify-center pb-10 print:pb-0 px-4 md:px-0">
-        
+      <div className="w-full flex flex-col items-center pb-12 print:pb-0 px-4 md:px-0">
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#5B6472] mb-2 print:hidden">
+          Printable A4 document preview
+        </p>
+
         {/* Dynamic exact sizing container */}
-        <div 
+        <div
           className="transition-all duration-200"
-          style={{ 
-            width: `${800 * scale}px`, 
+          style={{
+            width: `${800 * scale}px`,
             height: `${invoiceHeight * scale}px`,
-            position: 'relative'
+            position: "relative",
           }}
         >
           {/* Scaled Layer strictly bounded top-left */}
-          <div 
+          <div
             className="absolute top-0 left-0 origin-top-left"
             style={{ transform: `scale(${scale})` }}
           >
-            {/* Responsive Document Container (Forced Desktop Dimension) */}
-            <div 
+            {/* Responsive Document Container (Forced Desktop A4 Dimension) */}
+            <div
               id="invoice-paper"
               style={{ "--paper-zoom": Math.min(0.98, 1110 / invoiceHeight) } as React.CSSProperties}
               ref={invoiceRef}
-              className="w-[800px] min-w-[800px] max-w-[800px] min-h-[1131px] bg-white shadow-2xl relative overflow-hidden print:shadow-none print:w-full print:h-auto print:min-w-0 z-0 mx-auto"
+              className="w-[800px] min-w-[800px] max-w-[800px] min-h-[1131px] bg-white shadow-xl border border-[#DCE3ED] print:border-none relative overflow-hidden print:shadow-none print:w-full print:h-auto print:min-w-0 z-0 mx-auto"
             >
-              {/* Subtle Top Gradient Fade */}
+              {/* Subtle Top Accent Bar */}
               <div className="absolute top-0 left-0 w-full h-[6px] bg-gradient-to-r from-[#0A2A66] via-[#3d5a99] to-[#F26522] z-10"></div>
 
               {/* Faint Center Watermark */}
               <div className="absolute inset-0 flex items-center justify-center opacity-[0.03] pointer-events-none -z-10">
                 <img
                   src="https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/LOGO_BG_REMOVED.png"
-                  alt="Watermark"
+                  alt=""
                   className="w-2/3 grayscale"
                   crossOrigin="anonymous"
                 />
               </div>
 
               <div className="px-12 py-14 relative z-10">
-                
                 {/* HEADER SECTION */}
                 <header className="flex flex-row justify-between items-center gap-6 border-b border-gray-100 pb-8">
                   <div className="flex items-center gap-6">
@@ -413,9 +536,9 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
                     />
                     <div className="w-px h-16 bg-gray-200"></div>
                     <div>
-                      <h1 className="text-2xl font-semibold text-[#0A2A66] tracking-tight">
+                      <p className="text-2xl font-semibold text-[#0A2A66] tracking-tight">
                         Gyan Hub Pvt. Ltd.
-                      </h1>
+                      </p>
                       <p className="text-xs text-gray-500 font-medium uppercase tracking-widest mt-1">
                         Learn Today | Lead Tomorrow
                       </p>
@@ -431,12 +554,12 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
                     </h2>
                     <div className="text-sm flex flex-col gap-1">
                       <p className="text-gray-500">
-                        <span className="font-semibold text-gray-700 w-20 inline-block text-right mr-2">Bill No:</span> 
+                        <span className="font-semibold text-gray-700 w-20 inline-block text-right mr-2">Bill No:</span>
                         <span className="font-bold text-[#8B0000]">GH - {order.bill_no}</span>
                       </p>
                       <p className="text-gray-500">
-                        <span className="font-semibold text-gray-700 w-20 inline-block text-right mr-2">Date:</span> 
-                        {new Date(order.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        <span className="font-semibold text-gray-700 w-20 inline-block text-right mr-2">Date:</span>
+                        {formattedDate}
                       </p>
                     </div>
                   </div>
@@ -444,13 +567,11 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
 
                 {/* PARTIES SECTION */}
                 <div className="flex flex-row justify-between gap-8 mt-12 mb-12 relative">
-                  
-                  {/* Conditionally render top stamp ONLY if Online Course or recording. Positioned exactly centered horizontally and nudged up vertically. */}
-                  {order.status === 'verified' && !isDue && isCourseOrRecording && (
+                  {order.status === "verified" && !isDue && isCourseOrRecording && (
                     <div className="absolute top-[35%] left-1/2 transform -translate-x-1/2 -translate-y-1/2 flex justify-center pointer-events-none z-0 opacity-85">
-                      <img 
-                        src="https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/syllabi/STAMP.png" 
-                        alt="Company Stamp" 
+                      <img
+                        src="https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/syllabi/STAMP.png"
+                        alt="Company Stamp"
                         className="w-[120px] h-[120px] object-contain -rotate-12 mix-blend-multiply"
                         crossOrigin="anonymous"
                       />
@@ -459,17 +580,21 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
 
                   <div className="space-y-1 text-sm text-gray-600 z-10 w-1/2">
                     <h3 className="text-sm font-extrabold text-[#F26522] uppercase tracking-widest mb-3">Company Details</h3>
-                    <p className="font-bold text-[#0A2A66] text-base">PAN No: <span className="font-medium text-gray-700">622327826</span></p>
+                    <p className="font-bold text-[#0A2A66] text-base">
+                      PAN No: <span className="font-medium text-gray-700">622327826</span>
+                    </p>
                     <p className="pt-2 font-medium text-gray-700">New Baneshwor, Kathmandu</p>
                     <p className="font-medium text-gray-700">Bagmati, Nepal</p>
-                    <p className="pt-2 text-gray-500 font-medium">admin@gyanhub.com.np | +977-9763695665</p>
+                    <p className="pt-2 text-gray-600 font-medium">
+                      Email: admin@gyanhub.com.np | Phone: +977-9763695665
+                    </p>
                   </div>
 
                   <div className="space-y-1 text-right z-10 w-1/2 mt-0 pt-0 border-none">
                     <h3 className="text-sm font-extrabold text-[#F26522] uppercase tracking-widest mb-3">Bill To</h3>
-                    <p className="text-xl font-bold text-[#0A2A66]">{order.full_name || "N/A"}</p>
+                    <p className="text-xl font-bold text-[#0A2A66] break-words">{order.full_name || "N/A"}</p>
                     <p className="text-sm font-medium text-gray-700 break-all">{order.email || "N/A"}</p>
-                    <p className="text-sm font-medium text-gray-700">{order.whatsapp_number || "N/A"}</p>
+                    <p className="text-sm font-medium text-gray-700 tabular-nums">{order.whatsapp_number || "N/A"}</p>
                   </div>
                 </div>
 
@@ -484,10 +609,12 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b border-gray-100 hover:bg-gray-50/50 transition-colors">
+                      <tr className="border-b border-gray-100">
                         <td className="py-5 px-2 text-gray-800 font-medium text-sm">{order.order_name}</td>
                         <td className="py-5 pl-6 pr-2 text-left text-gray-500 text-sm capitalize whitespace-nowrap">{order.order_type}</td>
-                        <td className="py-5 pl-2 pr-6 text-right font-medium text-[#0A2A66] text-sm">{formatCurrency(order.locked_price)}</td>
+                        <td className="py-5 pl-2 pr-6 text-right font-medium text-[#0A2A66] text-sm tabular-nums">
+                          {formatCurrency(order.locked_price)}
+                        </td>
                       </tr>
                     </tbody>
                   </table>
@@ -495,52 +622,56 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
 
                 {/* CALCULATION SECTION */}
                 <div className="flex flex-row mt-8 gap-4">
-                  
                   <div className="w-7/12 text-left flex flex-col justify-start pt-2 pr-6">
-                    {/* AMOUNT IN WORDS */}
                     <div className="mb-5 bg-gray-50 p-4 rounded border border-gray-100">
                       <p className="text-xs text-gray-500 uppercase tracking-wider mb-1 font-semibold">{amountWordsLabel}</p>
                       <p className="text-sm font-bold text-[#0A2A66] capitalize">{amountToWords(amountToConvert)}</p>
                     </div>
 
-                    {/* THANK YOU NOTE */}
                     <p className="text-xs text-gray-500 font-light max-w-sm leading-relaxed m-0 p-0 block">
-                      <span className="font-semibold text-gray-700 block mb-1">Thank you for choosing GyanHub as your educational partner.</span>
+                      <span className="font-semibold text-gray-700 block mb-1">
+                        Thank you for choosing GyanHub as your educational partner.
+                      </span>
                       This is a system-generated invoice. If you notice any discrepancies, please inform us within 48 hours of receipt. Claims made after this period may not be considered.
                     </p>
                   </div>
-                  
+
                   <div className="w-5/12">
                     <div className="bg-gray-50/50 p-6 rounded-lg border border-gray-50">
                       <div className="flex justify-between py-2 text-base">
                         <span className="font-bold text-black">Total</span>
-                        <span className="font-bold text-black">{formatCurrency(order.locked_price)}</span>
+                        <span className="font-bold text-black tabular-nums">{formatCurrency(order.locked_price)}</span>
                       </div>
                       <div className="flex justify-between py-2 text-sm border-b border-gray-200">
                         <span className="text-gray-500">Verified paid</span>
-                        <span className="font-medium text-green-600">-{formatCurrency(order.paid_amount)}</span>
+                        <span className="font-medium text-green-700 tabular-nums">-{formatCurrency(order.paid_amount)}</span>
                       </div>
-                      {order.pending_amount > 0 && <p className="text-xs text-amber-800">Pending review {formatCurrency(order.pending_amount)} · included in balance</p>}
+                      {order.pending_amount > 0 && (
+                        <p className="text-xs text-amber-800 pt-2 tabular-nums">
+                          Pending review {formatCurrency(order.pending_amount)} · included in balance
+                        </p>
+                      )}
                       <div className="flex justify-between items-center pt-3 mt-2">
                         <span className="text-sm font-semibold text-[#0A2A66]">Balance Due</span>
-                        <span className="text-lg font-bold text-red-600 tracking-tight">
+                        <span className="text-lg font-bold text-red-700 tracking-tight tabular-nums">
                           {formatCurrency(order.remaining_amount)}
                         </span>
                       </div>
                     </div>
 
                     <p className="mt-4 text-sm font-semibold text-[#0A2A66]">
-                      Payment status · {order.status === "rejected" ? "Rejected" : order.pending_amount > 0 ? "Pending review" :
-                        !isDue ? (order.locked_price === 0 ? "No fee" : "Paid in full") : order.paid_amount > 0 ? "Partially paid" : "Unpaid"}
+                      Payment status · {paymentStatusLabel}
                     </p>
                   </div>
                 </div>
 
                 {/* FOOTER & SIGNATURE SECTION */}
-                <div className="mt-16 flex flex-row items-end gap-8 pb-0">
+                <div className="mt-14 pt-6 border-t border-gray-200 flex flex-row items-end gap-8 pb-0 break-inside-avoid">
                   <div className="w-8/12 text-left">
-                    <h4 className="text-[10px] font-bold text-[#0A2A66] uppercase tracking-wider mb-3">Terms & Conditions</h4>
-                    <ul className="text-[10px] text-gray-500 max-w-lg leading-tight list-disc pl-3 space-y-1 m-0">
+                    <h4 className="text-xs font-bold text-[#0A2A66] uppercase tracking-wider mb-3">
+                      Terms & Conditions
+                    </h4>
+                    <ul className="text-[11px] text-gray-600 max-w-lg leading-snug list-disc pl-3.5 space-y-1 m-0">
                       <li>All payments made are non-refundable.</li>
                       <li>The amount stated in this invoice must be paid in full within the specified deadline.</li>
                       <li>Any discrepancies in this invoice must be reported within 48 hours of receipt.</li>
@@ -554,22 +685,21 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
 
                   <div className="w-4/12 text-center flex flex-col items-center">
                     <div className="relative h-20 flex justify-center items-end">
-                      {/* Conditionally render signature OR stamp based on order type */}
-                      {order.status === 'verified' && !isDue && isCourseOrRecording && (
-                        <img 
-                          src="https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/syllabi/DIRECTOR_SIGN-removebg-preview%20(1).png" 
-                          alt="Director Signature" 
+                      {order.status === "verified" && !isDue && isCourseOrRecording && (
+                        <img
+                          src="https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/syllabi/DIRECTOR_SIGN-removebg-preview%20(1).png"
+                          alt="Director Signature"
                           className="h-20 object-contain mix-blend-multiply z-10"
                           crossOrigin="anonymous"
                         />
                       )}
-                      {order.status === 'verified' && !isDue && !isCourseOrRecording && (
-                         <img 
-                         src="https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/syllabi/STAMP.png" 
-                         alt="Authorized Seal" 
-                         className="h-[90px] w-[90px] object-contain mix-blend-multiply z-10 -rotate-12 mb-1"
-                         crossOrigin="anonymous"
-                       />
+                      {order.status === "verified" && !isDue && !isCourseOrRecording && (
+                        <img
+                          src="https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/syllabi/STAMP.png"
+                          alt="Authorized Seal"
+                          className="h-[90px] w-[90px] object-contain mix-blend-multiply z-10 -rotate-12 mb-1"
+                          crossOrigin="anonymous"
+                        />
                       )}
                     </div>
                     <div className="w-full h-[1px] bg-gray-300 mt-2 mb-1"></div>
@@ -579,26 +709,25 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
                     <p className="text-[10px] text-gray-500">Gyan Hub Pvt. Ltd.</p>
                   </div>
                 </div>
-
               </div>
 
               {/* BOTTOM NETWORK/WAVE BRANDING PATTERN */}
               <div className="absolute bottom-0 left-0 w-full h-32 -z-10 overflow-hidden opacity-10">
-                 <svg viewBox="0 0 1000 200" preserveAspectRatio="none" className="w-full h-full text-[#0A2A66] fill-current">
-                    <path d="M0,150 C200,100 300,200 500,150 C700,100 800,180 1000,100 L1000,200 L0,200 Z" opacity="0.3"></path>
-                    <path d="M0,180 C250,130 400,220 700,160 C850,130 950,190 1000,170 L1000,200 L0,200 Z" opacity="0.5"></path>
-                    <circle cx="200" cy="125" r="4" fill="#F26522" opacity="0.8"></circle>
-                    <line x1="200" y1="125" x2="350" y2="160" stroke="#0A2A66" strokeWidth="1" opacity="0.5"></line>
-                    <circle cx="350" cy="160" r="3"></circle>
-                    <line x1="350" y1="160" x2="500" y2="150" stroke="#0A2A66" strokeWidth="1" opacity="0.5"></line>
-                    <circle cx="500" cy="150" r="5" fill="#F26522" opacity="0.8"></circle>
-                    <line x1="500" y1="150" x2="700" y2="130" stroke="#0A2A66" strokeWidth="1" opacity="0.5"></line>
-                    <circle cx="700" cy="130" r="3"></circle>
-                 </svg>
+                <svg viewBox="0 0 1000 200" preserveAspectRatio="none" className="w-full h-full text-[#0A2A66] fill-current">
+                  <path d="M0,150 C200,100 300,200 500,150 C700,100 800,180 1000,100 L1000,200 L0,200 Z" opacity="0.3"></path>
+                  <path d="M0,180 C250,130 400,220 700,160 C850,130 950,190 1000,170 L1000,200 L0,200 Z" opacity="0.5"></path>
+                  <circle cx="200" cy="125" r="4" fill="#F26522" opacity="0.8"></circle>
+                  <line x1="200" y1="125" x2="350" y2="160" stroke="#0A2A66" strokeWidth="1" opacity="0.5"></line>
+                  <circle cx="350" cy="160" r="3"></circle>
+                  <line x1="350" y1="160" x2="500" y2="150" stroke="#0A2A66" strokeWidth="1" opacity="0.5"></line>
+                  <circle cx="500" cy="150" r="5" fill="#F26522" opacity="0.8"></circle>
+                  <line x1="500" y1="150" x2="700" y2="130" stroke="#0A2A66" strokeWidth="1" opacity="0.5"></line>
+                  <circle cx="700" cy="130" r="3"></circle>
+                </svg>
               </div>
-              
+
               <div className="absolute bottom-4 w-full text-center text-[9px] text-gray-400 font-medium tracking-widest">
-                 REG NO: 363467/81/82 &nbsp; | &nbsp; PAN NO: 622327826
+                REG NO: 363467/81/82 &nbsp; | &nbsp; PAN NO: 622327826
               </div>
             </div>
           </div>

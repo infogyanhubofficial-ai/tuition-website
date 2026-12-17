@@ -73,7 +73,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   colorScheme: "light",
-  themeColor: "#f8fafc",
+  themeColor: "#F7F9FC",
 };
 
 export default function RootLayout({
@@ -99,7 +99,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className="light"
+      className={`${geistSans.variable} ${geistMono.variable} light`}
       style={{ colorScheme: "light" }}
       suppressHydrationWarning
     >
@@ -122,13 +122,13 @@ export default function RootLayout({
       </head>
 
     
-       <body
-  className={`${geistSans.variable} ${geistMono.variable} antialiased bg-slate-50 text-slate-900 min-h-screen flex flex-col overflow-x-hidden`}
->
-  <LayoutWrapper>
-    {children}
-  </LayoutWrapper>
-</body>
+      <body
+        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-[#F7F9FC] text-[#111827] min-h-screen flex flex-col overflow-x-clip`}
+      >
+        <LayoutWrapper>
+          {children}
+        </LayoutWrapper>
+      </body>
     </html>
   );
 }

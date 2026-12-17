@@ -610,118 +610,108 @@ function ModerationRequestCard({
   };
 
   return (
-    <div className="py-3.5 space-y-3">
-      {/* Header + Badges + Actions */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <p className="text-xs sm:text-sm font-bold text-[#1E293B] truncate">
-              {form.full_name || "Unnamed"} · {form.order_name || "No Course"}
-            </p>
-            {req.requestedBy && (
-              <span className="rounded bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA] px-1.5 py-0.5 text-[10px] font-bold">
-                Update Request · {req.requestedBy}
-              </span>
-            )}
-            {req.addedBy && (
-              <span className="rounded bg-[#EEF3FC] text-[#1B3B8B] border border-[#C8D7F5] px-1.5 py-0.5 text-[10px] font-bold">
-                Added by {req.addedBy}
-              </span>
-            )}
-            {hasLinkedRecord && (
-              <span
-                className={`rounded px-1.5 py-0.5 text-[10px] font-bold border ${
-                  isAlreadyConfirmed
-                    ? "bg-[#DCEEE6] text-[#1E8F6F] border-[#B7E1CD]"
-                    : "bg-[#FFF4EB] text-[#F37021] border-[#FFD8BA]"
-                }`}
-              >
-                {isAlreadyConfirmed
-                  ? "Confirmed"
-                  : "Unconfirmed"}
-              </span>
-            )}
-          </div>
+    <div className="py-4 space-y-3.5">
+      {/* Header + Badges */}
+      <div className="space-y-1.5 min-w-0">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <p className="text-sm font-bold text-[#111827] break-words">
+            {form.full_name || "Unnamed"} · {form.order_name || "No Course"}
+          </p>
+          {req.requestedBy && (
+            <span className="rounded bg-[#FFF4EB] text-[#B44209] border border-[#F5C29B] px-2 py-0.5 text-[11px] font-bold">
+              Update Request · {req.requestedBy}
+            </span>
+          )}
+          {req.addedBy && (
+            <span className="rounded bg-[#EEF4FD] text-[#12326B] border border-[#C8D7F5] px-2 py-0.5 text-[11px] font-bold">
+              Added by {req.addedBy}
+            </span>
+          )}
+          {hasLinkedRecord && (
+            <span
+              className={`rounded px-2 py-0.5 text-[11px] font-bold border ${
+                isAlreadyConfirmed
+                  ? "bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]"
+                  : "bg-[#FFF4EB] text-[#B44209] border-[#F5C29B]"
+              }`}
+            >
+              Admission: {isAlreadyConfirmed ? "Confirmed" : "Unconfirmed"}
+            </span>
+          )}
+        </div>
 
-          {req.changes.length > 0 && (
-            <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+        {req.changes.length > 0 && (
+          <div className="rounded-lg border border-[#F5C29B] bg-[#FFF8F2] p-2.5 space-y-1">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#B44209]">
+              Proposed changes ({req.changes.length})
+            </p>
+            <div className="flex flex-col gap-1">
               {req.changes.map((c, i) => (
-                <p key={i} className="text-[11px] text-[#334155]">
-                  <strong>{c.field}:</strong> {c.oldVal} →{" "}
-                  <span className="font-bold text-[#1B3B8B]">{c.newVal}</span>
+                <p key={i} className="text-xs text-[#1E293B] break-words">
+                  <span className="inline-block mr-1.5 rounded bg-[#B44209] text-white px-1.5 py-0.5 text-[10px] font-bold uppercase">
+                    Changed
+                  </span>
+                  <strong>{c.field}:</strong>{" "}
+                  <span className="text-[#5B6472] line-through">{c.oldVal}</span>{" "}
+                  →{" "}
+                  <span className="font-bold text-[#12326B]">{c.newVal}</span>
                 </p>
               ))}
             </div>
-          )}
+          </div>
+        )}
 
-          {req.reason && (
-            <p className="text-[11px] italic text-[#5A6A85]">
-              Reason: {req.reason}
+        {req.reason && (
+          <p className="text-xs italic text-[#5B6472] break-words">
+            Reason: {req.reason}
+          </p>
+        )}
+      </div>
+
+      {/* Stored Source Comparison */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        <div className="rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] p-3 text-xs text-[#1E293B] space-y-1 break-words">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#12326B]">
+            Original invoice
+          </p>
+          <p><span className="text-[#5B6472]">Learner:</span> <strong>{req.order.full_name}</strong></p>
+          <p><span className="text-[#5B6472]">Email:</span> {req.order.email || "No email"}</p>
+          <p><span className="text-[#5B6472]">Phone:</span> <span className="font-mono">{req.order.whatsapp_number}</span></p>
+          <p><span className="text-[#5B6472]">Order:</span> {req.order.order_name} · <span className="font-bold tabular-nums">NPR {req.order.locked_price}</span></p>
+          <p className="pt-1 border-t border-[#DCE3ED] font-semibold tabular-nums text-[#12326B]">
+            Verified: NPR {verified} · Pending review: NPR {pending}
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] p-3 text-xs text-[#1E293B] space-y-1 break-words">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#12326B]">
+            Linked booking &amp; history
+          </p>
+          {booking ? (
+            <>
+              <p><span className="text-[#5B6472]">Learner:</span> <strong>{booking.name}</strong></p>
+              <p><span className="text-[#5B6472]">Email:</span> {booking.email || "No email"}</p>
+              <p><span className="text-[#5B6472]">Phone:</span> <span className="font-mono">{booking.phone}</span></p>
+              <p><span className="text-[#5B6472]">Batch:</span> {req.order.linked_batch_no ?? "Unassigned"}</p>
+            </>
+          ) : (
+            <p className="text-[#5B6472]">No linked booking record.</p>
+          )}
+          <details open className="pt-1 border-t border-[#DCE3ED]">
+            <summary className="cursor-pointer font-semibold text-[#12326B]">
+              Reception notes and review history
+            </summary>
+            <p className="whitespace-pre-wrap break-words mt-1.5 text-[#334155]">
+              {deskSummary(req.order.notes || "")}
             </p>
-          )}
-        </div>
-
-        <div className="flex gap-1.5 shrink-0">
-          <button
-            type="button"
-            disabled={saving !== null}
-            onClick={() => handleAction(true)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1B3B8B] hover:bg-[#142B6F] text-white text-[11px] font-bold disabled:opacity-50"
-          >
-            {saving === "approve" && (
-              <Loader2 size={11} className="animate-spin" />
-            )}
-            {form.confirmation === "confirm" ? "Approve & Confirm"
-              : form.confirmation === "unconfirm" ? "Approve & Unconfirm" : "Approve & Save"}
-          </button>
-          <button
-            type="button"
-            disabled={saving !== null}
-            onClick={() => handleAction(false)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA] hover:bg-[#FFE6D1] text-[11px] font-bold disabled:opacity-50"
-          >
-            {saving === "decline" && (
-              <Loader2 size={11} className="animate-spin" />
-            )}
-            Decline details
-          </button>
+          </details>
         </div>
       </div>
 
-      <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700 space-y-1 break-words">
-        <p><strong>Original invoice</strong> · {req.order.full_name} · {req.order.email || "No email"} · {req.order.whatsapp_number} · {req.order.order_name} · Rs. {req.order.locked_price}</p>
-        {booking && <p><strong>Booking</strong> · {booking.name} · {booking.email || "No email"} · {booking.phone} · Batch {req.order.linked_batch_no ?? "unassigned"}</p>}
-        <p className="font-semibold">Verified Rs. {verified} · Pending Rs. {pending}</p>
-        <details open>
-          <summary className="cursor-pointer text-blue-900">Reception notes and review history</summary>
-          <p className="whitespace-pre-wrap mt-2">{deskSummary(req.order.notes || "")}</p>
-        </details>
-      </div>
-      <div className="flex flex-wrap items-center gap-3 text-xs">
-        <label className="font-semibold">Payment decision
-          <select className="ml-2 border rounded-lg p-2 bg-white" value={form.decision}
-            onChange={e => setForm(f => ({ ...f, decision: e.target.value as EditableOrderFields["decision"] }))}>
-            <option value="retain">Keep verified and pending amounts</option>
-            <option value="verify" disabled={!(pending > 0)}>Verify pending Rs. {pending}</option>
-            <option value="reject" disabled={!(pending > 0)}>Reject pending Rs. {pending}</option>
-            <option value="correct">Correct and verify total · clear pending</option>
-          </select>
-        </label>
-        {booking && <label className="font-semibold">Admission confirmation
-          <select className="ml-2 border rounded-lg p-2 bg-white" value={form.confirmation}
-            onChange={e => setForm(f => ({ ...f, confirmation: e.target.value as EditableOrderFields["confirmation"] }))}>
-            <option value="keep">Keep {isAlreadyConfirmed ? "confirmed" : "unconfirmed"}</option>
-            {isAlreadyConfirmed
-              ? <option value="unconfirm">Unconfirm admission</option>
-              : <option value="confirm">Confirm admission</option>}
-          </select>
-        </label>}
-        {req.patch.paid_amount != null && <p>Requested total Rs. {req.patch.paid_amount}. To accept it, choose correction and enter the final total.</p>}
-        <p>Declining details keeps confirmation unchanged and applies the selected payment decision.</p>
-      </div>
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 bg-[#F8FAFF] border border-[#DCE5F7] rounded-xl p-2.5">
-        <label className="space-y-0.5 min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+      {/* Editable Order Fields */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 bg-[#F7F9FC] border border-[#DCE3ED] rounded-xl p-3">
+        <label className="space-y-1 min-w-0">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
             Name
           </span>
           <input
@@ -730,12 +720,12 @@ function ModerationRequestCard({
             onChange={(e) =>
               setForm((f) => ({ ...f, full_name: e.target.value }))
             }
-            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#1B3B8B]"
+            className="w-full min-h-[40px] rounded-lg border border-[#DCE3ED] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111827] outline-none focus:border-[#12326B]"
           />
         </label>
 
-        <label className="space-y-0.5 min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+        <label className="space-y-1 min-w-0">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
             Number
           </span>
           <input
@@ -744,24 +734,24 @@ function ModerationRequestCard({
             onChange={(e) =>
               setForm((f) => ({ ...f, whatsapp_number: e.target.value }))
             }
-            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-mono font-semibold text-[#1B3B8B] outline-none focus:border-[#1B3B8B]"
+            className="w-full min-h-[40px] rounded-lg border border-[#DCE3ED] bg-white px-2.5 py-1.5 text-xs font-mono font-semibold text-[#12326B] outline-none focus:border-[#12326B]"
           />
         </label>
 
-        <label className="space-y-0.5 min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+        <label className="space-y-1 min-w-0">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
             Email
           </span>
           <input
             type="email"
             value={form.email}
             onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#1B3B8B]"
+            className="w-full min-h-[40px] rounded-lg border border-[#DCE3ED] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111827] outline-none focus:border-[#12326B]"
           />
         </label>
 
-        <label className="space-y-0.5 min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+        <label className="space-y-1 min-w-0">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
             Course / Order
           </span>
           <input
@@ -770,25 +760,25 @@ function ModerationRequestCard({
             onChange={(e) =>
               setForm((f) => ({ ...f, order_name: e.target.value }))
             }
-            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#1B3B8B]"
+            className="w-full min-h-[40px] rounded-lg border border-[#DCE3ED] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111827] outline-none focus:border-[#12326B]"
           />
         </label>
 
-        <label className="space-y-0.5 min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
+        <label className="space-y-1 min-w-0">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
             Batch No
           </span>
           <select value={form.batch_no}
             onChange={e => setForm(f => ({ ...f, batch_no: e.target.value }))}
-            className="w-full rounded-lg border bg-white px-2 py-1.5 text-xs">
+            className="w-full min-h-[40px] rounded-lg border border-[#DCE3ED] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111827]">
             <option value="" disabled>Select batch</option>
             {req.order.batches?.map(n => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
 
-        <label className="space-y-0.5 min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
-            Locked Fee
+        <label className="space-y-1 min-w-0">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
+            Locked Fee (NPR)
           </span>
           <input
             type="number"
@@ -797,13 +787,13 @@ function ModerationRequestCard({
             onChange={(e) =>
               setForm((f) => ({ ...f, locked_price: e.target.value }))
             }
-            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-bold tabular-nums text-[#1B3B8B] outline-none focus:border-[#1B3B8B]"
+            className="w-full min-h-[40px] rounded-lg border border-[#DCE3ED] bg-white px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#12326B] outline-none focus:border-[#12326B]"
           />
         </label>
 
-        <label className="space-y-0.5 min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
-            Verified total (Rs.)
+        <label className="space-y-1 min-w-0">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
+            Verified total (NPR)
           </span>
           <input
             type="number"
@@ -814,23 +804,98 @@ function ModerationRequestCard({
             onChange={(e) =>
               setForm((f) => ({ ...f, paid_amount: e.target.value }))
             }
-            className="w-full rounded-lg border border-[#DCE5F7] bg-white px-2 py-1.5 text-xs font-bold tabular-nums text-[#1E8F6F] outline-none focus:border-[#1B3B8B]"
+            className="w-full min-h-[40px] rounded-lg border border-[#DCE3ED] bg-white px-2.5 py-1.5 text-xs font-bold tabular-nums text-[#047857] outline-none focus:border-[#12326B] disabled:bg-[#F1F5F9]"
           />
         </label>
 
-        <div className="space-y-0.5 min-w-0">
-          <span className="block text-[9px] font-bold uppercase tracking-wider text-[#5A6A85]">
-            Remaining
+        <div className="space-y-1 min-w-0">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
+            Remaining balance
           </span>
           <div
-            className={`w-full rounded-lg border px-2 py-1.5 text-xs font-black tabular-nums ${
+            className={`w-full min-h-[40px] flex items-center rounded-lg border px-2.5 py-1.5 text-xs font-black tabular-nums ${
               remaining > 0
-                ? "bg-[#FFF4EB] border-[#FFD8BA] text-[#F37021]"
-                : "bg-[#DCEEE6] border-[#B7E1CD] text-[#1E8F6F]"
+                ? "bg-[#FFF4EB] border-[#F5C29B] text-[#B44209]"
+                : "bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]"
             }`}
           >
-            Rs.{remaining}
+            NPR {remaining}
           </div>
+        </div>
+      </div>
+
+      {/* Payment & Confirmation Decision BEFORE Approve/Decline */}
+      <div className="rounded-xl border border-[#DCE3ED] bg-white p-3 space-y-2.5 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label className="space-y-1 min-w-0">
+            <span className="block font-bold text-[#12326B]">Payment decision</span>
+            <select
+              className="w-full max-w-full min-w-0 min-h-[44px] border border-[#DCE3ED] rounded-lg px-2.5 py-2 bg-[#F7F9FC] text-xs font-semibold text-[#111827]"
+              value={form.decision}
+              onChange={e => setForm(f => ({ ...f, decision: e.target.value as EditableOrderFields["decision"] }))}
+            >
+              <option value="retain">Keep verified and pending amounts</option>
+              <option value="verify" disabled={!(pending > 0)}>Verify pending NPR {pending}</option>
+              <option value="reject" disabled={!(pending > 0)}>Reject pending NPR {pending}</option>
+              <option value="correct">Correct and verify total · clear pending</option>
+            </select>
+          </label>
+          {booking && (
+            <label className="space-y-1 min-w-0">
+              <span className="block font-bold text-[#12326B]">Admission confirmation</span>
+              <select
+                className="w-full max-w-full min-w-0 min-h-[44px] border border-[#DCE3ED] rounded-lg px-2.5 py-2 bg-[#F7F9FC] text-xs font-semibold text-[#111827]"
+                value={form.confirmation}
+                onChange={e => setForm(f => ({ ...f, confirmation: e.target.value as EditableOrderFields["confirmation"] }))}
+              >
+                <option value="keep">Keep {isAlreadyConfirmed ? "confirmed" : "unconfirmed"}</option>
+                {isAlreadyConfirmed
+                  ? <option value="unconfirm">Unconfirm admission</option>
+                  : <option value="confirm">Confirm admission</option>}
+              </select>
+            </label>
+          )}
+        </div>
+
+        {form.decision === "retain" && pending > 0 && (
+          <div role="alert" className="rounded-lg border border-[#F5C29B] bg-[#FFF4EB] px-3 py-2 text-xs text-[#9A3412] font-semibold">
+            Warning: Keeping pending NPR {pending} (verified NPR {verified}) while declining details leaves an unverified payment on this invoice and blocks archival until reviewed.
+          </div>
+        )}
+
+        {req.patch.paid_amount != null && (
+          <p className="text-[#12326B] font-semibold">
+            Requested total: NPR {req.patch.paid_amount}. To accept it, choose correction and enter the final total.
+          </p>
+        )}
+        <p className="text-[#5B6472]">
+          Declining details keeps admission confirmation unchanged and applies the selected payment decision.
+        </p>
+
+        <div className="flex flex-wrap gap-2 pt-2 border-t border-[#EBF0FA]">
+          <button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => handleAction(true)}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-lg bg-[#12326B] hover:bg-[#0C2350] text-white text-xs font-bold disabled:opacity-50"
+          >
+            {saving === "approve" && (
+              <Loader2 size={13} className="animate-spin" />
+            )}
+            {form.confirmation === "confirm" ? "Approve & Confirm"
+              : form.confirmation === "unconfirm" ? "Approve & Unconfirm" : "Approve & Save"}
+          </button>
+          <button
+            type="button"
+            disabled={saving !== null}
+            onClick={() => handleAction(false)}
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-lg bg-[#FFF4EB] text-[#B44209] border border-[#F5C29B] hover:bg-[#FFE6D1] text-xs font-bold disabled:opacity-50"
+          >
+            {saving === "decline" && (
+              <Loader2 size={13} className="animate-spin" />
+            )}
+            Decline details
+          </button>
         </div>
       </div>
     </div>
@@ -857,14 +922,14 @@ function SidebarBtn({
   return (
     <button
       onClick={onClick}
-      className={`w-full flex items-center gap-4 px-5 py-3.5 rounded-lg text-sm font-bold transition-all relative ${
+      className={`w-full flex items-center gap-3.5 min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-bold transition-all relative ${
         active
-          ? "bg-white/[0.06] text-white"
-          : `hover:bg-white/[0.04] ${color || "text-[#9C9788]"}`
+          ? "bg-white/12 text-white"
+          : `hover:bg-white/[0.06] ${color || "text-slate-300"}`
       }`}
     >
       {active && (
-        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[#B8862E] rounded-r" />
+        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[#F26B1D] rounded-r" />
       )}
       {icon} <span>{label}</span>
     </button>
@@ -891,9 +956,9 @@ function SectionHeader({
             {eyebrow}
           </span>
         </div>
-        <h2 className="text-lg sm:text-2xl md:text-3xl font-sans font-extrabold text-[#1B3B8B] tracking-tight pt-0.5">
+        <h1 className="text-lg sm:text-2xl md:text-3xl font-sans font-extrabold text-[#12326B] tracking-tight pt-0.5">
           {title}
-        </h2>
+        </h1>
         {subtitle && (
           <p className="text-[#5A6A85] font-medium text-xs sm:text-sm">{subtitle}</p>
         )}
@@ -1110,26 +1175,30 @@ function LeadListDrawer({
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
+              type="button"
               onClick={handleCopyCsv}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#F37021] hover:bg-[#D95E14] px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#F26B1D] hover:bg-[#D95E14] min-h-[44px] px-3 py-2 text-xs font-bold text-white"
             >
               {copiedCsv ? <Check size={13} /> : <Copy size={13} />}
               {copiedCsv ? "Copied!" : "Copy CSV"}
             </button>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-white/15"
+              aria-label={`Close ${title} drawer`}
+              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg hover:bg-white/15"
             >
               <X size={18} />
             </button>
           </div>
         </div>
 
-        <div className="px-4 py-2.5 bg-[#F8FAFF] border-b border-[#DCE5F7] flex flex-wrap items-center gap-2">
+        <div className="px-4 py-2.5 bg-[#F7F9FC] border-b border-[#DCE3ED] flex flex-wrap items-center gap-2 min-w-0">
           <select
+            aria-label="Filter drawer leads by course"
             value={drawerCourse}
             onChange={(e) => setDrawerCourse(e.target.value)}
-            className="flex-1 min-w-[160px] rounded-xl border border-[#DCE5F7] bg-white px-3 py-2 text-xs font-bold text-[#1B3B8B] outline-none focus:border-[#F37021]"
+            className="w-full sm:flex-1 max-w-full min-w-0 min-h-[44px] rounded-xl border border-[#DCE3ED] bg-white px-3 py-2 text-xs font-bold text-[#12326B] outline-none focus:border-[#F26B1D] truncate"
           >
             <option value="all">All Courses</option>
             {courses.map((c) => (
@@ -1139,8 +1208,9 @@ function LeadListDrawer({
             ))}
           </select>
           <button
+            type="button"
             onClick={() => setSortDir((d) => (d === "desc" ? "asc" : "desc"))}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE5F7] bg-white px-3 py-2 text-xs font-bold text-[#1B3B8B] hover:bg-[#EEF3FC]"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl border border-[#DCE3ED] bg-white px-3 py-2 text-xs font-bold text-[#12326B] hover:bg-[#EEF4FD]"
           >
             {sortDir === "desc" ? <ArrowDown size={13} /> : <ArrowUp size={13} />}
             Last Log ({sortDir === "desc" ? "Newest" : "Oldest"})
@@ -1149,48 +1219,53 @@ function LeadListDrawer({
 
         <div className="flex-1 overflow-y-auto divide-y divide-[#EBF0FA] p-3 sm:p-4">
           {filteredSorted.length === 0 ? (
-            <p className="text-center text-xs sm:text-sm text-[#5A6A85] py-12">
+            <p className="text-center text-xs sm:text-sm text-[#5B6472] py-12">
               No leads match this filter.
             </p>
           ) : (
             filteredSorted.map((l) => {
               const latest = latestNoteOf(l);
               return (
-                <div key={l.id} className="py-3 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs sm:text-sm font-bold text-[#1E293B] truncate">
+                <div key={l.id} className="py-3 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs sm:text-sm font-bold text-[#111827] break-words">
                       {l.name || "Unnamed"}{" "}
-                      <span className="font-mono text-xs text-[#1B3B8B]">
+                      <span className="font-mono text-xs text-[#12326B]">
                         · {l.phone_number || "—"}
                       </span>
                     </p>
-                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-[#EEF3FC] text-[#1B3B8B] border border-[#C8D7F5] shrink-0">
-                      {l.lead_status || "new"}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#EEF4FD] text-[#12326B] border border-[#C8D7F5]">
+                        Status: {l.lead_status || "new"}
+                      </span>
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
+                        l.priority === "high"
+                          ? "bg-[#FFF4EB] text-[#B44209] border-[#F5C29B]"
+                          : "bg-[#F7F9FC] text-[#5B6472] border-[#DCE3ED]"
+                      }`}>
+                        Priority: {l.priority || "normal"}
+                      </span>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-[#5A6A85]">
+                  <p className="text-xs text-[#5B6472] break-words">
                     Course:{" "}
                     {l.course_id
                       ? courseMap.get(l.course_id) || `#${l.course_id}`
                       : "—"}{" "}
-                    · Priority:{" "}
-                    <strong className="text-[#F37021]">
-                      {l.priority || "normal"}
-                    </strong>{" "}
                     · Follow-up:{" "}
                     {l.follow_up_date
                       ? formatBsDate(l.follow_up_date)
                       : "Not set"}
                   </p>
                   {latest ? (
-                    <p className="text-xs text-[#334155] bg-[#F8FAFF] border border-[#EBF0FA] rounded-lg px-2.5 py-1.5">
+                    <p className="text-xs text-[#334155] bg-[#F7F9FC] border border-[#DCE3ED] rounded-lg px-2.5 py-2 whitespace-pre-wrap break-words">
                       “{latest.note}”{" "}
-                      <span className="text-[10px] text-[#64748B]">
-                        ({formatBsDateTime(latest.created_at)})
+                      <span className="block text-[11px] text-[#5B6472] mt-1">
+                        {formatBsDateTime(latest.created_at)}
                       </span>
                     </p>
                   ) : (
-                    <p className="text-[11px] italic text-[#64748B]">
+                    <p className="text-xs italic text-[#5B6472]">
                       No call notes logged
                     </p>
                   )}
@@ -2118,187 +2193,136 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         title="CRM Admin Dashboard"
         subtitle="Nepali calendar analytics, contacted status, requests & duplicates."
         action={
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B3B8B] hover:bg-[#142B6F] px-3 py-2 sm:px-4 sm:py-2.5 text-xs font-bold text-white shadow-2xs"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#12326B] hover:bg-[#0C2350] min-h-[44px] px-3.5 py-2 text-xs font-bold text-white shadow-2xs"
             >
-              <Download size={13} className="text-[#F37021]" />
+              <Download size={14} className="text-[#F26B1D]" />
               <span>Export ({rangedLeads.length})</span>
             </button>
             <button
+              type="button"
               onClick={fetchAll}
-              className="inline-flex items-center justify-center rounded-xl border border-[#DCE5F7] bg-white p-2 sm:p-2.5 text-xs font-bold text-[#1B3B8B] shadow-2xs hover:bg-[#EEF3FC]"
-              title="Refresh"
+              aria-label="Refresh CRM data"
+              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl border border-[#DCE3ED] bg-white p-2 text-xs font-bold text-[#12326B] shadow-2xs hover:bg-[#EEF4FD]"
+              title="Refresh CRM data"
             >
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+              <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
             </button>
           </div>
         }
       />
 
       {/* TOP FILTER BAR (NEPALI CALENDAR RANGES) */}
-      <div className="sticky top-0 z-20 rounded-xl sm:rounded-2xl border border-[#DCE5F7] bg-white/95 backdrop-blur p-2.5 sm:p-4 shadow-2xs flex flex-wrap items-center gap-2 sm:gap-3">
-        <select
-          value={rangePreset}
-          onChange={(e) => setRangePreset(e.target.value as RangePreset)}
-          className="rounded-xl border border-[#FFD8BA] bg-[#FFF4EB] px-2.5 py-2 text-xs font-black text-[#1B3B8B] outline-none focus:border-[#F37021]"
-        >
-          <option value="today">
-            Today ({formatBsDate(new Date().toISOString())})
-          </option>
-          <option value="yesterday">Yesterday</option>
-          <option value="15d">Last 15 Days</option>
-          <option value="this_month">This Month ({thisMonthName})</option>
-          <option value="last_month">Last Month ({lastMonthName})</option>
-          <option value="90d">Last 90 Days</option>
-          <option value="all">All Time</option>
-        </select>
+      <div className="sticky top-0 z-20 rounded-xl sm:rounded-2xl border border-[#DCE3ED] bg-white/95 backdrop-blur p-3 sm:p-4 shadow-2xs space-y-2.5 min-w-0">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5 min-w-0">
+          <div className="min-w-0">
+            <label htmlFor="crm-range-select" className="block text-[11px] font-bold text-[#5B6472] mb-1">
+              Activity date range (BS)
+            </label>
+            <select
+              id="crm-range-select"
+              value={rangePreset}
+              onChange={(e) => setRangePreset(e.target.value as RangePreset)}
+              className="w-full max-w-full min-w-0 min-h-[44px] rounded-xl border border-[#F5C29B] bg-[#FFF4EB] px-2.5 py-2 text-xs font-bold text-[#12326B] outline-none focus:border-[#F26B1D] truncate"
+            >
+              <option value="today">
+                Today ({formatBsDate(new Date().toISOString())})
+              </option>
+              <option value="yesterday">Yesterday</option>
+              <option value="15d">Last 15 Days</option>
+              <option value="this_month">This Month ({thisMonthName})</option>
+              <option value="last_month">Last Month ({lastMonthName})</option>
+              <option value="90d">Last 90 Days</option>
+              <option value="all">All Time</option>
+            </select>
+          </div>
 
-        <select
-          value={courseFilter}
-          onChange={(e) => setCourseFilter(e.target.value)}
-          className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] px-2.5 py-2 text-xs font-bold text-[#1B3B8B] outline-none focus:border-[#1B3B8B]"
-        >
-          <option value="all">All Courses</option>
-          {courses.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+          <div className="min-w-0">
+            <label htmlFor="crm-course-select" className="block text-[11px] font-bold text-[#5B6472] mb-1">
+              Course filter
+            </label>
+            <select
+              id="crm-course-select"
+              value={courseFilter}
+              onChange={(e) => setCourseFilter(e.target.value)}
+              className="w-full max-w-full min-w-0 min-h-[44px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-2.5 py-2 text-xs font-bold text-[#12326B] outline-none focus:border-[#12326B] truncate"
+            >
+              <option value="all">All Courses</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] px-2.5 py-2 text-xs font-bold text-[#1B3B8B] outline-none focus:border-[#1B3B8B]"
-        >
-          <option value="all">All Statuses</option>
-          <option value="new">New</option>
-          <option value="contacted">Contacted</option>
-          <option value="follow_up">Follow-up</option>
-          <option value="interested">Interested</option>
-          <option value="not_interested">Not Interested</option>
-          <option value="enrolled">Enrolled</option>
-        </select>
+          <div className="min-w-0">
+            <label htmlFor="crm-status-select" className="block text-[11px] font-bold text-[#5B6472] mb-1">
+              Lead status
+            </label>
+            <select
+              id="crm-status-select"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full max-w-full min-w-0 min-h-[44px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-2.5 py-2 text-xs font-bold text-[#12326B] outline-none focus:border-[#12326B] truncate"
+            >
+              <option value="all">All Statuses</option>
+              <option value="new">New</option>
+              <option value="contacted">Contacted</option>
+              <option value="follow_up">Follow-up</option>
+              <option value="interested">Interested</option>
+              <option value="not_interested">Not Interested</option>
+              <option value="enrolled">Enrolled</option>
+            </select>
+          </div>
 
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search all leads (name or phone)…"
-          className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] px-3 py-2 text-xs font-semibold text-[#1E293B] outline-none focus:border-[#1B3B8B] min-w-[180px]"
-        />
+          <div className="min-w-0">
+            <label htmlFor="crm-search-input" className="block text-[11px] font-bold text-[#5B6472] mb-1">
+              Search all history (name or phone)
+            </label>
+            <input
+              id="crm-search-input"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Name or phone…"
+              className="w-full max-w-full min-w-0 min-h-[44px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-2 text-sm sm:text-xs font-semibold text-[#111827] outline-none focus:border-[#12326B]"
+            />
+          </div>
+        </div>
 
-        <span className="ml-auto text-[10px] sm:text-[11px] font-bold text-[#5A6A85] tabular-nums whitespace-nowrap">
-          {debouncedSearch
-            ? `Search: "${debouncedSearch}" (All History)`
-            : bounds.isAll
-            ? "All Time"
-            : `${formatBsDate(bounds.start)} → ${formatBsDate(bounds.end)}`}
-        </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#EBF0FA] text-xs">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            {debouncedSearch ? (
+              <span className="inline-flex items-center rounded-md bg-[#FFF4EB] border border-[#F5C29B] px-2.5 py-1 text-xs font-bold text-[#B44209] break-words">
+                Search scope: All history for &ldquo;{debouncedSearch}&rdquo; (overrides date range)
+              </span>
+            ) : (
+              <span className="inline-flex items-center rounded-md bg-[#EEF4FD] border border-[#C8D7F5] px-2.5 py-1 text-xs font-semibold text-[#12326B] tabular-nums">
+                Activity window:{" "}
+                {bounds.isAll
+                  ? "All Time"
+                  : `${formatBsDate(bounds.start)} → ${formatBsDate(bounds.end)}`}
+              </span>
+            )}
+            {courseFilter !== "all" && (
+              <span className="inline-flex items-center rounded-md bg-[#F7F9FC] border border-[#DCE3ED] px-2.5 py-1 text-xs font-semibold text-[#111827] break-words">
+                Selected course: {courseMap.get(Number(courseFilter)) || `#${courseFilter}`}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* 7 KPI CARDS — ALTERNATING GYANHUB BLUE (#1B3B8B) & ORANGE (#F37021) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-        <KpiCard
-          icon={PhoneCall}
-          label="Leads Contacted"
-          value={kpi.contactedLeads.length}
-          delta={kpi.contactedDelta}
-          subline="≥1 note in range"
-          accent="#1B3B8B"
-          iconBg="bg-[#EEF3FC] text-[#1B3B8B]"
-          onClick={() =>
-            setDrawerState({ title: "Leads Contacted", leads: kpi.contactedLeads })
-          }
-        />
-        <KpiCard
-          icon={MessageSquareText}
-          label="Calls Logged"
-          value={kpi.callsCount}
-          delta={kpi.callsDelta}
-          subline="Notes in range"
-          accent="#F37021"
-          iconBg="bg-[#FFF4EB] text-[#F37021]"
-          onClick={() =>
-            setDrawerState({
-              title: "Leads Called in Range",
-              leads: kpi.contactedLeads,
-            })
-          }
-        />
-        <KpiCard
-          icon={Flame}
-          label="High Priority"
-          value={kpi.highLeads.length}
-          delta={kpi.highDelta}
-          subline="High priority in range"
-          accent="#F37021"
-          iconBg="bg-[#FFF4EB] text-[#F37021]"
-          onClick={() =>
-            setDrawerState({ title: "High Priority Leads", leads: kpi.highLeads })
-          }
-        />
-        <KpiCard
-          icon={Star}
-          label="Interested"
-          value={kpi.interestedLeads.length}
-          delta={kpi.interestedDelta}
-          subline="Interested in range"
-          accent="#1B3B8B"
-          iconBg="bg-[#EEF3FC] text-[#1B3B8B]"
-          onClick={() =>
-            setDrawerState({
-              title: "Interested Leads",
-              leads: kpi.interestedLeads,
-            })
-          }
-        />
-        <KpiCard
-          icon={CalendarClock}
-          label="Follow-ups"
-          value={kpi.followUpsInRange.length}
-          subline="Scheduled in range"
-          accent="#1B3B8B"
-          iconBg="bg-[#EEF3FC] text-[#1B3B8B]"
-          onClick={() =>
-            setDrawerState({
-              title: "Follow-ups in Range",
-              leads: kpi.followUpsInRange,
-            })
-          }
-        />
-        <KpiCard
-          icon={UserCheck}
-          label="Enrolled"
-          value={kpi.enrolledLeads.length}
-          delta={kpi.enrolledDelta}
-          subline="Enrolled in range"
-          accent="#1E8F6F"
-          iconBg="bg-[#DCEEE6] text-[#1E8F6F]"
-          onClick={() =>
-            setDrawerState({ title: "Enrolled Leads", leads: kpi.enrolledLeads })
-          }
-        />
-        <KpiCard
-          icon={UserPlus}
-          label="Untouched New"
-          value={kpi.untouchedNew.length}
-          subline="Never called"
-          accent="#F37021"
-          iconBg="bg-[#FFF4EB] text-[#F37021]"
-          onClick={() =>
-            setDrawerState({
-              title: "Untouched New Leads",
-              leads: kpi.untouchedNew,
-            })
-          }
-        />
-      </div>
-
-      {/* SECTION TABS */}
-      <div className="flex gap-1 sm:gap-2 border-b border-[#DCE5F7] overflow-x-auto">
+      {/* SECTION TABS — PLACED BEFORE KPI CARDS & CHARTS FOR IMMEDIATE QUEUE ACCESS */}
+      <div
+        role="tablist"
+        aria-label="CRM workspace sections"
+        className="flex flex-wrap gap-1.5 sm:gap-2 border-b border-[#DCE3ED] pb-2"
+      >
         {(
           [
             { id: "overview", label: "Insights" },
@@ -2315,11 +2339,14 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         ).map((t) => (
           <button
             key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === t.id}
             onClick={() => setActiveTab(t.id)}
-            className={`px-3 sm:px-4 py-2 sm:py-2.5 text-xs font-bold border-b-2 whitespace-nowrap transition-colors ${
+            className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold transition-colors border ${
               activeTab === t.id
-                ? "border-[#F37021] text-[#1B3B8B]"
-                : "border-transparent text-[#5A6A85] hover:text-[#1B3B8B]"
+                ? "bg-[#12326B] text-white border-[#12326B]"
+                : "bg-white text-[#5B6472] border-[#DCE3ED] hover:text-[#12326B] hover:bg-[#EEF4FD]"
             }`}
           >
             {t.label}
@@ -2327,7 +2354,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         ))}
       </div>
 
-      {/* TAB 1: INSIGHTS */}
+      {/* TAB 1: INSIGHTS (KPIs + CHARTS) */}
       {activeTab === "commission" && (
         <CommissionDashboard
           registrar
@@ -2337,7 +2364,106 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         />
       )}
       {activeTab === "overview" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+        <div className="space-y-4 sm:space-y-5">
+          {/* 7 KPI CARDS */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+            <KpiCard
+              icon={PhoneCall}
+              label="Leads Contacted"
+              value={kpi.contactedLeads.length}
+              delta={kpi.contactedDelta}
+              subline="≥1 note in range"
+              accent="#12326B"
+              iconBg="bg-[#EEF4FD] text-[#12326B]"
+              onClick={() =>
+                setDrawerState({ title: "Leads Contacted", leads: kpi.contactedLeads })
+              }
+            />
+            <KpiCard
+              icon={MessageSquareText}
+              label="Calls Logged"
+              value={kpi.callsCount}
+              delta={kpi.callsDelta}
+              subline="Notes in range"
+              accent="#F26B1D"
+              iconBg="bg-[#FFF4EB] text-[#B44209]"
+              onClick={() =>
+                setDrawerState({
+                  title: "Leads Called in Range",
+                  leads: kpi.contactedLeads,
+                })
+              }
+            />
+            <KpiCard
+              icon={Flame}
+              label="High Priority"
+              value={kpi.highLeads.length}
+              delta={kpi.highDelta}
+              subline="High priority in range"
+              accent="#F26B1D"
+              iconBg="bg-[#FFF4EB] text-[#B44209]"
+              onClick={() =>
+                setDrawerState({ title: "High Priority Leads", leads: kpi.highLeads })
+              }
+            />
+            <KpiCard
+              icon={Star}
+              label="Interested"
+              value={kpi.interestedLeads.length}
+              delta={kpi.interestedDelta}
+              subline="Interested in range"
+              accent="#12326B"
+              iconBg="bg-[#EEF4FD] text-[#12326B]"
+              onClick={() =>
+                setDrawerState({
+                  title: "Interested Leads",
+                  leads: kpi.interestedLeads,
+                })
+              }
+            />
+            <KpiCard
+              icon={CalendarClock}
+              label="Follow-ups"
+              value={kpi.followUpsInRange.length}
+              subline="Scheduled in range"
+              accent="#12326B"
+              iconBg="bg-[#EEF4FD] text-[#12326B]"
+              onClick={() =>
+                setDrawerState({
+                  title: "Follow-ups in Range",
+                  leads: kpi.followUpsInRange,
+                })
+              }
+            />
+            <KpiCard
+              icon={UserCheck}
+              label="Enrolled"
+              value={kpi.enrolledLeads.length}
+              delta={kpi.enrolledDelta}
+              subline="Enrolled in range"
+              accent="#047857"
+              iconBg="bg-[#ECFDF5] text-[#047857]"
+              onClick={() =>
+                setDrawerState({ title: "Enrolled Leads", leads: kpi.enrolledLeads })
+              }
+            />
+            <KpiCard
+              icon={UserPlus}
+              label="Untouched New"
+              value={kpi.untouchedNew.length}
+              subline="Never called"
+              accent="#F26B1D"
+              iconBg="bg-[#FFF4EB] text-[#B44209]"
+              onClick={() =>
+                setDrawerState({
+                  title: "Untouched New Leads",
+                  leads: kpi.untouchedNew,
+                })
+              }
+            />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
           <div className="rounded-xl sm:rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#1B3B8B] bg-white p-3.5 sm:p-5 space-y-4 shadow-2xs min-w-0">
             <div>
               <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B]">
@@ -2387,11 +2513,16 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
             </div>
           </div>
 
-          <div className="rounded-xl sm:rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#F37021] bg-white p-3.5 sm:p-5 shadow-2xs min-w-0">
-            <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B] mb-0.5">
-              Calls by Hour (Kathmandu)
-            </h3>
-            <p className="text-[11px] sm:text-xs text-[#5A6A85] mb-3 sm:mb-4">
+          <div className="rounded-xl sm:rounded-2xl border border-[#DCE3ED] border-t-4 border-t-[#F26B1D] bg-white p-3.5 sm:p-5 shadow-2xs min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <h3 className="font-sans text-sm sm:text-base font-bold text-[#12326B]">
+                Calls by Hour
+              </h3>
+              <span className="inline-flex items-center rounded-md bg-[#EEF4FD] border border-[#C8D7F5] px-2 py-0.5 text-[11px] font-bold text-[#12326B]">
+                Asia/Kathmandu (NPT)
+              </span>
+            </div>
+            <p className="text-xs text-[#5B6472] mb-3 sm:mb-4">
               {insights.totalRangeNotes} call notes logged in selected range
             </p>
             <div className="grid grid-cols-6 sm:grid-cols-12 gap-1 sm:gap-1.5">
@@ -2400,22 +2531,23 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                 return (
                   <div
                     key={h}
-                    title={`${h}:00 — ${cnt} calls`}
-                    className="rounded-lg p-1.5 sm:p-2 text-center border border-[#DCE5F7]"
+                    title={`${h}:00 NPT — ${cnt} calls`}
+                    className="rounded-lg p-1.5 sm:p-2 text-center border border-[#DCE3ED]"
                     style={{
                       backgroundColor:
                         cnt === 0
-                          ? "#F8FAFF"
-                          : `rgba(27, 59, 139, ${0.18 + intensity * 0.8})`,
-                      color: intensity > 0.5 ? "#FFFFFF" : "#1B3B8B",
+                          ? "#F7F9FC"
+                          : `rgba(18, 50, 107, ${0.18 + intensity * 0.8})`,
+                      color: intensity > 0.5 ? "#FFFFFF" : "#12326B",
                     }}
                   >
-                    <p className="text-[9px] font-bold opacity-75">{h}h</p>
+                    <p className="text-[10px] font-bold opacity-80">{h}h</p>
                     <p className="text-xs font-black tabular-nums">{cnt}</p>
                   </div>
                 );
               })}
             </div>
+          </div>
           </div>
         </div>
       )}
@@ -2460,11 +2592,12 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                   Filter by status, priority, and course in selected range.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1.5 sm:gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full lg:w-auto min-w-0">
                 <select
+                  aria-label="Filter moderation leads by status"
                   value={modStatus}
                   onChange={(e) => setModStatus(e.target.value)}
-                  className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] px-2.5 py-1.5 sm:py-2 text-xs font-bold text-[#1B3B8B]"
+                  className="w-full max-w-full min-w-0 min-h-[44px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-2.5 py-2 text-xs font-bold text-[#12326B] truncate"
                 >
                   <option value="all">All Statuses</option>
                   <option value="interested">Interested</option>
@@ -2475,9 +2608,10 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                   <option value="new">New</option>
                 </select>
                 <select
+                  aria-label="Filter moderation leads by priority"
                   value={modPriority}
                   onChange={(e) => setModPriority(e.target.value)}
-                  className="rounded-xl border border-[#FFD8BA] bg-[#FFF4EB] px-2.5 py-1.5 sm:py-2 text-xs font-bold text-[#F37021]"
+                  className="w-full max-w-full min-w-0 min-h-[44px] rounded-xl border border-[#F5C29B] bg-[#FFF4EB] px-2.5 py-2 text-xs font-bold text-[#B44209] truncate"
                 >
                   <option value="all">All Priorities</option>
                   <option value="high">High Priority</option>
@@ -2485,9 +2619,10 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                   <option value="low">Low Priority</option>
                 </select>
                 <select
+                  aria-label="Filter moderation leads by course"
                   value={modCourse}
                   onChange={(e) => setModCourse(e.target.value)}
-                  className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] px-2.5 py-1.5 sm:py-2 text-xs font-bold text-[#1B3B8B]"
+                  className="w-full max-w-full min-w-0 min-h-[44px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-2.5 py-2 text-xs font-bold text-[#12326B] truncate"
                 >
                   <option value="all">All Courses</option>
                   {courses.map((c) => (
@@ -2505,15 +2640,17 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                 return (
                   <div
                     key={l.id}
-                    className="py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2"
+                    className="py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2"
                   >
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                        <span className="font-mono text-xs sm:text-sm font-black text-[#1B3B8B]">
+                    <div className="space-y-1.5 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs sm:text-sm font-black text-[#12326B]">
                           {l.phone_number || "—"}
                         </span>
                         {l.phone_number && (
                           <button
+                            type="button"
+                            aria-label={`Copy phone ${l.phone_number} for ${l.name || "lead"}`}
                             onClick={() => {
                               navigator.clipboard.writeText(
                                 l.phone_number || ""
@@ -2521,33 +2658,35 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                               setCopiedId(l.id);
                               setTimeout(() => setCopiedId(null), 1500);
                             }}
-                            className="inline-flex items-center gap-1 rounded-md bg-[#EEF3FC] border border-[#C8D7F5] px-2 py-0.5 text-[10px] font-bold text-[#1B3B8B] hover:bg-[#DCE5F7]"
+                            className="inline-flex items-center gap-1 rounded-md bg-[#EEF4FD] border border-[#C8D7F5] min-h-[36px] px-2.5 py-1 text-xs font-bold text-[#12326B] hover:bg-[#DCE5F7]"
                           >
                             {copiedId === l.id ? (
-                              <Check size={10} />
+                              <Check size={12} />
                             ) : (
-                              <Copy size={10} />
+                              <Copy size={12} />
                             )}
                             {copiedId === l.id ? "Copied" : "Copy"}
                           </button>
                         )}
-                        <span className="text-xs font-bold text-[#1E293B]">
+                        <span className="text-xs sm:text-sm font-bold text-[#111827] break-words">
                           {l.name || "Unnamed"}
                         </span>
-                        <span className="rounded bg-[#EEF3FC] text-[#1B3B8B] border border-[#C8D7F5] px-1.5 py-0.5 text-[9px] font-black uppercase">
-                          {l.lead_status || "new"}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-[#EEF4FD] text-[#12326B] border border-[#C8D7F5] px-2 py-0.5 text-[11px] font-bold">
+                          Status: {l.lead_status || "new"}
                         </span>
                         <span
-                          className={`rounded px-1.5 py-0.5 text-[9px] font-black uppercase ${
+                          className={`rounded px-2 py-0.5 text-[11px] font-bold border ${
                             l.priority === "high"
-                              ? "bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA]"
-                              : "bg-[#F8FAFF] text-[#5A6A85] border border-[#DCE5F7]"
+                              ? "bg-[#FFF4EB] text-[#B44209] border-[#F5C29B]"
+                              : "bg-[#F7F9FC] text-[#5B6472] border-[#DCE3ED]"
                           }`}
                         >
-                          {l.priority || "normal"}
+                          Priority: {l.priority || "normal"}
                         </span>
                       </div>
-                      <p className="text-[10px] sm:text-[11px] text-[#5A6A85] truncate">
+                      <p className="text-xs text-[#5B6472] break-words">
                         Course:{" "}
                         {l.course_id
                           ? courseMap.get(l.course_id) || `#${l.course_id}`
@@ -2558,7 +2697,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                         )}
                       </p>
                       {latest && (
-                        <p className="text-[11px] sm:text-xs text-[#334155] bg-[#F8FAFF] border border-[#EBF0FA] rounded-lg px-2.5 py-1.5">
+                        <p className="text-xs text-[#334155] bg-[#F7F9FC] border border-[#DCE3ED] rounded-lg px-2.5 py-2 whitespace-pre-wrap break-words">
                           {latest.note}
                         </p>
                       )}
@@ -2578,68 +2717,80 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
 
       {/* TAB 3: DUPLICATE REVIEW */}
       {activeTab === "duplicates" && (
-        <div className="rounded-xl sm:rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#F37021] bg-white p-3.5 sm:p-5 space-y-4 shadow-2xs min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="min-w-0">
-              <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B]">
-                Duplicate Review ({duplicates.length})
-              </h3>
-              <p className="text-[11px] sm:text-xs text-[#5A6A85]">
-                CRM leads already enrolled. Deleting removes only from{" "}
-                <code>crm_leads</code>.
+        <div className="rounded-xl sm:rounded-2xl border border-[#DCE3ED] border-t-4 border-t-[#F26B1D] bg-white p-3.5 sm:p-5 space-y-4 shadow-2xs min-w-0">
+          <div className="min-w-0">
+            <h3 className="font-sans text-sm sm:text-base font-bold text-[#12326B]">
+              Duplicate Review ({duplicates.length})
+            </h3>
+            <p className="text-xs text-[#5B6472]">
+              CRM leads already matched to an online enrollment or physical lead.
+            </p>
+          </div>
+
+          {/* Mobile Stacked Cards */}
+          <div className="md:hidden space-y-2.5">
+            {duplicates.length === 0 ? (
+              <p className="py-8 text-center text-xs text-[#5B6472]">
+                No duplicate leads found.
               </p>
-            </div>
-            {duplicates.length > 0 && (
-              <button
-                onClick={handleDeleteAllDuplicates}
-                disabled={deletingDups}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#F37021] hover:bg-[#D95E14] px-3.5 py-2 text-xs font-bold text-white shadow-2xs disabled:opacity-50"
-              >
-                {deletingDups ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <Trash2 size={13} />
-                )}
-                Delete All ({duplicates.length})
-              </button>
+            ) : (
+              duplicates.map((d) => (
+                <div key={d.lead.id} className="rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-3 space-y-1.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold text-[#111827] break-words">{d.lead.name || "Unnamed"}</p>
+                    <span className="rounded bg-[#FFF4EB] text-[#B44209] border border-[#F5C29B] px-2 py-0.5 text-[11px] font-bold">
+                      Source: {d.matchedIn === "enrollments_v2" ? "Online" : "Physical"}
+                    </span>
+                  </div>
+                  <p className="font-mono font-bold text-[#12326B]">{d.lead.phone_number}</p>
+                  <p className="text-[#334155] break-words"><span className="text-[#5B6472]">Course:</span> {d.matchedCourse}</p>
+                  <p className="text-[#334155]"><span className="text-[#5B6472]">Batch:</span> {d.matchedBatch} · <span className="text-[#5B6472]">Status:</span> {d.lead.lead_status || "new"}</p>
+                </div>
+              ))
             )}
           </div>
 
-          <div className="rounded-lg border border-[#DCE5F7] overflow-hidden w-full">
-            <table className="w-full table-fixed text-[10px] sm:text-xs text-left">
+          {/* Desktop Contained Table */}
+          <div
+            className="hidden md:block gh-table-region rounded-lg border border-[#DCE3ED]"
+            tabIndex={0}
+            role="region"
+            aria-label="Duplicate CRM leads"
+          >
+            <table className="w-full min-w-[680px] text-xs text-left">
               <thead>
-                <tr className="border-b border-[#DCE5F7] bg-[#EEF3FC] text-[#1B3B8B] uppercase text-[8px] sm:text-[10px] font-bold">
-                  <th className="w-[20%] px-2 py-2">Lead</th>
-                  <th className="w-[18%] px-1.5 py-2">Phone</th>
-                  <th className="w-[20%] px-1.5 py-2">Course</th>
-                  <th className="w-[18%] px-1.5 py-2">Batch</th>
-                  <th className="w-[12%] px-1.5 py-2">Source</th>
-                  <th className="w-[12%] px-1.5 py-2">Status</th>
+                <tr className="border-b border-[#DCE3ED] bg-[#EEF4FD] text-[#12326B] uppercase text-[11px] font-bold">
+                  <th scope="col" className="px-3 py-2.5">Lead</th>
+                  <th scope="col" className="px-3 py-2.5">Phone</th>
+                  <th scope="col" className="px-3 py-2.5">Course</th>
+                  <th scope="col" className="px-3 py-2.5">Batch</th>
+                  <th scope="col" className="px-3 py-2.5">Source</th>
+                  <th scope="col" className="px-3 py-2.5">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EBF0FA]">
                 {duplicates.map((d) => (
-                  <tr key={d.lead.id} className="hover:bg-[#F5F8FF]">
-                    <td className="px-2 py-2 font-bold text-[#1E293B] truncate">
+                  <tr key={d.lead.id} className="hover:bg-[#F7F9FC]">
+                    <td className="px-3 py-2.5 font-bold text-[#111827]">
                       {d.lead.name || "Unnamed"}
                     </td>
-                    <td className="px-1.5 py-2 font-mono text-[#1B3B8B] truncate">
+                    <td className="px-3 py-2.5 font-mono text-[#12326B]">
                       {d.lead.phone_number}
                     </td>
-                    <td className="px-1.5 py-2 font-bold truncate">
+                    <td className="px-3 py-2.5 font-semibold">
                       {d.matchedCourse}
                     </td>
-                    <td className="px-1.5 py-2 text-[#1B3B8B] font-semibold truncate">
+                    <td className="px-3 py-2.5 text-[#12326B] font-semibold">
                       {d.matchedBatch}
                     </td>
-                    <td className="px-1.5 py-2 truncate">
-                      <span className="rounded bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA] px-1.5 py-0.5 text-[9px] font-bold">
+                    <td className="px-3 py-2.5">
+                      <span className="rounded bg-[#FFF4EB] text-[#B44209] border border-[#F5C29B] px-2 py-0.5 text-[11px] font-bold">
                         {d.matchedIn === "enrollments_v2"
                           ? "Online"
                           : "Physical"}
                       </span>
                     </td>
-                    <td className="px-1.5 py-2 uppercase text-[9px] font-black truncate">
+                    <td className="px-3 py-2.5 font-bold text-[#334155]">
                       {d.lead.lead_status || "new"}
                     </td>
                   </tr>
@@ -2648,7 +2799,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                   <tr>
                     <td
                       colSpan={6}
-                      className="py-8 text-center text-xs text-[#5A6A85]"
+                      className="py-8 text-center text-xs text-[#5B6472]"
                     >
                       No duplicate leads found.
                     </td>
@@ -2657,6 +2808,34 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
               </tbody>
             </table>
           </div>
+
+          {/* Isolated Danger Zone */}
+          {duplicates.length > 0 && (
+            <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#991B1B]">
+                  Bulk removal danger zone
+                </p>
+                <p className="text-xs text-[#7F1D1D]">
+                  Permanently deletes {duplicates.length} duplicate row{duplicates.length === 1 ? "" : "s"} from{" "}
+                  <code className="font-mono font-bold">crm_leads</code> only. Online enrollments and physical leads remain untouched.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDeleteAllDuplicates}
+                disabled={deletingDups}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] px-4 py-2 text-xs font-bold text-white shadow-2xs disabled:opacity-50 shrink-0"
+              >
+                {deletingDups ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Trash2 size={14} />
+                )}
+                Delete All ({duplicates.length})
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -2770,52 +2949,65 @@ export default function CeoCrmPage() {
 
   if (loadingAuth) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] text-[#B8862E]">
-        <Loader2 className="animate-spin" size={36} />
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0D2350] text-white">
+        <Loader2 className="animate-spin" size={32} />
       </div>
     );
   }
 
   if (!isUnlocked) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4">
-        <div className="bg-[#F6F3EC] p-6 sm:p-8 rounded-2xl shadow-2xl max-w-sm w-full relative border border-[#E6E0D2]">
-          <div className="absolute -top-8 left-1/2 -translate-x-1/2 h-14 w-14 bg-[#B8862E] rounded-full flex items-center justify-center border-4 border-[#14161F]">
-            <Lock className="text-white" size={22} />
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#F0F4FA] px-4 py-8 overflow-y-auto">
+        <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-lg max-w-sm w-full border border-[#DCE3ED]">
+          <div className="mx-auto mb-4 h-12 w-12 bg-[#12326B] rounded-xl flex items-center justify-center">
+            <Lock className="text-white" size={20} />
           </div>
-          <p className="text-center text-[10px] font-bold uppercase tracking-[0.25em] text-[#B8862E] mt-6">
-            Registrar Access
+          <p className="text-center text-xs font-bold uppercase tracking-[0.18em] text-[#B44209]">
+            GyanHub Staff Operations
           </p>
-          <h2 className="text-xl sm:text-2xl font-serif font-bold text-center text-[#14161F] mt-1 mb-6">
-            Admin Sign In
-          </h2>
+          <h1 className="text-xl sm:text-2xl font-bold text-center text-[#111827] mt-1 mb-5">
+            CRM Workspace Sign In
+          </h1>
           <form onSubmit={handleLogin} className="space-y-3.5">
-            <input
-              type="text"
-required
-autoComplete="username"
-value={username}
-onChange={(e) => setUsername(e.target.value)}
-placeholder="Username"
-              className="w-full bg-white p-3 rounded-lg border border-[#E6E0D2] font-bold text-xs sm:text-sm"
-            />
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
-              className="w-full bg-white p-3 rounded-lg border border-[#E6E0D2] font-bold text-xs sm:text-sm"
-            />
+            <div>
+              <label htmlFor="crm-auth-user" className="block text-xs font-bold text-[#12326B] mb-1">
+                Username
+              </label>
+              <input
+                id="crm-auth-user"
+                type="text"
+                required
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Username"
+                className="w-full min-h-[48px] bg-[#F7F9FC] px-3.5 py-2.5 rounded-lg border border-[#DCE3ED] font-semibold text-base sm:text-sm text-[#111827]"
+              />
+            </div>
+            <div>
+              <label htmlFor="crm-auth-pass" className="block text-xs font-bold text-[#12326B] mb-1">
+                Password
+              </label>
+              <input
+                id="crm-auth-pass"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                className="w-full min-h-[48px] bg-[#F7F9FC] px-3.5 py-2.5 rounded-lg border border-[#DCE3ED] font-semibold text-base sm:text-sm text-[#111827]"
+              />
+            </div>
             {authError && (
-              <p className="text-[#B23B3B] text-xs font-bold text-center">
+              <p role="alert" className="text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2 text-xs font-bold text-center">
                 {authError}
               </p>
             )}
             <button
               type="submit"
               disabled={signingIn}
-              className="w-full bg-[#14161F] text-white font-bold py-3 rounded-lg shadow-lg text-xs sm:text-sm"
+              className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] text-white font-bold py-3 rounded-lg text-sm disabled:opacity-60"
             >
               {signingIn ? "Signing in..." : "Unlock CRM"}
             </button>
@@ -2872,12 +3064,14 @@ placeholder="Username"
   ];
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#F4F7FC] text-[#1E293B] font-sans flex flex-col md:flex-row overflow-hidden">
-      <div className="md:hidden flex items-center justify-between bg-[#14161F] text-white px-3.5 py-2.5 shrink-0">
-        <span className="font-serif font-bold text-sm">The Registrar</span>
+    <div className="fixed inset-0 z-[9999] bg-[#F7F9FC] text-[#111827] font-sans flex flex-col md:flex-row overflow-hidden">
+      <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-3.5 py-2 shrink-0">
+        <span className="font-bold text-sm tracking-tight">GyanHub Operations · CRM</span>
         <button
+          type="button"
           onClick={() => setIsSidebarOpen(true)}
-          className="text-[#B4AF9F] p-1"
+          aria-label="Open staff navigation menu"
+          className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] text-white/90 hover:text-white rounded-lg hover:bg-white/10"
         >
           <Menu size={20} />
         </button>
@@ -2896,25 +3090,26 @@ placeholder="Username"
       </AnimatePresence>
 
       <aside
-        className={`fixed md:relative z-50 transform transition-transform duration-300 w-64 md:w-72 bg-[#14161F] text-[#B4AF9F] flex flex-col h-full border-r border-black/30 shrink-0 ${
+        aria-label="Staff workspace navigation"
+        className={`fixed md:relative z-50 transform transition-transform duration-200 w-64 md:w-72 bg-[#0D2350] text-slate-200 flex flex-col h-full border-r border-white/10 shrink-0 ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
-        <div className="p-6 sm:p-8 flex items-center gap-3.5">
-          <div className="h-10 w-10 rounded-lg bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-base">
+        <div className="p-6 flex items-center gap-3.5 border-b border-white/10">
+          <div className="h-10 w-10 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-extrabold text-sm">
             GH
           </div>
           <div>
-            <p className="text-base sm:text-lg font-serif font-bold text-white leading-tight">
-              The Registrar
+            <p className="text-base font-bold text-white leading-tight">
+              GyanHub Operations
             </p>
-            <p className="text-[9px] uppercase font-bold tracking-[0.22em] text-[#B8862E]">
+            <p className="text-[11px] uppercase font-bold tracking-[0.14em] text-[#FFB082]">
               Admin Ledger
             </p>
           </div>
         </div>
 
-        <nav className="flex-1 px-3 sm:px-4 space-y-1 mt-2">
+        <nav className="flex-1 px-3 space-y-1 mt-3 overflow-y-auto">
           {navItems.map((item) => (
             <SidebarBtn
               key={item.key}
@@ -2929,19 +3124,19 @@ placeholder="Username"
           ))}
         </nav>
 
-        <div className="p-3 sm:p-4 border-t border-white/10">
+        <div className="p-3 border-t border-white/10">
           <SidebarBtn
             icon={<LogOut size={16} />}
             label="Sign Out"
-            color="text-[#C97B6B] hover:bg-[#B23B3B]/10"
+            color="text-[#FCA5A5] hover:bg-white/10"
             onClick={handleLogout}
           />
         </div>
       </aside>
 
-      <main className="flex-1 p-2.5 sm:p-6 lg:p-10 h-full overflow-y-auto overflow-x-hidden min-w-0 bg-gradient-to-b from-[#EEF3FC]/70 via-[#F4F7FC] to-[#FFF9F4]/60">
+      <div className="flex-1 p-3 sm:p-6 lg:p-8 h-full overflow-y-auto overflow-x-hidden min-w-0 bg-[#F7F9FC]">
         <CrmAdminManager supabase={supabase} />
-      </main>
+      </div>
     </div>
   );
 }

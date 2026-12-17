@@ -1,30 +1,30 @@
 "use client";
 import React from "react";
 import Link from "next/link";
-import { CheckCircle, X, Clock, PlayCircle, Star, BookOpen, User, Activity, Calendar, ExternalLink, Sparkles } from "lucide-react";
+import { CheckCircle, X, Clock, PlayCircle, ExternalLink } from "lucide-react";
 
 // --- 1. DESIGN TOKENS ---
 export const tokens = {
   radius: {
-    card: "rounded-2xl",
-    button: "rounded-xl",
-    badge: "rounded-lg",
+    card: "rounded-xl",
+    button: "rounded-lg",
+    badge: "rounded-md",
   },
   padding: {
     small: "p-4 sm:p-5",
     main: "p-4 sm:p-6",
-    hero: "p-6 sm:p-8 md:p-10",
+    hero: "p-6 sm:p-8",
   },
   shadow: {
-    card: "shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-slate-200/60 bg-gradient-to-b from-white to-slate-50/40",
-    hover: "hover:shadow-[0_15px_35px_rgba(30,58,138,0.06)] hover:-translate-y-1 hover:border-blue-500/30 transition-all duration-300 ease-in-out",
+    card: "shadow-[0_1px_2px_rgba(18,50,107,0.05)] border border-[#DCE3ED] bg-white",
+    hover: "hover:border-[#2563C9]/50 transition-colors duration-150",
   },
   colors: {
-    primary: "blue-700",
-    accent: "orange-500",
+    primary: "[#12326B]",
+    accent: "[#F26B1D]",
     surface: "bg-white",
-    background: "bg-[#F8FAFC]",
-  }
+    background: "bg-[#F7F9FC]",
+  },
 };
 
 // --- 2. TYPES ---
@@ -84,93 +84,163 @@ export interface GlobalRecording {
 
 export function StatusBadge({ status }: { status: string }) {
   const st = status.toLowerCase();
-  const isAccepted = st === 'accepted' || st === 'verified';
-  const isRejected = st === 'rejected';
-  
+  const isAccepted = st === "accepted" || st === "verified";
+  const isRejected = st === "rejected";
+
   const colorMap = {
-    bg: isAccepted ? 'bg-emerald-50 border-emerald-200' : isRejected ? 'bg-red-50 border-red-200' : 'bg-slate-100 border-slate-200',
-    text: isAccepted ? 'text-emerald-700' : isRejected ? 'text-red-700' : 'text-slate-700',
-    icon: isAccepted ? CheckCircle : isRejected ? X : Clock
+    bg: isAccepted
+      ? "bg-[#DCFCE7] border-[#BBF7D0]"
+      : isRejected
+      ? "bg-[#FEE2E2] border-[#FECACA]"
+      : "bg-[#EEF4FD] border-[#DCE3ED]",
+    text: isAccepted
+      ? "text-[#166534]"
+      : isRejected
+      ? "text-[#991B1B]"
+      : "text-[#12326B]",
+    icon: isAccepted ? CheckCircle : isRejected ? X : Clock,
   };
 
   const Icon = colorMap.icon;
 
   return (
-    <div className={`flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 ${colorMap.bg} ${colorMap.text} border ${tokens.radius.badge} w-fit shadow-sm`}>
-      <Icon size={10} className="sm:w-3 sm:h-3" />
-      <span className="text-[10px] sm:text-xs font-bold capitalize tracking-wide">{status}</span>
-    </div>
+    <span
+      className={`inline-flex w-fit items-center gap-1.5 border px-2.5 py-1 ${colorMap.bg} ${colorMap.text} ${tokens.radius.badge}`}
+    >
+      <Icon size={12} aria-hidden="true" />
+      <span className="text-xs font-semibold capitalize">{status}</span>
+    </span>
   );
 }
 
 export function AvatarDisplay({ name, url }: { name: string; url?: string }) {
-  if (url) return <img src={url} className={`h-10 w-10 sm:h-12 sm:w-12 ${tokens.radius.badge} object-cover border border-slate-200 shadow-sm`} alt={name} />;
+  if (url) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={url}
+        className={`h-10 w-10 shrink-0 border border-[#DCE3ED] object-cover sm:h-11 sm:w-11 ${tokens.radius.badge}`}
+        alt={name}
+      />
+    );
+  }
   return (
-    <div className={`h-10 w-10 sm:h-12 sm:w-12 ${tokens.radius.badge} bg-gradient-to-br from-blue-700 to-blue-900 flex items-center justify-center text-white font-extrabold text-base sm:text-lg shrink-0 shadow-sm`}>
-      {name?.charAt(0) || 'T'}
+    <div
+      className={`flex h-10 w-10 shrink-0 items-center justify-center bg-[#12326B] text-base font-bold text-white sm:h-11 sm:w-11 ${tokens.radius.badge}`}
+      aria-hidden="true"
+    >
+      {name?.charAt(0).toUpperCase() || "G"}
     </div>
   );
 }
 
 export function SkeletonLoader() {
   return (
-    <div className="p-4 sm:p-8 md:p-10 animate-pulse w-full relative z-10">
-      <div className={`bg-slate-200/60 ${tokens.radius.card} h-40 sm:h-48 mb-6 sm:mb-10`}></div>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 mb-6 sm:mb-10">
-        <div className={`lg:col-span-5 h-48 sm:h-64 bg-slate-200/60 ${tokens.radius.card}`}></div>
-        <div className={`lg:col-span-7 h-48 sm:h-64 bg-slate-200/60 ${tokens.radius.card}`}></div>
+    <div className="w-full animate-pulse p-4 sm:p-6">
+      <div className={`mb-6 h-40 bg-[#E6ECF5] ${tokens.radius.card}`} />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className={`h-56 bg-[#E6ECF5] lg:col-span-5 ${tokens.radius.card}`} />
+        <div className={`h-56 bg-[#E6ECF5] lg:col-span-7 ${tokens.radius.card}`} />
       </div>
     </div>
   );
 }
 
-export function StatCard({ label, value, icon }: any) {
+export function StatCard({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: React.ReactNode;
+  icon?: React.ReactNode;
+}) {
   return (
-    <div className={`bg-gradient-to-br from-white to-slate-50/80 p-5 sm:p-6 ${tokens.radius.card} flex items-center justify-between h-full ${tokens.shadow.card} relative overflow-hidden group border-t-4 border-t-transparent hover:border-t-blue-600 transition-all`}>
-      <div className="absolute top-0 right-0 w-24 h-24 sm:w-32 sm:h-32 bg-blue-500/5 rounded-full blur-2xl -mr-8 -mt-8 sm:-mr-10 sm:-mt-10 pointer-events-none transition-all group-hover:bg-blue-500/10"></div>
-      <div className="relative z-10 flex flex-col">
-        <p className="text-[9px] sm:text-[10px] font-extrabold text-slate-400 uppercase tracking-widest mb-1 sm:mb-2">{label}</p>
-        <p className="text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-slate-800">{value}</p>
+    <div
+      className={`flex h-full items-center justify-between gap-4 p-5 ${tokens.radius.card} ${tokens.shadow.card}`}
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#5B6472]">
+          {label}
+        </p>
+        <p className="gh-num mt-1.5 text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">
+          {value}
+        </p>
       </div>
-      <div className={`p-3 sm:p-4 bg-slate-50 text-slate-400 ${tokens.radius.button} border border-slate-100 relative z-10 shrink-0 group-hover:bg-blue-50 group-hover:text-blue-700 group-hover:scale-110 transition-all shadow-sm`}>{icon}</div>
+      {icon && (
+        <div
+          className={`shrink-0 border border-[#DCE3ED] bg-[#F7F9FC] p-3 text-[#12326B] ${tokens.radius.button}`}
+        >
+          {icon}
+        </div>
+      )}
     </div>
   );
 }
 
-export function RecommendedRecordingsBox({ recordings, router }: { recordings: GlobalRecording[], router: any }) {
+export function RecommendedRecordingsBox({
+  recordings,
+  router,
+}: {
+  recordings: GlobalRecording[];
+  router: { push: (href: string) => void };
+}) {
   if (!recordings || recordings.length === 0) return null;
   return (
-    <div className={`bg-gradient-to-br from-white to-slate-50/50 border border-slate-200/60 ${tokens.radius.card} p-5 sm:p-6 ${tokens.shadow.card} flex flex-col gap-4 group hover:border-t-blue-600 transition-colors`}>
-      <div className="flex items-center justify-between">
-        <h3 className="text-[10px] sm:text-[11px] font-extrabold text-slate-500 uppercase tracking-widest flex items-center gap-1.5 sm:gap-2">
-          <PlayCircle size={14} className="text-blue-600 sm:w-4 sm:h-4" /> Top Recordings
+    <div className={`flex flex-col gap-4 p-5 ${tokens.radius.card} ${tokens.shadow.card}`}>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#5B6472]">
+          <PlayCircle size={15} className="text-[#12326B]" aria-hidden="true" />
+          Recorded courses
         </h3>
-        <Link href="/recording" className="text-[9px] sm:text-[10px] font-extrabold uppercase text-blue-700 hover:underline flex items-center gap-1 tracking-wide">
-          See All <ExternalLink size={12} className="sm:w-[14px] sm:h-[14px]"/>
+        <Link
+          href="/recording"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563C9] hover:underline"
+        >
+          View all <ExternalLink size={12} aria-hidden="true" />
         </Link>
       </div>
-      <div className="flex flex-col gap-2 sm:gap-3">
-        {recordings.map(r => {
-          const finalPrice = r.discount > 0 ? Math.round(r.standard_fee * (1 - r.discount / 100)) : r.standard_fee;
-          const hoursNum = r.course_hours?.toString().match(/\d+/) ? r.course_hours.toString().match(/\d+/)?.[0] : r.course_hours;
-          const displayHours = hoursNum ? `${hoursNum}+ hrs` : 'N/A';
+      <div className="flex flex-col gap-2.5">
+        {recordings.map((r) => {
+          const finalPrice =
+            r.discount > 0
+              ? Math.round(r.standard_fee * (1 - r.discount / 100))
+              : r.standard_fee;
+          const hoursMatch = r.course_hours?.toString().match(/\d+/);
+          const displayHours = hoursMatch ? `${hoursMatch[0]} hrs` : r.course_hours || "Self-paced";
           return (
-            <div key={r.id} onClick={() => router.push(`/recording/${encodeURIComponent(r.course_name)}`)} className={`flex items-center justify-between p-2.5 sm:p-3 bg-white border border-slate-100 ${tokens.radius.badge} shadow-sm hover:shadow-md hover:border-blue-200 hover:-translate-y-0.5 transition-all cursor-pointer`}>
-              <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => router.push(`/recording/${encodeURIComponent(r.course_name)}`)}
+              className={`flex min-h-[48px] w-full items-center justify-between gap-3 border border-[#DCE3ED] bg-[#F7F9FC] p-3 text-left transition-colors hover:border-[#2563C9] hover:bg-white ${tokens.radius.button}`}
+            >
+              <div className="flex min-w-0 items-center gap-3">
                 {r.cover_pic_url ? (
-                  <img src={r.cover_pic_url} className={`w-10 h-10 sm:w-12 sm:h-12 ${tokens.radius.badge} object-cover border border-slate-100`} alt={r.course_name} />
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={r.cover_pic_url}
+                    className={`h-10 w-10 shrink-0 border border-[#DCE3ED] object-cover ${tokens.radius.badge}`}
+                    alt={r.course_name}
+                  />
                 ) : (
-                  <div className={`w-10 h-10 sm:w-12 sm:h-12 ${tokens.radius.badge} bg-blue-50 flex items-center justify-center border border-blue-100`}>
-                    <PlayCircle size={18} className="text-blue-400 sm:w-5 sm:h-5" />
+                  <div
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center border border-[#DCE3ED] bg-[#EEF4FD] text-[#12326B] ${tokens.radius.badge}`}
+                  >
+                    <PlayCircle size={18} aria-hidden="true" />
                   </div>
                 )}
-                <div className="flex flex-col">
-                  <p className="text-xs sm:text-sm font-bold text-slate-800 line-clamp-1 group-hover:text-blue-700 transition-colors">{r.course_name}</p>
-                  <p className="text-[10px] sm:text-xs font-semibold text-slate-500 flex items-center gap-1 mt-0.5"><Clock size={10} /> {displayHours}</p>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[#111827]">{r.course_name}</p>
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-[#5B6472]">
+                    <Clock size={11} aria-hidden="true" /> {displayHours}
+                  </p>
                 </div>
               </div>
-              <p className="text-xs sm:text-sm font-bold text-slate-800 shrink-0 bg-slate-50 px-2 py-1 sm:px-2.5 sm:py-1 rounded-md border border-slate-200">Rs. {finalPrice}</p>
-            </div>
+              <span className="gh-num shrink-0 rounded-md border border-[#DCE3ED] bg-white px-2.5 py-1 text-xs font-bold text-[#12326B]">
+                NPR {finalPrice.toLocaleString("en-NP")}
+              </span>
+            </button>
           );
         })}
       </div>

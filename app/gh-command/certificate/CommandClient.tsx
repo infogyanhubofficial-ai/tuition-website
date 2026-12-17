@@ -689,22 +689,22 @@ function IssueCertificateModal({
 
           <div className="grid gap-5 lg:grid-cols-3">
             <div className="lg:col-span-2 space-y-4">
-              <label className="flex h-40 sm:h-44 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#B9CCF0] bg-white transition hover:bg-[#F5F8FF] hover:border-[#F37021] px-4 text-center">
-                <Upload size={28} className="text-[#1B3B8B]" />
-                <p className="mt-2.5 text-xs sm:text-sm font-bold text-[#1B3B8B]">
-                  Click to upload CSV (any size)
+              <label className="flex h-40 sm:h-44 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#B9CCF0] bg-white transition hover:bg-[#F7F9FC] hover:border-[#F26B1D] focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-[#12326B] px-4 text-center">
+                <Upload size={28} className="text-[#12326B]" />
+                <p className="mt-2.5 text-xs sm:text-sm font-bold text-[#12326B]">
+                  Click or press Enter to upload CSV (any size)
                 </p>
-                <p className="text-[11px] text-[#5A6A85] mt-0.5">
-                  Required: name, email, syllabus_id, issue_date
+                <p className="text-xs text-[#5B6472] mt-0.5 font-mono">
+                  Columns: name, email, syllabus_id, issue_date (YYYY-MM-DD)
                 </p>
                 {fileName && (
-                  <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[#F37021] px-3 py-1 text-xs font-bold text-white">
+                  <div className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-[#F26B1D] px-3 py-1 text-xs font-bold text-white">
                     <FileText size={12} /> {fileName}
                   </div>
                 )}
                 <input
                   type="file"
-                  className="hidden"
+                  className="sr-only"
                   accept=".csv"
                   onChange={handleFileUpload}
                   disabled={isUploading}
@@ -712,47 +712,70 @@ function IssueCertificateModal({
               </label>
 
               <div className="flex items-center gap-3">
-                <div className="h-px bg-[#DCE5F7] flex-1" />
-                <span className="text-[11px] text-[#5A6A85] font-bold uppercase">
+                <div className="h-px bg-[#DCE3ED] flex-1" />
+                <span className="text-xs text-[#5B6472] font-bold uppercase">
                   Or Paste CSV Text
                 </span>
-                <div className="h-px bg-[#DCE5F7] flex-1" />
+                <div className="h-px bg-[#DCE3ED] flex-1" />
               </div>
 
-              <div className="rounded-2xl border border-[#DCE5F7] bg-white p-3.5 sm:p-4 shadow-2xs">
+              <div className="rounded-2xl border border-[#DCE3ED] bg-white p-3.5 sm:p-4 shadow-2xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="cert-modal-csv" className="text-xs font-bold text-[#12326B]">
+                    CSV text · Expected header:{" "}
+                    <code className="font-mono text-[11px] bg-[#EEF4FD] px-1.5 py-0.5 rounded">
+                      name,email,syllabus_id,issue_date (YYYY-MM-DD)
+                    </code>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={clearAll}
+                    disabled={
+                      isUploading ||
+                      (!rows.length &&
+                        !createdCertificates.length &&
+                        !csvText &&
+                        !fileName)
+                    }
+                    className="min-h-[36px] rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-1 text-xs font-bold text-[#B91C1C] transition hover:bg-[#FEE2E2] disabled:opacity-40"
+                  >
+                    Clear draft
+                  </button>
+                </div>
                 <textarea
+                  id="cert-modal-csv"
                   value={csvText}
                   onChange={(e) => setCsvText(e.target.value)}
                   placeholder={`name,email,syllabus_id,issue_date\nNischal Poudel,npoudel967@gmail.com,101,2026-11-24`}
-                  className="w-full h-32 rounded-xl border border-[#DCE5F7] bg-[#FAFBFD] p-3 text-xs outline-none focus:border-[#1B3B8B] resize-none font-mono text-[#1E293B]"
+                  className="w-full h-32 rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-3 text-xs outline-none focus:border-[#12326B] resize-none font-mono text-[#111827] whitespace-pre overflow-x-auto"
                   disabled={isUploading}
                 />
                 <button
                   type="button"
                   onClick={handleTextSubmit}
                   disabled={isUploading || !csvText.trim()}
-                  className="mt-2.5 w-full rounded-xl bg-[#EEF3FC] px-4 py-2 text-xs font-bold text-[#1B3B8B] transition hover:bg-[#DCE5F7] disabled:opacity-50"
+                  className="w-full min-h-[44px] rounded-xl bg-[#EEF4FD] border border-[#C8D7F5] px-4 py-2 text-xs font-bold text-[#12326B] transition hover:bg-[#DCE5F7] disabled:opacity-50"
                 >
                   Parse CSV Text
                 </button>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-[#DCE5F7] border-t-4 border-t-[#F37021] bg-white p-4 sm:p-5 shadow-2xs h-fit">
-              <h4 className="mb-3.5 font-sans font-extrabold text-sm text-[#1B3B8B]">
+            <div className="rounded-2xl border border-[#DCE3ED] border-t-4 border-t-[#F26B1D] bg-white p-4 sm:p-5 shadow-2xs h-fit">
+              <h4 className="mb-3.5 font-sans font-extrabold text-sm text-[#12326B]">
                 Issuance Summary
               </h4>
-              <div className="space-y-2.5 text-xs sm:text-sm">
+              <div className="space-y-2.5 text-xs sm:text-sm tabular-nums">
                 <div className="flex justify-between">
-                  <span className="text-[#5A6A85] font-semibold">Total</span>
-                  <b className="font-mono text-[#1B3B8B]">{rows.length}</b>
+                  <span className="text-[#5B6472] font-semibold">Parsed rows</span>
+                  <b className="font-mono text-[#12326B]">{rows.length}</b>
                 </div>
-                <div className="flex justify-between text-[#1E8F6F]">
-                  <span className="font-semibold">Valid</span>
+                <div className="flex justify-between text-[#047857]">
+                  <span className="font-semibold">Valid (ready to issue)</span>
                   <b className="font-mono">{validRows.length}</b>
                 </div>
-                <div className="flex justify-between text-[#B23B3B]">
-                  <span className="font-semibold">Errors</span>
+                <div className="flex justify-between text-[#B91C1C]">
+                  <span className="font-semibold">Invalid (excluded)</span>
                   <b className="font-mono">{invalidRows.length}</b>
                 </div>
               </div>
@@ -761,7 +784,7 @@ function IssueCertificateModal({
                 type="button"
                 onClick={handleSubmit}
                 disabled={isUploading || validRows.length === 0}
-                className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#F37021] hover:bg-[#D95E14] py-2.5 sm:py-3 text-xs sm:text-sm font-bold text-white disabled:opacity-50 transition shadow-2xs"
+                className="mt-5 flex w-full min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#12326B] hover:bg-[#0C2350] py-2.5 sm:py-3 text-xs sm:text-sm font-bold text-white disabled:opacity-50 transition shadow-2xs"
               >
                 {isUploading ? (
                   <Loader2 className="animate-spin" size={16} />
@@ -770,79 +793,86 @@ function IssueCertificateModal({
                 )}
                 {isUploading
                   ? batchProgress
-                    ? `Batch ${batchProgress.done}/${batchProgress.total}...`
-                    : "Generating..."
-                  : `Generate (${validRows.length})`}
+                    ? `Issuing batch ${batchProgress.done} of ${batchProgress.total}...`
+                    : "Issuing certificates..."
+                  : `Generate for ${validRows.length} valid row${validRows.length === 1 ? "" : "s"}`}
               </button>
-
-              <button
-                type="button"
-                onClick={clearAll}
-                disabled={
-                  isUploading ||
-                  (!rows.length &&
-                    !createdCertificates.length &&
-                    !csvText &&
-                    !fileName)
-                }
-                className="mt-2.5 w-full rounded-xl border border-[#DCE5F7] bg-white py-2.5 text-xs sm:text-sm font-bold text-[#5A6A85] transition hover:bg-[#F8FAFF] disabled:opacity-50"
-              >
-                Clear All
-              </button>
+              {invalidRows.length > 0 && (
+                <p className="mt-2 text-xs font-semibold text-[#B91C1C] text-center">
+                  {invalidRows.length} invalid row{invalidRows.length === 1 ? "" : "s"} will be excluded until fixed.
+                </p>
+              )}
             </div>
           </div>
 
           {rows.length > 0 && (
-            <div className="overflow-hidden rounded-2xl border border-[#DCE5F7] bg-white shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 sm:p-4 bg-[#F8FAFF] border-b border-[#DCE5F7]">
-                <div className="flex items-center gap-2">
-                  <h4 className="font-sans font-bold text-xs sm:text-sm text-[#1B3B8B]">
-                    CSV Preview ({rows.length} rows)
-                  </h4>
-                  <span className="text-[11px] bg-[#EEF3FC] text-[#1B3B8B] px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1">
-                    <Edit3 size={11} /> Editable Cells
-                  </span>
+            <div className="overflow-hidden rounded-2xl border border-[#DCE3ED] bg-white shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 sm:p-4 bg-[#EEF4FD] border-b border-[#DCE3ED]">
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="font-sans font-bold text-sm text-[#12326B]">
+                      Validation Preview — Not Yet Issued ({rows.length} rows)
+                    </h4>
+                    <span className="text-xs bg-white text-[#12326B] border border-[#C8D7F5] px-2 py-0.5 rounded font-bold inline-flex items-center gap-1">
+                      <Edit3 size={11} /> Editable cells
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#5B6472]">
+                    Legend: <strong>Valid</strong> = ready to issue · <strong>! Invalid</strong> = needs correction before issuing.
+                  </p>
                 </div>
                 {invalidRows.length > 0 && (
                   <button
                     type="button"
                     onClick={downloadErrors}
-                    className="flex items-center gap-1.5 text-xs font-bold text-[#B23B3B] hover:underline"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FEE2E2]"
                   >
-                    <Download size={13} /> Export Errors
+                    <Download size={13} /> Export {invalidRows.length} invalid row{invalidRows.length === 1 ? "" : "s"} (CSV)
                   </button>
                 )}
               </div>
 
-              <div className="overflow-x-auto max-h-80 overflow-y-auto">
-                <table className="w-full text-xs sm:text-sm">
-                  <thead className="bg-[#EEF3FC] text-[10px] uppercase text-[#1B3B8B] font-bold sticky top-0 z-10">
+              <div
+                className="gh-table-region max-h-80 overflow-y-auto"
+                tabIndex={0}
+                role="region"
+                aria-label="CSV validation preview table"
+              >
+                <table className="w-full min-w-[780px] text-xs sm:text-sm">
+                  <thead className="bg-[#F7F9FC] text-[11px] uppercase text-[#12326B] font-bold sticky top-0 z-10 border-b border-[#DCE3ED]">
                     <tr>
-                      <th className="p-2.5 text-left">Status</th>
-                      <th className="p-2.5 text-left">Name</th>
-                      <th className="p-2.5 text-left">Email</th>
-                      <th className="p-2.5 text-left">Syllabus ID</th>
-                      <th className="p-2.5 text-left">Issue Date</th>
-                      <th className="p-2.5 text-left">Errors</th>
-                      <th className="p-2.5 text-right">Action</th>
+                      <th scope="col" className="p-2.5 text-left">Row &amp; Status</th>
+                      <th scope="col" className="p-2.5 text-left">Name</th>
+                      <th scope="col" className="p-2.5 text-left">Email</th>
+                      <th scope="col" className="p-2.5 text-left">Syllabus ID</th>
+                      <th scope="col" className="p-2.5 text-left">Issue Date (YYYY-MM-DD)</th>
+                      <th scope="col" className="p-2.5 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((row, index) => (
                       <tr
                         key={index}
-                        className="border-t border-[#EBF0FA] hover:bg-[#F5F8FF] group"
+                        className="border-t border-[#EBF0FA] hover:bg-[#F7F9FC] group"
                       >
-                        <td className="p-2.5">
+                        <td className="p-2.5 align-top whitespace-nowrap">
+                          <span className="font-mono font-bold text-[#5B6472] mr-1.5">
+                            #{index + 1}
+                          </span>
                           {row.isValid ? (
-                            <CheckCircle2 className="text-[#1E8F6F]" size={15} />
+                            <span className="inline-flex items-center gap-1 rounded bg-[#ECFDF5] border border-[#A7F3D0] px-1.5 py-0.5 text-[11px] font-bold text-[#047857]">
+                              <CheckCircle2 size={12} /> Valid
+                            </span>
                           ) : (
-                            <AlertCircle className="text-[#B23B3B]" size={15} />
+                            <span className="inline-flex items-center gap-1 rounded bg-[#FEF2F2] border border-[#FECACA] px-1.5 py-0.5 text-[11px] font-bold text-[#B91C1C]">
+                              <AlertCircle size={12} /> ! Invalid
+                            </span>
                           )}
                         </td>
-                        <td className="p-2.5">
+                        <td className="p-2.5 align-top">
                           <input
                             type="text"
+                            aria-label={`Row ${index + 1} learner name`}
                             value={row.name}
                             onChange={(e) =>
                               handleCellChange(index, "name", e.target.value)
@@ -852,14 +882,20 @@ function IssueCertificateModal({
                               row.errors.some((e) =>
                                 e.toLowerCase().includes("name")
                               )
-                                ? "border-[#B23B3B] text-[#B23B3B]"
-                                : "border-transparent focus:border-[#1B3B8B] group-hover:border-[#CBD5E1]"
+                                ? "border-[#B91C1C] text-[#B91C1C] font-bold"
+                                : "border-transparent focus:border-[#12326B] group-hover:border-[#CBD5E1]"
                             }`}
                           />
+                          {row.errors.length > 0 && (
+                            <p className="mt-1 text-[11px] font-semibold text-[#B91C1C] break-words">
+                              ! Row {index + 1}: {row.errors.join(" · ")}
+                            </p>
+                          )}
                         </td>
-                        <td className="p-2.5">
+                        <td className="p-2.5 align-top">
                           <input
                             type="email"
+                            aria-label={`Row ${index + 1} learner email`}
                             value={row.email}
                             onChange={(e) =>
                               handleCellChange(index, "email", e.target.value)
@@ -869,26 +905,31 @@ function IssueCertificateModal({
                               row.errors.some((e) =>
                                 e.toLowerCase().includes("email")
                               )
-                                ? "border-[#B23B3B] text-[#B23B3B]"
-                                : "border-transparent focus:border-[#1B3B8B] group-hover:border-[#CBD5E1]"
+                                ? "border-[#B91C1C] text-[#B91C1C] font-bold"
+                                : "border-transparent focus:border-[#12326B] group-hover:border-[#CBD5E1]"
                             }`}
                           />
                         </td>
-                        <td className="p-2.5 font-mono text-xs">
-                          {row.syllabus_id || "-"}
+                        <td className="p-2.5 align-top font-mono text-xs select-all break-all">
+                          {row.errors.some((e) => e.toLowerCase().includes("syllabus")) ? (
+                            <span className="font-bold text-[#B91C1C]">! {row.syllabus_id || "(missing)"}</span>
+                          ) : (
+                            row.syllabus_id || "—"
+                          )}
                         </td>
-                        <td className="p-2.5 font-mono text-xs">
-                          {row.issue_date || "-"}
+                        <td className="p-2.5 align-top font-mono text-xs whitespace-nowrap">
+                          {row.errors.some((e) => e.toLowerCase().includes("date")) ? (
+                            <span className="font-bold text-[#B91C1C]">! {row.issue_date || "(missing)"}</span>
+                          ) : (
+                            row.issue_date || "—"
+                          )}
                         </td>
-                        <td className="p-2.5 text-xs text-[#B23B3B]">
-                          {row.errors.length ? row.errors.join(", ") : "-"}
-                        </td>
-                        <td className="p-2.5 text-right">
+                        <td className="p-2.5 align-top text-right">
                           <button
                             type="button"
                             onClick={() => removeRow(index)}
-                            className="text-[#64748B] hover:text-[#B23B3B] transition"
-                            aria-label={`Remove row ${index + 1}`}
+                            className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg text-[#5B6472] hover:bg-[#FEF2F2] hover:text-[#B91C1C] transition"
+                            aria-label={`Remove row ${index + 1} (${row.name || "unnamed"})`}
                           >
                             <Trash2 size={15} />
                           </button>
@@ -902,26 +943,31 @@ function IssueCertificateModal({
           )}
 
           {createdCertificates.length > 0 && (
-            <div className="overflow-hidden rounded-2xl border border-[#B7DFCE] bg-white shadow-2xs">
-              <div className="p-3.5 sm:p-4 bg-[#DCEEE6]/60 border-b border-[#B7DFCE]">
-                <h4 className="font-sans font-bold text-sm text-[#1E8F6F]">
-                  Created Certificates ({createdCertificates.length})
+            <div className="overflow-hidden rounded-2xl border border-[#A7F3D0] bg-white shadow-2xs">
+              <div className="p-3.5 sm:p-4 bg-[#ECFDF5] border-b border-[#A7F3D0]">
+                <h4 className="font-sans font-bold text-sm text-[#047857]">
+                  Issued Certificate Records — Saved to Registry ({createdCertificates.length})
                 </h4>
-                <p className="mt-0.5 text-xs text-[#1E8F6F]">
-                  Certificates were saved successfully.
+                <p className="mt-0.5 text-xs text-[#047857]">
+                  These certificates are now live and verifiable. Click any code to select and copy.
                 </p>
               </div>
-              <div className="overflow-x-auto max-h-72 overflow-y-auto">
-                <table className="w-full text-xs sm:text-sm">
-                  <thead className="bg-[#F8FAFF] text-[10px] uppercase text-[#1B3B8B] font-bold sticky top-0 z-10">
+              <div
+                className="gh-table-region max-h-72 overflow-y-auto"
+                tabIndex={0}
+                role="region"
+                aria-label="Issued certificate records"
+              >
+                <table className="w-full min-w-[740px] text-xs sm:text-sm">
+                  <thead className="bg-[#F7F9FC] text-[11px] uppercase text-[#12326B] font-bold sticky top-0 z-10 border-b border-[#DCE3ED]">
                     <tr>
-                      <th className="p-2.5 text-left">Code</th>
-                      <th className="p-2.5 text-left">Name</th>
-                      <th className="p-2.5 text-left">Email</th>
-                      <th className="p-2.5 text-left">Syllabus</th>
-                      <th className="p-2.5 text-left">Issue Date</th>
-                      <th className="p-2.5 text-left">Status</th>
-                      <th className="p-2.5 text-right">Verify / Preview</th>
+                      <th scope="col" className="p-2.5 text-left">Certificate Code</th>
+                      <th scope="col" className="p-2.5 text-left">Name</th>
+                      <th scope="col" className="p-2.5 text-left">Email</th>
+                      <th scope="col" className="p-2.5 text-left">Syllabus</th>
+                      <th scope="col" className="p-2.5 text-left">Issue Date</th>
+                      <th scope="col" className="p-2.5 text-left">Status</th>
+                      <th scope="col" className="p-2.5 text-right">Credential Link</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -933,21 +979,21 @@ function IssueCertificateModal({
                           key={certificate.id}
                           className="border-t border-[#EBF0FA]"
                         >
-                          <td className="p-2.5 font-mono font-bold text-[#1B3B8B]">
-                            {certificate.certificate_code || "-"}
+                          <td className="p-2.5 font-mono font-bold text-[#12326B] select-all break-all">
+                            {certificate.certificate_code || "—"}
                           </td>
                           <td className="p-2.5 font-semibold">
-                            {certificate.name || "-"}
+                            {certificate.name || "—"}
                           </td>
-                          <td className="p-2.5 text-[#5A6A85]">
-                            {certificate.email || "-"}
+                          <td className="p-2.5 text-[#5B6472]">
+                            {certificate.email || "—"}
                           </td>
-                          <td className="p-2.5">
+                          <td className="p-2.5 font-mono text-xs select-all break-all">
                             {certificate.syllabus_name ||
                               certificate.syllabus_id ||
-                              "-"}
+                              "—"}
                           </td>
-                          <td className="p-2.5 font-mono">
+                          <td className="p-2.5 font-mono whitespace-nowrap">
                             {formatDateDirect(certificate.issue_date)}
                           </td>
                           <td className="p-2.5">
@@ -955,22 +1001,24 @@ function IssueCertificateModal({
                               status={certificate.status || "active"}
                             />
                           </td>
-                          <td className="p-2.5 text-right">
-                            <div className="inline-flex items-center gap-2.5">
+                          <td className="p-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-2">
                               <a
                                 href={targetUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-[#1B3B8B] hover:underline font-bold"
+                                aria-label={`Preview credential for ${certificate.name || certificate.certificate_code}`}
+                                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#EEF4FD] px-2.5 text-xs text-[#12326B] hover:underline font-bold"
                               >
-                                <Eye size={13} /> View
+                                <Eye size={13} /> Preview credential
                               </a>
                               <button
                                 type="button"
+                                aria-label={`Copy verification link for ${certificate.certificate_code}`}
                                 onClick={() => copyPreviewLink(verifyLink)}
-                                className="inline-flex items-center gap-1 text-[#F37021] hover:underline font-bold"
+                                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#FFF4EB] px-2.5 text-xs text-[#B44209] hover:underline font-bold"
                               >
-                                <Copy size={13} /> Copy
+                                <Copy size={13} /> Copy link
                               </button>
                             </div>
                           </td>
@@ -1813,11 +1861,17 @@ function CertificatesManager({
       )}
 
       {/* Certificates Table */}
-      <div className="bg-white border border-[#DCE5F7] border-t-4 border-t-[#1B3B8B] shadow-2xs overflow-x-auto w-full flex flex-col rounded-xl">
-        <table className="w-full text-left border-collapse min-w-[780px]">
+      <div className="bg-white border border-[#DCE3ED] border-t-4 border-t-[#12326B] shadow-2xs w-full flex flex-col rounded-xl overflow-hidden">
+        <div
+          className="gh-table-region w-full"
+          tabIndex={0}
+          role="region"
+          aria-label="Issued certificates registry"
+        >
+        <table className="w-full text-left border-collapse min-w-[820px]">
           <thead>
-            <tr className="bg-[#EEF3FC] border-b border-[#DCE5F7] text-[11px] font-bold text-[#1B3B8B] uppercase tracking-wider">
-              <th className="p-3.5 w-10 text-center">
+            <tr className="bg-[#EEF4FD] border-b border-[#DCE3ED] text-[11px] font-bold text-[#12326B] uppercase tracking-wider">
+              <th scope="col" className="p-3.5 w-10 text-center">
                 <input
                   type="checkbox"
                   aria-label="Select all certificates on page"
@@ -1826,54 +1880,54 @@ function CertificatesManager({
                     paginatedCerts.every((c) => selectedIds.includes(c.id))
                   }
                   onChange={toggleSelectAllPage}
-                  className="accent-[#1B3B8B] cursor-pointer"
+                  className="accent-[#12326B] cursor-pointer"
                 />
               </th>
-              <th className="p-3.5">
+              <th scope="col" className="p-3.5">
                 <button
                   type="button"
                   onClick={() => toggleSort("name")}
-                  className="inline-flex items-center gap-1 font-bold hover:text-[#F37021]"
+                  className="inline-flex items-center gap-1 font-bold hover:text-[#B44209]"
                 >
                   Student
                   {sortField === "name" &&
                     (sortAsc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
                 </button>
               </th>
-              <th className="p-3.5">
+              <th scope="col" className="p-3.5">
                 <button
                   type="button"
                   onClick={() => toggleSort("syllabus_name")}
-                  className="inline-flex items-center gap-1 font-bold hover:text-[#F37021]"
+                  className="inline-flex items-center gap-1 font-bold hover:text-[#B44209]"
                 >
-                  Course
+                  Course &amp; Syllabus ID
                   {sortField === "syllabus_name" &&
                     (sortAsc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
                 </button>
               </th>
-              <th className="p-3.5">
+              <th scope="col" className="p-3.5">
                 <button
                   type="button"
                   onClick={() => toggleSort("issue_date")}
-                  className="inline-flex items-center gap-1 font-bold hover:text-[#F37021]"
+                  className="inline-flex items-center gap-1 font-bold hover:text-[#B44209]"
                 >
-                  Code &amp; Date
+                  Code &amp; Date (YYYY-MM-DD)
                   {sortField === "issue_date" &&
                     (sortAsc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
                 </button>
               </th>
-              <th className="p-3.5">
+              <th scope="col" className="p-3.5">
                 <button
                   type="button"
                   onClick={() => toggleSort("status")}
-                  className="inline-flex items-center gap-1 font-bold hover:text-[#F37021]"
+                  className="inline-flex items-center gap-1 font-bold hover:text-[#B44209]"
                 >
                   Status
                   {sortField === "status" &&
                     (sortAsc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
                 </button>
               </th>
-              <th className="p-3.5 text-right">Actions</th>
+              <th scope="col" className="p-3.5 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EBF0FA] text-xs sm:text-sm">
@@ -1947,13 +2001,18 @@ function CertificatesManager({
                       <p className="text-xs text-[#5A6A85]">{cert.email}</p>
                     </td>
                     <td className="p-3.5">
-                      <p className="font-bold text-[#1B3B8B]">{cName}</p>
+                      <p className="font-bold text-[#12326B]">{cName}</p>
+                      {cert.syllabus_id != null && (
+                        <p className="text-[11px] font-mono text-[#5B6472] select-all break-all">
+                          syllabus_id: {cert.syllabus_id}
+                        </p>
+                      )}
                       {cert.syllabus_pdf && (
                         <a
                           href={cert.syllabus_pdf}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F37021] hover:underline mt-0.5"
+                          className="inline-flex items-center gap-1 text-xs font-bold text-[#B44209] hover:underline mt-0.5"
                         >
                           <FileText size={11} /> Syllabus PDF
                         </a>
@@ -1961,7 +2020,7 @@ function CertificatesManager({
                     </td>
                     <td className="p-3.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-mono text-xs font-bold text-[#1B3B8B]">
+                        <span className="font-mono text-xs font-bold text-[#12326B] select-all break-all">
                           {cert.certificate_code}
                         </span>
                         <button
@@ -1970,17 +2029,17 @@ function CertificatesManager({
                           onClick={() =>
                             handleCopy(cert.certificate_code, `code-${cert.id}`)
                           }
-                          className="p-1 rounded bg-[#EEF3FC] text-[#1B3B8B] hover:bg-[#DCE5F7]"
+                          className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded bg-[#EEF4FD] text-[#12326B] hover:bg-[#DCE5F7]"
                           title="Copy certificate code"
                         >
                           {copiedKey === `code-${cert.id}` ? (
-                            <Check size={11} />
+                            <Check size={12} />
                           ) : (
-                            <Copy size={11} />
+                            <Copy size={12} />
                           )}
                         </button>
                       </div>
-                      <p className="text-xs font-mono text-[#5A6A85] mt-0.5">
+                      <p className="text-xs font-mono text-[#5B6472] mt-0.5">
                         Issued: {formatDateDirect(cert.issue_date)}
                       </p>
                     </td>
@@ -1988,19 +2047,19 @@ function CertificatesManager({
                       <CertStatusBadge status={cert.status} />
                     </td>
                     <td className="p-3.5 text-right">
-                      <div className="inline-flex items-center justify-end gap-1 flex-wrap">
+                      <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
                         {cert.certificate_image ? (
                           <button
                             type="button"
-                            aria-label={`Preview certificate for ${cert.name}`}
+                            aria-label={`Preview credential for ${cert.name}`}
                             onClick={() => setPreviewCert(cert)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#EEF3FC] text-[#1B3B8B] text-xs font-bold rounded-lg hover:bg-[#DCE5F7]"
-                            title="Inline preview"
+                            className="inline-flex min-h-[38px] items-center gap-1 px-2.5 py-1.5 bg-[#EEF4FD] text-[#12326B] text-xs font-bold rounded-lg hover:bg-[#DCE5F7]"
+                            title="Preview credential"
                           >
-                            <Eye size={13} /> Preview
+                            <Eye size={13} /> Preview credential
                           </button>
                         ) : (
-                          <span className="text-[11px] text-[#64748B] px-1.5">
+                          <span className="text-xs text-[#5B6472] px-1.5">
                             No image
                           </span>
                         )}
@@ -2009,11 +2068,11 @@ function CertificatesManager({
                           href={verifyUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          aria-label={`Open verification link for ${cert.name}`}
-                          className="p-1.5 rounded-lg bg-[#FFF4EB] text-[#F37021] hover:bg-[#FFE6D1]"
-                          title="Open certificate verification link"
+                          aria-label={`Open public credential verification page for ${cert.name} (new tab)`}
+                          className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg bg-[#FFF4EB] text-[#B44209] hover:bg-[#FFE6D1]"
+                          title="Open public credential page (new tab)"
                         >
-                          <ExternalLink size={13} />
+                          <ExternalLink size={14} />
                         </a>
 
                         {viewMode === "active" ? (
@@ -2095,8 +2154,9 @@ function CertificatesManager({
             )}
           </tbody>
         </table>
+        </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[#F8FAFF] border-t border-[#DCE5F7] text-xs font-bold text-[#5A6A85]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[#F7F9FC] border-t border-[#DCE3ED] text-xs font-bold text-[#5B6472]">
           <span>
             Showing {filteredSorted.length === 0 ? 0 : (page - 1) * pageSize + 1}–
             {Math.min(page * pageSize, filteredSorted.length)} of{" "}
@@ -2232,8 +2292,16 @@ function CertificatesManager({
             </div>
 
             <div className="p-5 space-y-3.5 text-xs sm:text-sm">
+              <div className="rounded-xl border border-[#C8D7F5] bg-[#EEF4FD] px-3.5 py-2.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
+                  Editing Certificate Code (immutable identifier)
+                </p>
+                <p className="font-mono text-sm font-extrabold text-[#12326B] select-all break-all mt-0.5">
+                  {editingCert.certificate_code}
+                </p>
+              </div>
               <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
+                <label className="block text-xs font-bold text-[#12326B] mb-1">
                   Student Name
                 </label>
                 <input
@@ -2241,11 +2309,11 @@ function CertificatesManager({
                   required
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full rounded-xl border border-[#DCE5F7] bg-[#FAFBFD] px-3 py-2 font-bold text-[#1E293B]"
+                  className="w-full min-h-[42px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-2 font-bold text-[#111827]"
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
+                <label className="block text-xs font-bold text-[#12326B] mb-1">
                   Email
                 </label>
                 <input
@@ -2253,17 +2321,17 @@ function CertificatesManager({
                   required
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  className="w-full rounded-xl border border-[#DCE5F7] bg-[#FAFBFD] px-3 py-2 font-bold text-[#1E293B]"
+                  className="w-full min-h-[42px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-2 font-bold text-[#111827]"
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
+                <label className="block text-xs font-bold text-[#12326B] mb-1">
                   Course
                 </label>
                 <select
                   value={editSyllabusId}
                   onChange={(e) => setEditSyllabusId(e.target.value)}
-                  className="w-full rounded-xl border border-[#DCE5F7] bg-[#FAFBFD] px-3 py-2 font-bold text-[#1B3B8B]"
+                  className="w-full min-h-[42px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-2 font-bold text-[#12326B]"
                 >
                   <option value="">Select Course...</option>
                   {syllabi.map((s) => (
@@ -2273,20 +2341,20 @@ function CertificatesManager({
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
-                    Issue Date
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
+                    Issue Date (YYYY-MM-DD)
                   </label>
                   <input
                     type="date"
                     value={editIssueDate}
                     onChange={(e) => setEditIssueDate(e.target.value)}
-                    className="w-full rounded-xl border border-[#DCE5F7] bg-[#FAFBFD] px-3 py-2 font-mono font-bold text-[#1E293B]"
+                    className="w-full min-h-[42px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-2 font-mono font-bold text-[#111827]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#5A6A85] mb-1">
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
                     Status
                   </label>
                   <select
@@ -2294,7 +2362,7 @@ function CertificatesManager({
                     onChange={(e) =>
                       setEditStatus(e.target.value as CertificateStatus)
                     }
-                    className="w-full rounded-xl border border-[#DCE5F7] bg-[#FAFBFD] px-3 py-2 font-bold text-[#1B3B8B]"
+                    className="w-full min-h-[42px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-2 font-bold text-[#12326B]"
                   >
                     <option value="active">Active</option>
                     <option value="suspended">Suspended</option>
@@ -2349,19 +2417,34 @@ function CertificatesManager({
             </div>
             <div className="p-4 overflow-y-auto divide-y divide-[#EBF0FA] text-xs">
               {auditEntries.length === 0 ? (
-                <p className="py-8 text-center text-[#5A6A85]">
+                <p className="py-8 text-center text-[#5B6472]">
                   No actions recorded in this browser yet.
                 </p>
               ) : (
-                auditEntries.map((item) => (
-                  <div key={item.id} className="py-2.5 space-y-0.5">
-                    <p className="font-bold text-[#1B3B8B]">{item.action}</p>
-                    <p className="text-[#334155]">{item.target}</p>
-                    <p className="text-[11px] text-[#64748B]">
-                      {item.actor} · {item.at}
-                    </p>
+                <div className="space-y-1">
+                  <div className="hidden sm:grid sm:grid-cols-[120px_130px_1fr] gap-2 pb-2 border-b border-[#DCE3ED] text-[11px] font-bold uppercase tracking-wider text-[#5B6472]">
+                    <span>Timestamp</span>
+                    <span>Action</span>
+                    <span>Target &amp; Actor</span>
                   </div>
-                ))
+                  {auditEntries.map((item) => (
+                    <div
+                      key={item.id}
+                      className="py-2.5 grid grid-cols-1 sm:grid-cols-[120px_130px_1fr] gap-1 sm:gap-2 items-start border-b border-[#EBF0FA] last:border-b-0"
+                    >
+                      <span className="font-mono text-[11px] text-[#5B6472] tabular-nums">
+                        {item.at}
+                      </span>
+                      <span className="font-bold text-[#12326B]">
+                        {item.action}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-medium text-[#111827] break-words">{item.target}</p>
+                        <p className="text-[11px] text-[#5B6472]">By {item.actor}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>
@@ -2436,19 +2519,19 @@ export default function CertificatesPage() {
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#F4F7FC] text-[#1E293B] font-sans flex flex-col md:flex-row overflow-hidden">
-      <div className="md:hidden flex items-center justify-between bg-[#14161F] text-white px-3.5 py-2.5 shrink-0 shadow-md relative z-40">
+    <div className="fixed inset-0 z-[9999] bg-[#F7F9FC] text-[#111827] font-sans flex flex-col md:flex-row overflow-hidden">
+      <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-3.5 py-2 shrink-0 shadow-md relative z-40">
         <div className="flex items-center gap-2.5">
-          <div className="h-7 w-7 rounded bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-xs">
+          <div className="h-7 w-7 rounded bg-[#F26B1D] flex items-center justify-center text-white font-extrabold text-xs">
             GH
           </div>
-          <span className="font-serif font-bold text-sm">The Registrar</span>
+          <span className="font-bold text-sm">GyanHub Operations · Certificates</span>
         </div>
         <button
           type="button"
-          aria-label="Open navigation menu"
+          aria-label="Open staff navigation menu"
           onClick={() => setIsSidebarOpen(true)}
-          className="text-[#B4AF9F] p-1.5"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-white/90 hover:text-white rounded-lg hover:bg-white/10"
         >
           <Menu size={20} />
         </button>
@@ -2467,35 +2550,36 @@ export default function CertificatesPage() {
       </AnimatePresence>
 
       <aside
-        className={`fixed md:relative z-50 transform transition-transform duration-300 w-64 md:w-72 bg-[#14161F] text-[#B4AF9F] flex flex-col h-full overflow-y-auto no-scrollbar border-r border-black/30 shrink-0 ${
+        aria-label="Staff workspace navigation"
+        className={`fixed md:relative z-50 transform transition-transform duration-200 w-64 md:w-72 bg-[#0D2350] text-slate-200 flex flex-col h-full overflow-y-auto no-scrollbar border-r border-white/10 shrink-0 ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
-        <div className="p-6 sm:p-8 flex items-center justify-between gap-3 md:justify-start">
+        <div className="p-6 flex items-center justify-between gap-3 md:justify-start border-b border-white/10">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-base shadow-lg">
+            <div className="h-10 w-10 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-extrabold text-sm">
               GH
             </div>
             <div>
-              <p className="text-base sm:text-lg font-serif font-bold text-white tracking-tight leading-tight">
-                The Registrar
+              <p className="text-base font-bold text-white tracking-tight leading-tight">
+                GyanHub Operations
               </p>
-              <p className="text-[9px] uppercase font-bold tracking-[0.22em] text-[#B8862E]">
+              <p className="text-[11px] uppercase font-bold tracking-[0.14em] text-[#FFB082]">
                 Admin Ledger
               </p>
             </div>
           </div>
           <button
             type="button"
-            aria-label="Close navigation menu"
+            aria-label="Close staff navigation menu"
             onClick={() => setIsSidebarOpen(false)}
-            className="md:hidden text-[#B4AF9F] hover:text-white"
+            className="md:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-white/80 hover:text-white rounded-lg hover:bg-white/10"
           >
             <X size={20} />
           </button>
         </div>
 
-        <nav className="flex-1 px-3 sm:px-4 space-y-1 mt-2 pb-8">
+        <nav className="flex-1 px-3 space-y-1 mt-3 pb-8">
           {navItems.map((item) => (
             <SidebarBtn
               key={item.key}
@@ -2507,22 +2591,24 @@ export default function CertificatesPage() {
           ))}
         </nav>
 
-
-
-        <div className="px-3 sm:px-4 pb-5 mt-auto">
+        <div className="px-3 pb-5 mt-auto border-t border-white/10 pt-3">
           <button
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#B8862E]/30 px-4 py-3 text-sm font-semibold text-[#B4AF9F] transition hover:bg-white/5 hover:text-white disabled:opacity-50"
+            className="flex w-full min-h-[44px] items-center justify-center gap-2 rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-[#FCA5A5] transition hover:bg-white/10 hover:text-white disabled:opacity-50"
           >
             {loggingOut ? "Signing out..." : "Sign out"}
           </button>
         </div>
       </aside>
 
-      <main className="flex-1 p-2.5 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-gradient-to-b from-[#EEF3FC]/70 via-[#F4F7FC] to-[#FFF9F4]/60">
-        <Link className="site-account-button mb-4" href="/gh-command/certificate/bulk-upload">Bulk generate certificates</Link>
+      <div className="flex-1 p-3 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-[#F7F9FC]">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <Link className="site-account-button min-h-[44px]" href="/gh-command/certificate/bulk-upload">
+            Bulk generate certificates
+          </Link>
+        </div>
         <CertificatesManager
           supabase={supabase}
           data={certificates}
@@ -2531,7 +2617,7 @@ export default function CertificatesPage() {
           errorMsg={errorMsg}
           refresh={refresh}
         />
-      </main>
+      </div>
     </div>
   );
 }

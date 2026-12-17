@@ -11,6 +11,9 @@ const HIDDEN_ROUTES = [
   "/e-GP-Sample",
   "/review",
   "/dashboard",
+  "/order",
+  "/maintenance",
+  "/priya-mam",
 ];
 
 export default function LayoutWrapper({
@@ -18,20 +21,33 @@ export default function LayoutWrapper({
 }: {
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
+  const pathname = usePathname() || "";
 
-  // Matches the route itself (/gh-command) and any nested page (/gh-command/anypage)
   const hideLayout = HIDDEN_ROUTES.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`)
   );
 
   return (
     <>
-      {!hideLayout && <div className="print:hidden"><Navbar /></div>}
+      <a href="#main-content" className="gh-skip-link print:hidden">
+        Skip to main content
+      </a>
 
-      <main className="flex-grow w-full">{children}</main>
+      {!hideLayout && (
+        <div className="print:hidden">
+          <Navbar />
+        </div>
+      )}
 
-      {!hideLayout && <div className="site-footer print:hidden"><Footer /></div>}
+      <main id="main-content" tabIndex={-1} className="flex-grow w-full outline-none">
+        {children}
+      </main>
+
+      {!hideLayout && (
+        <div className="site-footer print:hidden">
+          <Footer />
+        </div>
+      )}
     </>
   );
 }

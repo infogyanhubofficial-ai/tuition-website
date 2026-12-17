@@ -1,6 +1,7 @@
 "use client";
 import { deskSummary } from "@/lib/desk-notes";
 import CommissionDashboard from "@/components/CommissionDashboard";
+import { Modal } from "@/components/ui/learning-ui";
 
 /**
  * app/admin/crm-leads/page.tsx
@@ -58,11 +59,11 @@ import {
 
 const TOKENS_STYLE = `
   .crm-scroll-shell {
-    --c-navy: #0B1B3A;
-    --c-blue: #1E3A8A;
-    --c-blue-soft: rgba(30, 58, 138, 0.06);
-    --c-blue-ring: rgba(30, 58, 138, 0.16);
-    --c-accent: #F97316;
+    --c-navy: #0D2350;
+    --c-blue: #12326B;
+    --c-blue-soft: rgba(18, 50, 107, 0.07);
+    --c-blue-ring: rgba(18, 50, 107, 0.18);
+    --c-accent: #F26B1D;
     --c-success: #10B981;
     --c-warning: #F59E0B;
     --c-danger: #E11D48;
@@ -493,16 +494,22 @@ function getActivityCutoffIso(days: number = 15): string {
 
 function formatFollowUp(iso: string | null | undefined): {
   label: string;
+  dateText: string;
   overdue: boolean;
 } {
-  if (!iso) return { label: "Not set", overdue: false };
+  if (!iso) return { label: "Not set", dateText: "", overdue: false };
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return { label: "Not set", overdue: false };
+  if (Number.isNaN(d.getTime())) return { label: "Not set", dateText: "", overdue: false };
   const target = new Date(d);
   target.setHours(0, 0, 0, 0);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diffDays = Math.round((target.getTime() - today.getTime()) / 86400000);
+  const dateText = target.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
   const label =
     diffDays === 0
       ? "Today"
@@ -513,7 +520,7 @@ function formatFollowUp(iso: string | null | undefined): {
       : diffDays > 0
       ? `In ${diffDays} days`
       : `${Math.abs(diffDays)} days ago`;
-  return { label, overdue: diffDays < 0 };
+  return { label, dateText, overdue: diffDays < 0 };
 }
 
 function initials(name: string | null | undefined): string {
@@ -730,15 +737,22 @@ function CourseMultiSelect({
   const otherCourses = hasActiveFilter
     ? courses.filter((c) => !activeCourseIds.has(c.id))
     : [];
+  const otherSelectedCount = otherCourses.filter((c) =>
+    selected.includes(c.id)
+  ).length;
+  const primarySelectedCount = primaryCourses.filter((c) =>
+    selected.includes(c.id)
+  ).length;
   const renderCourseRow = (c: SyllabusRef) => {
     const active = selected.includes(c.id);
     return (
       <button
         key={c.id}
         type="button"
+        aria-pressed={active}
         onClick={() => toggle(c.id)}
         className={cn(
-          "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-slate-50",
+          "flex w-full min-h-[38px] items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-slate-50",
           TX.body,
           "text-slate-700"
         )}
@@ -763,6 +777,8 @@ function CourseMultiSelect({
     <div className="relative w-full" ref={ref}>
       <button
         type="button"
+        aria-expanded={open}
+        aria-haspopup="listbox"
         onClick={() => {
           setOpen((prev) => {
             if (prev) setShowOthers(false);
@@ -770,17 +786,22 @@ function CourseMultiSelect({
           });
         }}
         className={cn(
-          "flex h-8 w-full items-center gap-2 rounded-[var(--radius-control)] border px-2.5 bg-white transition-colors duration-150",
+          "flex min-h-[38px] w-full items-center gap-2 rounded-[var(--radius-control)] border px-2.5 bg-white transition-colors duration-150",
           TX.dense,
           "font-medium",
           selected.length > 0
             ? "border-[var(--c-blue)] text-[var(--c-blue)] bg-[var(--c-blue-soft)]"
-            : "border-slate-300 text-slate-500 hover:border-slate-400"
+            : "border-slate-300 text-slate-600 hover:border-slate-400"
         )}
       >
         <span className="truncate">
           {multiSelectLabel(selected, courses, placeholder)}
         </span>
+        {selected.length > 0 && (
+          <span className="shrink-0 rounded bg-[var(--c-blue)] px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+            {selected.length}
+          </span>
+        )}
         <ChevronDown
           size={ICON.sm}
           className={cn(
@@ -796,10 +817,18 @@ function CourseMultiSelect({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={MOTION}
-            className="absolute left-0 z-30 mt-1.5 max-h-72 w-64 overflow-y-auto rounded-[var(--radius-control)] border border-slate-200 bg-white p-1.5 shadow-lg"
+            className="absolute left-0 z-30 mt-1.5 max-h-72 w-72 max-w-[85vw] overflow-y-auto rounded-[var(--radius-control)] border border-slate-200 bg-white p-1.5 shadow-lg"
           >
+            {selected.length > 0 && (
+              <p className="px-2 py-1 text-[11px] font-semibold text-[#12326B] bg-[#EEF4FD] rounded mb-1">
+                Selected: {selected.length} total
+                {otherSelectedCount > 0
+                  ? ` (${primarySelectedCount} Active · ${otherSelectedCount} in Others)`
+                  : ""}
+              </p>
+            )}
             {courses.length === 0 && (
-              <p className={cn(TX.body, "px-2 py-3 text-center text-slate-400")}>
+              <p className={cn(TX.body, "px-2 py-3 text-center text-slate-500")}>
                 No courses found
               </p>
             )}
@@ -808,13 +837,21 @@ function CourseMultiSelect({
               <div className="mt-1 border-t border-slate-100 pt-1">
                 <button
                   type="button"
+                  aria-expanded={showOthers}
                   onClick={() => setShowOthers((v) => !v)}
                   className={cn(
-                    "flex w-full items-center justify-between rounded px-2 py-1.5 text-left font-medium text-slate-500 hover:bg-slate-50 hover:text-slate-700",
+                    "flex w-full min-h-[38px] items-center justify-between rounded px-2 py-1.5 text-left font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900",
                     TX.dense
                   )}
                 >
-                  <span>Others ({otherCourses.length})</span>
+                  <span>
+                    Others ({otherCourses.length})
+                    {otherSelectedCount > 0 && (
+                      <span className="ml-1.5 rounded bg-[#FFF4EB] border border-[#F5C29B] px-1.5 py-0.5 text-[10px] font-bold text-[#B44209]">
+                        {otherSelectedCount} selected
+                      </span>
+                    )}
+                  </span>
                   <ChevronDown
                     size={ICON.sm}
                     className={cn(
@@ -2409,27 +2446,35 @@ function AdmissionsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-[var(--radius-control)] border border-slate-200 bg-slate-50 p-1">
+          <div
+            role="group"
+            aria-label="Admissions desk mode"
+            className="flex rounded-[var(--radius-control)] border border-slate-200 bg-slate-50 p-1"
+          >
             <button
+              type="button"
+              aria-pressed={desk === "online"}
               onClick={() => handleSelectDesk("online")}
               className={cn(
-                "flex items-center gap-1.5 rounded px-3 py-1.5 font-medium transition-colors",
+                "flex min-h-[40px] items-center gap-1.5 rounded px-3 py-1.5 font-semibold transition-colors",
                 TX.dense,
                 desk === "online"
                   ? "bg-[var(--c-blue)] text-white shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
+                  : "text-slate-700 hover:text-slate-900"
               )}
             >
               <Globe2 size={ICON.sm} /> Online
             </button>
             <button
+              type="button"
+              aria-pressed={desk === "physical"}
               onClick={() => handleSelectDesk("physical")}
               className={cn(
-                "flex items-center gap-1.5 rounded px-3 py-1.5 font-medium transition-colors",
+                "flex min-h-[40px] items-center gap-1.5 rounded px-3 py-1.5 font-semibold transition-colors",
                 TX.dense,
                 desk === "physical"
-                  ? "bg-[var(--c-accent)] text-white shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-[#B44209] text-white shadow-sm"
+                  : "text-slate-700 hover:text-slate-900"
               )}
             >
               <Building2 size={ICON.sm} /> Physical
@@ -2437,8 +2482,10 @@ function AdmissionsView({
           </div>
 
           <button
+            type="button"
             onClick={fetchAdmissionData}
-            className={cn(BTN_GHOST_CLS, "h-8 w-8 p-0")}
+            aria-label="Refresh admissions data"
+            className={cn(BTN_GHOST_CLS, "min-h-[44px] min-w-[44px] p-0")}
             title="Refresh Admissions"
           >
             <RefreshCcw
@@ -2478,6 +2525,15 @@ function AdmissionsView({
             scopeLabel={`Across all ${desk} courses`}
             onClick={() => setShowDueModal(true)}
           />
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#12326B]">
+              Latest {ADMISSIONS_MAX_LATEST_BATCHES} batch numbers
+            </p>
+            <p className="text-xs text-[#5B6472]">
+              Showing the most recent {ADMISSIONS_MAX_LATEST_BATCHES} batches in this desk
+            </p>
+          </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {(desk === "online"
@@ -2661,6 +2717,15 @@ function AdmissionsView({
             scopeLabel={`Across batches in ${activeCourseTitle}`}
             onClick={() => setShowDueModal(true)}
           />
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#12326B]">
+              Latest {ADMISSIONS_MAX_LATEST_BATCHES} batch numbers
+            </p>
+            <p className="text-xs text-[#5B6472]">
+              Showing the most recent {ADMISSIONS_MAX_LATEST_BATCHES} batches in this desk
+            </p>
+          </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {availableBatches.map((bNo) => (
@@ -2858,22 +2923,156 @@ function AdmissionsView({
           </div>
 
           <div className="overflow-hidden rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
+            {/* Mobile Stacked Admission Cards (< 768px) */}
+            <div className="md:hidden divide-y divide-slate-200">
+              {displayedBatchEntries.length === 0 ? (
+                <div className="px-4 py-12 text-center text-slate-500">
+                  <p className={TX.body}>
+                    {searchQuery.trim()
+                      ? `No matching records found for “${searchQuery}”.`
+                      : "No confirmed entries with pending due in this batch. Type in the search box above to look up any student."}
+                  </p>
+                </div>
+              ) : (
+                displayedBatchEntries.map((entry) => (
+                  <div key={entry.id} className="p-4 space-y-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-sm font-bold text-slate-900 break-words">
+                          {entry.full_name}
+                        </p>
+                        {entry.approval_status === "pending" && (
+                          <span className="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-300">
+                            Pending Approval · Registrar Review
+                          </span>
+                        )}
+                        {entry.approval_status === "approved" && (
+                          <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                            Approved
+                          </span>
+                        )}
+                        {entry.approval_status === "rejected" && (
+                          <span className="rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-200">
+                            Rejected
+                          </span>
+                        )}
+                        {!entry.is_confirmed && entry.approval_status !== "pending" && (
+                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-inset ring-slate-200">
+                            Unconfirmed
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs font-mono font-semibold text-[#12326B]">
+                        {formatPhone(entry.phone)}
+                      </p>
+                      <p className="text-xs text-slate-500 break-words">
+                        {entry.email && entry.email !== "N/A"
+                          ? entry.email
+                          : "No email supplied"}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5 text-xs">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#12326B]">
+                        Payment breakdown (NPR)
+                      </p>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-600">Locked fee</span>
+                        <span className="font-mono font-semibold tabular-nums text-slate-900">
+                          NPR {entry.locked_price.toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-600">Verified paid</span>
+                        <span className="font-mono font-semibold tabular-nums text-emerald-700">
+                          NPR {entry.paid_amount.toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-600">Pending review</span>
+                        <span className="font-mono font-semibold tabular-nums text-amber-800">
+                          NPR {entry.pending_amount.toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="flex justify-between gap-2 pt-1 border-t border-slate-200">
+                        <span className="font-semibold text-slate-800">Remaining</span>
+                        <span
+                          className={cn(
+                            "font-mono font-bold tabular-nums",
+                            entry.remaining_amount > 0
+                              ? "text-rose-700"
+                              : "text-slate-600"
+                          )}
+                        >
+                          NPR {entry.remaining_amount.toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+
+                    <AdmissionNotes notes={entry.notes} />
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {entry.order_id && !entry.is_cancelled && (
+                        <a
+                          href={`/invoice/${entry.order_id}?desk=${entry.desk}&booking=${entry.id}&source=admissions`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Open invoice for ${entry.full_name} (booking ${entry.id}, opens in new tab)`}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-[#12326B] hover:bg-blue-50"
+                        >
+                          <FileText size={14} /> Invoice <ExternalLink size={12} />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openUpdateModal(entry)}
+                        className={cn(BTN_GHOST_CLS, "min-h-[44px] px-3 text-xs")}
+                      >
+                        <Edit2 size={ICON.sm} /> Update Details
+                      </button>
+                      {entry.order_id &&
+                        entry.order_updated_at &&
+                        !entry.is_cancelled &&
+                        available(entry) > 0 && (
+                          <button
+                            type="button"
+                            className={cn(BTN_PRIMARY_CLS, "min-h-[44px] px-3.5 text-xs")}
+                            onClick={() => {
+                              paymentKey.current = crypto.randomUUID();
+                              setAmount(String(available(entry)));
+                              setPayment(entry);
+                            }}
+                          >
+                            Add Payment
+                          </button>
+                        )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop Keyboard-Scrollable Table (>= 768px) */}
+            <div
+              className="hidden md:block gh-table-region"
+              tabIndex={0}
+              role="region"
+              aria-label="Batch student admission records"
+            >
+              <table className="w-full min-w-[920px] border-collapse text-left">
                 <thead>
                   <tr
                     className={cn(
                       TX.micro,
-                      "border-b border-slate-200 bg-slate-50 font-semibold uppercase tracking-wider text-slate-500"
+                      "border-b border-slate-200 bg-slate-50 font-semibold uppercase tracking-wider text-slate-600"
                     )}
                   >
-                    <th className="px-4 py-3">Name</th>
-                    <th className="px-4 py-3">Number</th>
-                    <th className="px-4 py-3 text-right">Locked Fee</th>
-                    <th className="px-4 py-3 text-right">Paid Fee</th>
-                    <th className="px-4 py-3 text-right">Remaining Fee</th>
-                    <th className="px-4 py-3">Notes</th>
-                    <th className="px-4 py-3 text-right">Action</th>
+                    <th scope="col" className="px-4 py-3">Learner</th>
+                    <th scope="col" className="px-4 py-3">Number</th>
+                    <th scope="col" className="px-4 py-3 text-right">Locked Fee (NPR)</th>
+                    <th scope="col" className="px-4 py-3 text-right">Payment Status (NPR)</th>
+                    <th scope="col" className="px-4 py-3">Notes</th>
+                    <th scope="col" className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -2887,7 +3086,7 @@ function AdmissionsView({
                           <p
                             className={cn(
                               TX.body,
-                              "font-semibold text-slate-800"
+                              "font-semibold text-slate-900 break-words"
                             )}
                           >
                             {entry.full_name}
@@ -2933,11 +3132,11 @@ function AdmissionsView({
                             </span>
                           )}
                         </div>
-                        {entry.email && entry.email !== "N/A" && (
-                          <p className={cn(TX.micro, "text-slate-400")}>
-                            {entry.email}
-                          </p>
-                        )}
+                        <p className={cn(TX.micro, "text-slate-500 mt-0.5")}>
+                          {entry.email && entry.email !== "N/A"
+                            ? entry.email
+                            : "No email supplied"}
+                        </p>
                         {entry.pending_changes && (
                           <div className="mt-1.5 rounded-md border border-amber-200 bg-amber-50/70 px-2 py-1.5 text-[11px] text-amber-900 space-y-0.5">
                             <p className="font-semibold text-amber-800">
@@ -2964,7 +3163,7 @@ function AdmissionsView({
                             {entry.pending_changes.locked_price !== undefined &&
                               entry.pending_changes.locked_price !== entry.locked_price && (
                                 <p>
-                                  Fee: <span className="font-semibold">Rs. {entry.pending_changes.locked_price.toLocaleString()}</span>
+                                  Fee: <span className="font-semibold">NPR {entry.pending_changes.locked_price.toLocaleString()}</span>
                                 </p>
                               )}
                             {entry.pending_changes.activities.includes("intake") && (
@@ -2972,7 +3171,7 @@ function AdmissionsView({
                             )}
                             {entry.pending_amount > 0 && (
                               <p>
-                                Pending Payment: <span className="font-semibold">Rs. {entry.pending_amount.toLocaleString()}</span>
+                                Pending Payment: <span className="font-semibold">NPR {entry.pending_amount.toLocaleString()}</span>
                               </p>
                             )}
                           </div>
@@ -2989,30 +3188,39 @@ function AdmissionsView({
                       <td
                         className={cn(
                           TX.body,
-                          "px-4 py-3 align-top text-right font-mono font-medium text-slate-700"
+                          "px-4 py-3 align-top text-right font-mono font-semibold tabular-nums text-slate-800"
                         )}
                       >
-                        Rs. {entry.locked_price.toLocaleString()}
+                        NPR {entry.locked_price.toLocaleString()}
                       </td>
-                      <td
-                        className={cn(
-                          TX.body,
-                          "px-4 py-3 align-top text-right font-mono font-semibold text-emerald-700"
-                        )}
-                      >
-                        Rs. {entry.paid_amount.toLocaleString()}
-                        {entry.pending_amount > 0 && <span className="block text-xs text-amber-700">Pending verification Rs. {entry.pending_amount.toLocaleString()}</span>}
-                      </td>
-                      <td
-                        className={cn(
-                          TX.body,
-                          "px-4 py-3 align-top text-right font-mono font-semibold",
-                          entry.remaining_amount > 0
-                            ? "text-rose-600"
-                            : "text-slate-500"
-                        )}
-                      >
-                        Rs. {entry.remaining_amount.toLocaleString()}
+                      <td className="px-4 py-3 align-top text-right">
+                        <div className="space-y-1 text-xs font-mono tabular-nums whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-2">
+                            <span className="font-sans text-[11px] text-slate-500">Verified paid:</span>
+                            <span className="font-semibold text-emerald-700">
+                              NPR {entry.paid_amount.toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-end gap-2">
+                            <span className="font-sans text-[11px] text-slate-500">Pending review:</span>
+                            <span className={entry.pending_amount > 0 ? "font-semibold text-amber-800" : "text-slate-500"}>
+                              NPR {entry.pending_amount.toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-end gap-2 pt-0.5 border-t border-slate-100">
+                            <span className="font-sans text-[11px] font-semibold text-slate-700">Remaining:</span>
+                            <span
+                              className={cn(
+                                "font-bold",
+                                entry.remaining_amount > 0
+                                  ? "text-rose-700"
+                                  : "text-slate-600"
+                              )}
+                            >
+                              NPR {entry.remaining_amount.toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3 align-top">
                         <AdmissionNotes notes={entry.notes} />
@@ -3024,21 +3232,23 @@ function AdmissionsView({
                               href={`/invoice/${entry.order_id}?desk=${entry.desk}&booking=${entry.id}&source=admissions`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              title="Open Student Invoice"
-                              aria-label={`Open invoice for ${entry.full_name}`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"
+                              title={`Open invoice for ${entry.full_name} (opens in new tab)`}
+                              aria-label={`Open invoice for ${entry.full_name} (booking ${entry.id}, opens in new tab)`}
+                              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"
                             >
                               <FileText size={14} />
+                              <ExternalLink size={11} />
                             </a>
                           )}
                           <button
+                            type="button"
                             onClick={() => openUpdateModal(entry)}
-                            className={cn(BTN_GHOST_CLS, TX.dense, "h-8 px-3")}
+                            className={cn(BTN_GHOST_CLS, TX.dense, "min-h-[44px] px-3")}
                           >
                             <Edit2 size={ICON.sm} /> Update Details
                           </button>
-                          {entry.order_id && entry.order_updated_at && !entry.is_cancelled && available(entry)>0 &&
-                            <button className={cn(BTN_PRIMARY_CLS, "h-8 px-3 text-xs")} onClick={() => {
+                          {entry.order_id && entry.order_updated_at && !entry.is_cancelled && available(entry) > 0 &&
+                            <button type="button" className={cn(BTN_PRIMARY_CLS, "min-h-[44px] px-3 text-xs")} onClick={() => {
                               paymentKey.current = crypto.randomUUID();
                               setAmount(String(available(entry)));
                               setPayment(entry);
@@ -3050,8 +3260,8 @@ function AdmissionsView({
                   {displayedBatchEntries.length === 0 && (
                     <tr>
                       <td
-                        colSpan={7}
-                        className="px-4 py-12 text-center text-slate-400"
+                        colSpan={6}
+                        className="px-4 py-12 text-center text-slate-500"
                       >
                         <p className={TX.body}>
                           {searchQuery.trim()
@@ -4174,64 +4384,73 @@ export default function CrmLeadsDashboard() {
 
   if (!isUnlocked) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[var(--c-navy)] font-[Inter,ui-sans-serif,system-ui] text-white">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#F0F4FA] px-4 py-8 overflow-y-auto text-[#111827]">
         <style jsx global>{`
           ${TOKENS_STYLE}
           body {
             overflow: hidden;
           }
         `}</style>
-        <div
-          className="pointer-events-none absolute -left-10 top-0 h-56 w-56 rounded-full opacity-20 blur-3xl"
-          style={{
-            background: "radial-gradient(circle, var(--c-accent), transparent 70%)",
-          }}
-        />
-        <div
-          className="pointer-events-none absolute -right-16 bottom-0 h-64 w-64 rounded-full opacity-20 blur-3xl"
-          style={{
-            background: "radial-gradient(circle, #38BDF8, transparent 70%)",
-          }}
-        />
-
-        <div className="relative flex w-full max-w-[360px] flex-col items-center rounded-2xl border border-white/10 bg-white/[0.04] p-8 shadow-2xl backdrop-blur-xl">
-          <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-[var(--radius-control)] bg-[var(--c-accent)]/10 text-[var(--c-accent)] ring-1 ring-inset ring-[var(--c-accent)]/20">
-            <Lock size={32} />
+        <div className="relative flex w-full max-w-[380px] flex-col items-center rounded-2xl border border-[#DCE3ED] bg-white p-6 sm:p-8 shadow-lg">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-[#12326B] text-white">
+            <Lock size={26} />
           </div>
-          <h1
-            className={cn(
-              TX.title,
-              "mb-1.5 font-[Space_Grotesk,ui-sans-serif] font-semibold text-white"
-            )}
-          >
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#B44209]">
+            GyanHub Admissions Desk
+          </p>
+          <h1 className="mt-1 mb-1.5 text-xl sm:text-2xl font-bold text-[#111827] text-center">
             Restricted Access
           </h1>
-          <p className={cn(TX.body, "mb-8 text-center text-slate-400")}>
-            Enter your PIN to access the CRM dashboard.
+          <p className="mb-6 text-center text-sm text-[#5B6472]">
+            Enter your 6-digit PIN to open the admissions and CRM workspace.
           </p>
+          <label htmlFor="admissions-pin-input" className="sr-only">
+            6-digit admissions desk PIN
+          </label>
           <input
+            id="admissions-pin-input"
             type="password"
             autoFocus
             maxLength={6}
-            value={pinInput} disabled={pinBusy} inputMode="numeric"
+            value={pinInput}
+            disabled={pinBusy}
+            inputMode="numeric"
+            aria-invalid={Boolean(pinError)}
+            aria-describedby={pinError ? "admissions-pin-error" : undefined}
             onChange={(e) => {
               const val = e.target.value.replace(/\D/g, "");
               setPinInput(val);
               if (val.length === 6) void unlockAdmissions(val);
             }}
-            className="h-12 w-full rounded-[var(--radius-control)] border border-white/20 bg-black/20 px-4 text-center text-2xl tracking-[0.5em] text-white outline-none transition-all placeholder:text-white/20 focus:border-[var(--c-accent)] focus:ring-2 focus:ring-[var(--c-accent)]/50"
+            className="h-12 w-full rounded-xl border border-[#94A3B8] bg-[#F7F9FC] px-4 text-center text-2xl tracking-[0.5em] text-[#111827] outline-none transition-all placeholder:text-[#94A3B8] focus:border-[#12326B] focus:ring-2 focus:ring-[#2563C9]/40"
             placeholder="••••••"
           />
           {pinBusy && (
-            <p className="mt-3 text-sm text-slate-400">
-              Verifying...
+            <p role="status" className="mt-3 flex items-center justify-center gap-2 text-sm font-medium text-[#12326B]">
+              <Loader2 size={15} className="animate-spin" />
+              Verifying PIN…
             </p>
           )}
           {pinError && (
-            <p role="alert" className="mt-3 text-sm text-red-400">
-              {pinError}
-              {pinError.startsWith("Locked locally") && <button className="ml-2 underline" onClick={logout}>Retry logout</button>}
-            </p>
+            <div
+              id="admissions-pin-error"
+              role="alert"
+              className="mt-3 w-full rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-sm text-[#991B1B] space-y-2"
+            >
+              <p className="flex items-start gap-2 break-words font-medium">
+                <AlertTriangle size={16} className="shrink-0 mt-0.5 text-[#B91C1C]" />
+                <span>{pinError}</span>
+              </p>
+              {pinError.startsWith("Locked locally") && (
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[#FCA5A5] bg-white px-3 py-2 text-sm font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
+                >
+                  Retry logout
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -4412,9 +4631,17 @@ export default function CrmLeadsDashboard() {
               />
             )}
 
-            <button className="shrink-0 rounded-xl bg-orange-500 px-3 py-2 text-sm font-bold text-white" onClick={()=>setCommissionOpen(true)}>My Commission</button>
+            <button
+              type="button"
+              className="shrink-0 min-h-[44px] rounded-xl bg-[#F26B1D] hover:bg-[#D95E14] px-3.5 py-2 text-sm font-bold text-white"
+              onClick={() => setCommissionOpen(true)}
+            >
+              My Commission
+            </button>
             {/* Admission KPI / Mode Card in Header */}
             <button
+              type="button"
+              aria-pressed={activeView === "admissions"}
               onClick={() =>
                 setActiveView((v) => (v === "crm" ? "admissions" : "crm"))
               }
@@ -4485,8 +4712,10 @@ export default function CrmLeadsDashboard() {
             </button>
 
             <button
+              type="button"
               onClick={refreshAll}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-white/15 text-white/80 transition-colors duration-150 hover:border-white/30 hover:bg-white/10 hover:text-white"
+              aria-label="Refresh dashboard data"
+              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-white/15 text-white/90 transition-colors duration-150 hover:border-white/30 hover:bg-white/10 hover:text-white"
               title="Refresh"
             >
               <RefreshCcw
@@ -4498,12 +4727,14 @@ export default function CrmLeadsDashboard() {
         </div>
       </header>
 
-      {commissionOpen && <div className="fixed inset-0 z-[130] overflow-auto bg-slate-950/60 p-3 sm:p-8">
-        <section role="dialog" aria-label="My Commission" className="mx-auto max-w-6xl rounded-2xl bg-white p-4 text-slate-800">
-          <button className="float-right rounded-lg border px-3 py-1" onClick={()=>setCommissionOpen(false)}>Close</button>
-          <CommissionDashboard />
-        </section>
-      </div>}
+      <Modal
+        open={commissionOpen}
+        onClose={() => setCommissionOpen(false)}
+        title="My Commission"
+        size="lg"
+      >
+        <CommissionDashboard />
+      </Modal>
       {/* Main Content */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {activeView === "admissions" ? (
@@ -4600,12 +4831,14 @@ export default function CrmLeadsDashboard() {
                   </button>
 
                   <button
+                    type="button"
+                    aria-pressed={showAllLeads}
                     onClick={() => setShowAllLeads((v) => !v)}
                     title={`Load all available leads beyond the initial ${INITIAL_LEAD_LIMIT.toLocaleString()} records`}
                     className={cn(
                       BTN_GHOST_CLS,
                       TX.body,
-                      "h-9 px-3",
+                      "min-h-[40px] px-3",
                       showAllLeads &&
                         "border-[var(--c-blue)] bg-[var(--c-blue-soft)] text-[var(--c-blue)] hover:border-[var(--c-blue)]"
                     )}
@@ -4623,11 +4856,13 @@ export default function CrmLeadsDashboard() {
                       )}
                     </span>{" "}
                     Show All Leads
-                    {!showAllLeads && fullLeadCount > INITIAL_LEAD_LIMIT && (
-                      <span className="ml-1 text-[11px] text-slate-400">
-                        ({fullLeadCount.toLocaleString()})
-                      </span>
-                    )}
+                    <span className="ml-1.5 text-[11px] font-semibold text-slate-600 tabular-nums">
+                      {showAllLeads
+                        ? `(All ${fullLeadCount.toLocaleString()} loaded)`
+                        : fullLeadCount > INITIAL_LEAD_LIMIT
+                        ? `(Loaded ${Math.min(leads.length, INITIAL_LEAD_LIMIT).toLocaleString()} of ${fullLeadCount.toLocaleString()})`
+                        : `(${fullLeadCount.toLocaleString()})`}
+                    </span>
                   </button>
 
                   <button
@@ -4715,13 +4950,14 @@ export default function CrmLeadsDashboard() {
               </div>
             </div>
 
-            <main className="mx-auto w-full max-w-[1500px] px-6 py-6">
-              <div className="overflow-visible rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_28px_-16px_rgba(15,23,42,0.15)]">
+            <div className="mx-auto w-full max-w-[1500px] px-4 sm:px-6 py-5 sm:py-6">
+              <div className="overflow-hidden rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_28px_-16px_rgba(15,23,42,0.15)]">
                 {error && (
                   <div
+                    role="alert"
                     className={cn(
                       TX.body,
-                      "flex flex-wrap items-center justify-between gap-2 border-b border-rose-200 bg-rose-50 px-4 py-3 text-rose-700"
+                      "flex flex-wrap items-center justify-between gap-2 border-b border-rose-200 bg-rose-50 px-4 py-3 text-rose-800"
                     )}
                   >
                     <span className="flex items-center gap-2">
@@ -4731,31 +4967,36 @@ export default function CrmLeadsDashboard() {
                     <button
                       type="button"
                       onClick={() => void fetchLeads()}
-                      className="rounded-md border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                      className="min-h-[44px] rounded-md border border-rose-300 bg-white px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100"
                     >
                       Retry
                     </button>
                   </div>
                 )}
 
-                <div className="w-full">
-                  <table className="w-full table-fixed border-collapse text-left">
+                <div
+                  className="gh-table-region w-full"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="CRM leads table"
+                >
+                  <table className="w-full min-w-[1080px] table-fixed border-collapse text-left">
                     <thead>
                       <tr
                         className={cn(
                           TX.micro,
-                          "border-b border-slate-200 bg-slate-50 font-semibold uppercase tracking-wider text-slate-500"
+                          "border-b border-slate-200 bg-slate-50 font-semibold uppercase tracking-wider text-slate-600"
                         )}
                       >
-                        <th className="w-[32px] px-2 py-2.5">#</th>
-                        <th className="w-[18%] px-2 py-2.5">Lead</th>
-                        <th className="w-[180px] px-2 py-2.5">Courses</th>
-                        <th className="px-2 py-2.5">Notes</th>
-                        <th className="w-[120px] px-2 py-2.5">Status</th>
-                        <th className="w-[110px] px-2 py-2.5">Priority</th>
-                        <th className="w-[100px] px-2 py-2.5">Mode</th>
-                        <th className="w-[125px] px-2 py-2.5">Follow-up</th>
-                        <th className="w-[100px] px-2 py-2.5">Activity</th>
+                        <th scope="col" className="w-[38px] px-2 py-2.5">#</th>
+                        <th scope="col" className="w-[18%] px-2 py-2.5">Lead</th>
+                        <th scope="col" className="w-[180px] px-2 py-2.5">Courses</th>
+                        <th scope="col" className="px-2 py-2.5">Notes</th>
+                        <th scope="col" className="w-[120px] px-2 py-2.5">Status</th>
+                        <th scope="col" className="w-[110px] px-2 py-2.5">Priority</th>
+                        <th scope="col" className="w-[100px] px-2 py-2.5">Mode</th>
+                        <th scope="col" className="w-[145px] px-2 py-2.5">Follow-up</th>
+                        <th scope="col" className="w-[100px] px-2 py-2.5">Activity</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -4855,23 +5096,27 @@ export default function CrmLeadsDashboard() {
                                         </span>
                                       </button>
                                       <button
+                                        type="button"
                                         title="Copy phone number"
+                                        aria-label={`Copy phone number ${lead.phone_number}`}
                                         onClick={(e) =>
                                           handleCopyPhone(e, lead.phone_number)
                                         }
-                                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors duration-150 hover:bg-slate-200 hover:text-slate-700"
+                                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition-colors duration-150 hover:bg-slate-200 hover:text-slate-900"
                                       >
-                                        <Copy size={10} />
+                                        <Copy size={11} />
                                       </button>
                                       <button
+                                        type="button"
                                         title="Delete lead"
+                                        aria-label={`Delete lead ${lead.name || lead.phone_number}`}
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           deleteLead(lead.id);
                                         }}
-                                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-500 transition-colors duration-150 hover:bg-rose-100 hover:text-rose-700"
+                                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-600 transition-colors duration-150 hover:bg-rose-100 hover:text-rose-800"
                                       >
-                                        <Trash size={10} />
+                                        <Trash size={11} />
                                       </button>
                                     </div>
                                     <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
@@ -4937,12 +5182,14 @@ export default function CrmLeadsDashboard() {
                                       )}
                                     />
                                     <button
+                                      type="button"
                                       onClick={() => submitCallLog(lead.id)}
                                       disabled={isPending || !draft.trim()}
                                       title="Save call log"
+                                      aria-label={`Save call log for ${lead.name || lead.phone_number}`}
                                       className={cn(
                                         BTN_PRIMARY_CLS,
-                                        "h-8 w-8 shrink-0 bg-[var(--c-accent)] hover:bg-[var(--c-accent)]/90"
+                                        "h-9 w-9 shrink-0 bg-[var(--c-accent)] hover:bg-[var(--c-accent)]/90"
                                       )}
                                     >
                                       {isPending ? (
@@ -5034,12 +5281,14 @@ export default function CrmLeadsDashboard() {
                                     />
                                     {lead.follow_up_date && (
                                       <button
+                                        type="button"
                                         onClick={() =>
                                           updateFollowUpDate(lead.id, "")
                                         }
                                         disabled={isPending}
                                         title="Clear follow-up date"
-                                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-slate-300 transition-colors duration-150 hover:bg-rose-50 hover:text-rose-500 disabled:opacity-50"
+                                        aria-label={`Clear follow-up date for ${lead.name || lead.phone_number}`}
+                                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-slate-400 transition-colors duration-150 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
                                       >
                                         <X size={ICON.sm} />
                                       </button>
@@ -5049,14 +5298,15 @@ export default function CrmLeadsDashboard() {
                                     <p
                                       className={cn(
                                         TX.micro,
-                                        "mt-1 truncate",
+                                        "mt-1 break-words",
                                         followUp.overdue
-                                          ? "font-medium text-rose-500"
-                                          : "text-slate-400"
+                                          ? "font-semibold text-rose-700"
+                                          : "text-slate-500"
                                       )}
                                     >
                                       {followUp.overdue ? "Overdue · " : ""}
-                                      {followUp.label}
+                                      {followUp.dateText}
+                                      {followUp.label ? ` (${followUp.label})` : ""}
                                     </p>
                                   )}
                                 </td>
@@ -5147,7 +5397,7 @@ export default function CrmLeadsDashboard() {
                 Every edit re-syncs{" "}
                 <span className="text-slate-500">updated_at</span> automatically.
               </p>
-            </main>
+            </div>
           </>
         )}
       </div>

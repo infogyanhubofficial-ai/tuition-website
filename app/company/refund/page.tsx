@@ -1,275 +1,309 @@
-import React from 'react';
+import React from "react";
+import Link from "next/link";
+import { AlertTriangle, Phone, Mail, Clock } from "lucide-react";
 
 export default function RefundAndReturnPolicy() {
   return (
-    <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8 font-sans">
-      <div className="max-w-5xl mx-auto bg-white shadow-xl border border-gray-100 rounded-2xl overflow-hidden">
-        
-        {/* Header Section */}
-        <div className="bg-gradient-to-br from-blue-900 to-slate-800 px-8 py-16 text-center text-white">
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight mb-6">
-            Refund & Payment Policy
+    <div className="min-h-screen bg-[#F7F9FC] pb-16 text-[#111827]">
+      {/* Header */}
+      <header className="border-b border-[#DCE3ED] bg-[#12326B] text-white">
+        <div className="gh-container-public py-10 sm:py-12">
+          <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white/80">
+            <span className="h-2 w-2 rounded-sm bg-[#F26B1D]" aria-hidden="true" />
+            Policies &amp; Billing
+          </p>
+          <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+            Refund &amp; Payment Policy
           </h1>
-          <p className="text-blue-100 text-lg sm:text-xl max-w-3xl mx-auto leading-relaxed">
-            We believe every learner deserves clear, transparent, and fair payment policies. This page explains how course bookings, payments, cancellations, refunds, and transfers are handled at GyanHub.
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/85 sm:text-base">
+            We believe every learner deserves clear, transparent, and fair payment policies. This
+            page explains how course bookings, payments, cancellations, refunds, and transfers are
+            handled at GyanHub.
           </p>
         </div>
+      </header>
 
-        <div className="p-8 sm:p-12">
-          
-          {/* At a Glance */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-16 -mt-16">
-            <div className="bg-white p-6 rounded-xl shadow-md border border-gray-100 flex flex-col items-center text-center">
-              <span className="text-4xl mb-3">💳</span>
-              <h3 className="font-bold text-slate-900 mb-1">Booking Amount</h3>
-              <p className="text-sm text-slate-500">Generally Non-refundable</p>
+      <div className="gh-container-public py-8 sm:py-12">
+        {/* Compact Policy Summary — plain labelled rows, not button-like emoji cards; includes transfer conditions & recorded exception */}
+        <section
+          aria-label="Policy summary"
+          className="mb-10 rounded-xl border border-[#DCE3ED] bg-white p-5 sm:p-6"
+        >
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">
+            Policy summary at a glance
+          </h2>
+          <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="border-l-2 border-[#12326B] pl-3">
+              <dt className="text-xs font-semibold text-[#5B6472]">Booking amount</dt>
+              <dd className="mt-0.5 text-sm font-bold text-[#111827]">
+                Generally non-refundable (adjusted toward course fee; refunded if batch is
+                cancelled)
+              </dd>
             </div>
-            <div className="bg-white p-6 rounded-xl shadow-md border border-gray-100 flex flex-col items-center text-center">
-              <span className="text-4xl mb-3">🔄</span>
-              <h3 className="font-bold text-slate-900 mb-1">Batch Transfer</h3>
-              <p className="text-sm text-slate-500">Available</p>
+            <div className="border-l-2 border-[#12326B] pl-3">
+              <dt className="text-xs font-semibold text-[#5B6472]">Batch transfer</dt>
+              <dd className="mt-0.5 text-sm font-bold text-[#111827]">
+                One-time transfer available during active batch, subject to seat availability
+              </dd>
             </div>
-            <div className="bg-white p-6 rounded-xl shadow-md border border-gray-100 flex flex-col items-center text-center">
-              <span className="text-4xl mb-3">🛡️</span>
-              <h3 className="font-bold text-slate-900 mb-1">Secure Payments</h3>
-              <p className="text-sm text-slate-500">Verified Gateways</p>
+            <div className="border-l-2 border-[#B44209] pl-3">
+              <dt className="text-xs font-semibold text-[#5B6472]">Recorded courses</dt>
+              <dd className="mt-0.5 text-sm font-bold text-[#111827]">
+                Generally non-refundable once digital access is granted
+              </dd>
             </div>
-            <div className="bg-white p-6 rounded-xl shadow-md border border-gray-100 flex flex-col items-center text-center">
-              <span className="text-4xl mb-3">📞</span>
-              <h3 className="font-bold text-slate-900 mb-1">Support</h3>
-              <p className="text-sm text-slate-500">Need help? Contact us.</p>
+            <div className="border-l-2 border-[#166534] pl-3">
+              <dt className="text-xs font-semibold text-[#5B6472]">Payment methods</dt>
+              <dd className="mt-0.5 text-sm font-bold text-[#111827]">
+                eSewa, Khalti, Fonepay &amp; verified bank transfer
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        {/* Payment & Enrollment Flow — crisp vertical numbered list on mobile, 5-step row on desktop */}
+        <section className="mb-10 rounded-xl border border-[#DCE3ED] bg-white p-6">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#5B6472]">
+            Standard enrollment &amp; payment sequence
+          </h2>
+          <ol className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-5">
+            {[
+              { step: "1", title: "Reserve seat", sub: "Pay booking deposit" },
+              { step: "2", title: "Attend orientation", sub: "Review schedule & syllabus" },
+              { step: "3", title: "Complete payment", sub: "Settle remaining balance" },
+              { step: "4", title: "Start learning", sub: "Access classes & recordings" },
+              { step: "5", title: "Need a change?", sub: "Request active-batch transfer" },
+            ].map((item) => (
+              <li
+                key={item.step}
+                className="flex items-start gap-3 rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] p-3.5 sm:flex-col sm:items-start"
+              >
+                <span className="gh-num flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#12326B] text-xs font-bold text-white">
+                  {item.step}
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-[#111827]">{item.title}</p>
+                  <p className="text-xs text-[#5B6472]">{item.sub}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* Full Clauses */}
+        <article className="mx-auto max-w-4xl space-y-10 rounded-xl border border-[#DCE3ED] bg-white p-6 sm:p-10">
+          <section className="space-y-2">
+            <p className="font-mono text-xs font-bold text-[#B44209]">01</p>
+            <h2 className="text-xl font-extrabold text-[#111827]">Course Enrollment</h2>
+            <p className="text-sm leading-relaxed text-[#5B6472] sm:text-base">
+              Enrolling in a GyanHub course requires a seat reservation to guarantee your spot. Due
+              to our commitment to maintaining a low student-to-teacher ratio, we offer limited
+              seats per batch. Your enrollment confirmation is finalized once the initial booking
+              amount is received.
+            </p>
+          </section>
+
+          <section className="space-y-2 border-t border-[#DCE3ED] pt-8">
+            <p className="font-mono text-xs font-bold text-[#B44209]">02</p>
+            <h2 className="text-xl font-extrabold text-[#111827]">Booking Amount &amp; Discounts</h2>
+            <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-[#5B6472] sm:text-base">
+              <li>The booking amount securely reserves your seat in the chosen batch.</li>
+              <li>
+                <strong className="text-[#111827]">Exclusive Discounts:</strong> Booking your seat
+                generally guarantees you a special discount on the total course fee. You can check
+                course-specific discount details directly on our website or by speaking with our
+                academic counselors.
+              </li>
+              <li>
+                Because this booking is specifically made to lock in your discounted seat and
+                prevents others from taking that spot, it is usually{" "}
+                <strong className="text-[#111827]">non-refundable</strong>.
+              </li>
+              <li>The booking amount is directly adjusted toward your total course fees.</li>
+              <li>
+                Exceptions for refunds on booking amounts are only made if GyanHub completely
+                cancels the batch.
+              </li>
+            </ul>
+          </section>
+
+          <section className="space-y-2 border-t border-[#DCE3ED] pt-8">
+            <p className="font-mono text-xs font-bold text-[#B44209]">03</p>
+            <h2 className="text-xl font-extrabold text-[#111827]">Course Fees</h2>
+            <p className="text-sm leading-relaxed text-[#5B6472] sm:text-base">
+              We collect the remaining balance of your course fee according to the provided payment
+              schedule. Typically, full confirmation and final payments occur after you attend our
+              orientation session. This ensures you fully understand the course curriculum and
+              expectations before committing the remaining balance. Once paid, the remaining course
+              fee is generally non-refundable.
+            </p>
+          </section>
+
+          <section className="space-y-3 border-t border-[#DCE3ED] pt-8">
+            <p className="font-mono text-xs font-bold text-[#B44209]">04</p>
+            <h2 className="text-xl font-extrabold text-[#111827]">Batch Transfer</h2>
+            <p className="text-sm leading-relaxed text-[#5B6472] sm:text-base">
+              If you cannot continue due to genuine personal, academic, or professional reasons, you
+              may request a one-time transfer to the next available batch, subject to availability.
+            </p>
+            <div className="rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] p-4">
+              <h3 className="text-sm font-bold text-[#111827]">Transfer conditions</h3>
+              <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-[#5B6472]">
+                <li>Requests must be made during the active course period.</li>
+                <li>Subject to seat availability in the upcoming batch.</li>
+                <li>Limited to one transfer per enrollment.</li>
+              </ul>
+            </div>
+          </section>
+
+          <div className="flex items-start gap-3.5 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] p-5 text-[#92400E]">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div>
+              <h3 className="text-sm font-bold">Important Notice on Eligibility</h3>
+              <p className="mt-1 text-sm leading-relaxed">
+                Refund and transfer requests are evaluated strictly on a case-by-case basis. To
+                qualify for consideration, all requests must be submitted formally through our
+                official support channels while your current batch is still active. Post-course
+                requests will not be entertained.
+              </p>
             </div>
           </div>
 
-          {/* Timeline */}
-          <div className="mb-20">
-            <h2 className="text-center text-sm font-bold text-slate-400 uppercase tracking-widest mb-8">Your Journey</h2>
-            <div className="flex flex-col md:flex-row justify-between items-center w-full bg-slate-50 p-8 rounded-2xl border border-slate-100 space-y-6 md:space-y-0 relative">
-              <div className="hidden md:block absolute top-1/2 left-10 right-10 h-0.5 bg-slate-200 -z-0 -translate-y-1/2"></div>
-              
+          <section className="space-y-2 border-t border-[#DCE3ED] pt-8">
+            <p className="font-mono text-xs font-bold text-[#B44209]">05</p>
+            <h2 className="text-xl font-extrabold text-[#111827]">Course Cancellation</h2>
+            <p className="text-sm leading-relaxed text-[#5B6472] sm:text-base">
+              In rare circumstances, GyanHub may need to cancel or postpone a scheduled batch. If
+              GyanHub cancels a batch, the student has full autonomy to choose one of the following:
+            </p>
+            <ul className="list-disc space-y-1.5 pl-5 text-sm font-medium text-[#111827] sm:text-base">
+              <li>A full refund of all payments made, or</li>
+              <li>A seamless transfer to another available batch.</li>
+            </ul>
+          </section>
+
+          <section className="space-y-2 border-t border-[#DCE3ED] pt-8">
+            <p className="font-mono text-xs font-bold text-[#B44209]">06</p>
+            <h2 className="text-xl font-extrabold text-[#111827]">Recorded Courses</h2>
+            <p className="text-sm leading-relaxed text-[#5B6472] sm:text-base">
+              Because recorded content becomes immediately accessible after purchase, payments for
+              recorded courses are generally non-refundable unless required by applicable law or in
+              cases of technical issues that permanently prevent access.
+            </p>
+          </section>
+
+          <section className="space-y-3 border-t border-[#DCE3ED] pt-8">
+            <p className="font-mono text-xs font-bold text-[#B44209]">07</p>
+            <h2 className="text-xl font-extrabold text-[#111827]">Payment Methods</h2>
+            <p className="text-sm leading-relaxed text-[#5B6472] sm:text-base">
+              We support secure transactions through Nepal&apos;s verified payment channels:
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {["eSewa", "Khalti", "Fonepay", "Bank Transfer"].map((m) => (
+                <span
+                  key={m}
+                  className="rounded-md border border-[#DCE3ED] bg-[#F7F9FC] px-3 py-1.5 text-xs font-semibold text-[#111827]"
+                >
+                  {m}
+                </span>
+              ))}
+            </div>
+          </section>
+
+          <section className="space-y-2 border-t border-[#DCE3ED] pt-8">
+            <p className="font-mono text-xs font-bold text-[#B44209]">08</p>
+            <h2 className="text-xl font-extrabold text-[#111827]">Failed Transactions</h2>
+            <p className="text-sm leading-relaxed text-[#5B6472] sm:text-base">
+              If payment is deducted from your bank or wallet but enrollment is not confirmed on our
+              platform, please contact our support team immediately with your transaction details.
+              After verification, we will coordinate with the respective payment provider to resolve
+              the issue as quickly as possible.
+            </p>
+          </section>
+
+          <section className="space-y-2 border-t border-[#DCE3ED] pt-8">
+            <p className="font-mono text-xs font-bold text-[#B44209]">09</p>
+            <h2 className="text-xl font-extrabold text-[#111827]">Refund Processing</h2>
+            <p className="text-sm leading-relaxed text-[#5B6472] sm:text-base">
+              Approved refunds, where applicable, will be processed using the original payment
+              method whenever possible. Processing time strictly depends on the specific payment
+              provider or banking institution, generally taking a few business days once initiated
+              by GyanHub.
+            </p>
+          </section>
+
+          <section className="space-y-4 border-t border-[#DCE3ED] pt-8">
+            <h2 className="text-xl font-extrabold text-[#111827]">Payment FAQs</h2>
+            <div className="space-y-3">
               {[
-                { step: '1', title: 'Reserve Seat' },
-                { step: '2', title: 'Attend Orientation' },
-                { step: '3', title: 'Complete Payment' },
-                { step: '4', title: 'Start Learning' },
-                { step: '5', title: 'Need Help?', subtitle: 'Transfer Request' },
-              ].map((item, index) => (
-                <div key={index} className="relative z-10 flex flex-col items-center text-center bg-slate-50 px-4">
-                  <div className="w-12 h-12 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold shadow-md mb-3 border-4 border-slate-50">
-                    {item.step}
-                  </div>
-                  <h4 className="font-semibold text-slate-800 text-sm">{item.title}</h4>
-                  {item.subtitle && <p className="text-xs text-slate-500 mt-1">{item.subtitle}</p>}
+                {
+                  q: "Why are some payments non-refundable?",
+                  a: "Some fees secure limited seats, administrative processing, or immediate access to digital learning resources. These costs are incurred as soon as your enrollment is confirmed, which is why certain payments cannot be refunded.",
+                },
+                {
+                  q: "What if I cannot attend due to an emergency?",
+                  a: "We understand that unexpected situations can arise. Depending on the circumstances and the course, you may request a transfer to another batch or discuss available options with our student support team.",
+                },
+                {
+                  q: "Can someone else use my enrollment?",
+                  a: "Course enrollments are generally non-transferable to another person unless explicitly approved by GyanHub before the course begins.",
+                },
+              ].map((item) => (
+                <div key={item.q} className="rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] p-4">
+                  <h3 className="text-sm font-bold text-[#111827]">{item.q}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-[#5B6472]">{item.a}</p>
                 </div>
               ))}
             </div>
-          </div>
+          </section>
 
-          <div className="space-y-16">
-            
-            {/* Section 1: Course Enrollment */}
-            <div className="flex items-start gap-6">
-              <div className="text-5xl font-extrabold text-slate-100 select-none mt-1 leading-none">01</div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900 mb-4">Course Enrollment</h2>
-                <p className="text-slate-600 leading-relaxed mb-4">
-                  Enrolling in a GyanHub course requires a seat reservation to guarantee your spot. Due to our commitment to maintaining a low student-to-teacher ratio, we offer limited seats per batch. Your enrollment confirmation is finalized once the initial booking amount is received.
-                </p>
-              </div>
-            </div>
-
-            {/* Section 2: Booking Amount */}
-            <div className="flex items-start gap-6">
-              <div className="text-5xl font-extrabold text-slate-100 select-none mt-1 leading-none">02</div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900 mb-4">Booking Amount & Discounts</h2>
-                <ul className="space-y-3 list-disc pl-5 marker:text-slate-300 text-slate-600">
-                  <li>The booking amount securely reserves your seat in the chosen batch.</li>
-                  <li><strong>Exclusive Discounts:</strong> Booking your seat generally guarantees you a special discount on the total course fee. You can check course-specific discount details directly on our website or by speaking with our academic counselors.</li>
-                  <li>Because this booking is specifically made to lock in your discounted seat and prevents others from taking that spot, it is usually <strong>non-refundable</strong>.</li>
-                  <li>The booking amount is directly adjusted toward your total course fees.</li>
-                  <li>Exceptions for refunds on booking amounts are only made if GyanHub completely cancels the batch.</li>
-                </ul>
-              </div>
-            </div>
-
-            {/* Section 3: Course Fees */}
-            <div className="flex items-start gap-6">
-              <div className="text-5xl font-extrabold text-slate-100 select-none mt-1 leading-none">03</div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900 mb-4">Course Fees</h2>
-                <p className="text-slate-600 leading-relaxed">
-                  We collect the remaining balance of your course fee according to the provided payment schedule. Typically, full confirmation and final payments occur after you attend our orientation session. This ensures you fully understand the course curriculum and expectations before committing the remaining balance. Once paid, the remaining course fee is generally non-refundable.
-                </p>
-              </div>
-            </div>
-
-            {/* Section 4: Batch Transfer */}
-            <div className="flex items-start gap-6">
-              <div className="text-5xl font-extrabold text-blue-50 select-none mt-1 leading-none">04</div>
-              <div className="w-full">
-                <h2 className="text-2xl font-bold text-slate-900 mb-4 flex items-center gap-3">
-                  Batch Transfer <span className="text-2xl">🔄</span>
-                </h2>
-                <p className="text-slate-600 leading-relaxed mb-4">
-                  If you cannot continue due to genuine personal, academic, or professional reasons, you may request a one-time transfer to the next available batch, subject to availability.
-                </p>
-                <div className="bg-slate-50 border border-slate-200 p-5 rounded-xl">
-                  <h4 className="font-semibold text-slate-800 mb-2">Transfer Conditions:</h4>
-                  <ul className="space-y-2 list-disc pl-5 marker:text-blue-400 text-slate-600 text-sm">
-                    <li>Requests must be made during the active course period.</li>
-                    <li>Subject to seat availability in the upcoming batch.</li>
-                    <li>Limited to one transfer per enrollment.</li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-
-            {/* Important Notice (Amber Callout) */}
-            <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 p-6 sm:p-8 rounded-2xl shadow-sm my-10 flex flex-col sm:flex-row items-start gap-5">
-              <div className="bg-amber-100 p-3 rounded-full flex-shrink-0">
-                <svg className="w-8 h-8 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                </svg>
-              </div>
-              <div>
-                <h3 className="text-amber-900 font-bold text-xl mb-2">Important Notice on Eligibility</h3>
-                <p className="text-amber-800 leading-relaxed">
-                  Refund and transfer requests are evaluated strictly on a case-by-case basis. To qualify for consideration, all requests must be submitted formally through our official support channels while your current batch is still active. Post-course requests will not be entertained.
-                </p>
-              </div>
-            </div>
-
-            {/* Section 5: Course Cancellation */}
-            <div className="flex items-start gap-6">
-              <div className="text-5xl font-extrabold text-slate-100 select-none mt-1 leading-none">05</div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900 mb-4">Course Cancellation</h2>
-                <p className="text-slate-600 leading-relaxed mb-4">
-                  In rare circumstances, GyanHub may need to cancel or postpone a scheduled batch. If GyanHub cancels a batch, the student has full autonomy to choose one of the following:
-                </p>
-                <ul className="space-y-2 list-disc pl-5 marker:text-slate-300 text-slate-600 font-medium">
-                  <li>A full refund of all payments made, or</li>
-                  <li>A seamless transfer to another available batch.</li>
-                </ul>
-              </div>
-            </div>
-
-            {/* Section 6: Recorded Courses */}
-            <div className="flex items-start gap-6">
-              <div className="text-5xl font-extrabold text-slate-100 select-none mt-1 leading-none">06</div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900 mb-4 flex items-center gap-3">
-                  Recorded Courses <span className="text-2xl">📚</span>
-                </h2>
-                <p className="text-slate-600 leading-relaxed">
-                  Because recorded content becomes immediately accessible after purchase, payments for recorded courses are generally non-refundable unless required by applicable law or in cases of technical issues that permanently prevent access.
-                </p>
-              </div>
-            </div>
-
-            {/* Section 7: Payment Methods */}
-            <div className="flex items-start gap-6">
-              <div className="text-5xl font-extrabold text-slate-100 select-none mt-1 leading-none">07</div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900 mb-4 flex items-center gap-3">
-                  Payment Methods <span className="text-2xl">💳</span>
-                </h2>
-                <p className="text-slate-600 leading-relaxed mb-3">
-                  We support secure and seamless transactions through Nepal's leading payment gateways:
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  <span className="px-4 py-2 bg-slate-100 text-slate-700 font-medium rounded-lg text-sm border border-slate-200">eSewa</span>
-                  <span className="px-4 py-2 bg-slate-100 text-slate-700 font-medium rounded-lg text-sm border border-slate-200">Khalti</span>
-                  <span className="px-4 py-2 bg-slate-100 text-slate-700 font-medium rounded-lg text-sm border border-slate-200">Fonepay</span>
-                  <span className="px-4 py-2 bg-slate-100 text-slate-700 font-medium rounded-lg text-sm border border-slate-200">Bank Transfer</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Section 8: Failed Transactions */}
-            <div className="flex items-start gap-6">
-              <div className="text-5xl font-extrabold text-slate-100 select-none mt-1 leading-none">08</div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900 mb-4">Failed Transactions</h2>
-                <p className="text-slate-600 leading-relaxed">
-                  If payment is deducted from your bank or wallet but enrollment is not confirmed on our platform, please contact our support team immediately with your transaction details. After verification, we will coordinate with the respective payment provider to resolve the issue as quickly as possible.
-                </p>
-              </div>
-            </div>
-
-            {/* Section 9: Refund Processing */}
-            <div className="flex items-start gap-6">
-              <div className="text-5xl font-extrabold text-slate-100 select-none mt-1 leading-none">09</div>
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900 mb-4">Refund Processing</h2>
-                <p className="text-slate-600 leading-relaxed">
-                  Approved refunds, where applicable, will be processed using the original payment method whenever possible. Processing time strictly depends on the specific payment provider or banking institution, generally taking a few business days once initiated by GyanHub.
-                </p>
-              </div>
-            </div>
-
-            {/* Extra Content: FAQ */}
-            <div className="my-16 pt-12 border-t border-slate-200">
-              <h2 className="text-3xl font-bold text-slate-900 mb-8 text-center">Frequently Asked Questions</h2>
-              <div className="space-y-6">
-                <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm">
-                  <h4 className="font-bold text-slate-900 mb-2">Why are some payments non-refundable?</h4>
-                  <p className="text-slate-600 text-sm leading-relaxed">
-                    Some fees secure limited seats, administrative processing, or immediate access to digital learning resources. These costs are incurred as soon as your enrollment is confirmed, which is why certain payments cannot be refunded.
-                  </p>
-                </div>
-                <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm">
-                  <h4 className="font-bold text-slate-900 mb-2">What if I cannot attend due to an emergency?</h4>
-                  <p className="text-slate-600 text-sm leading-relaxed">
-                    We understand that unexpected situations can arise. Depending on the circumstances and the course, you may request a transfer to another batch or discuss available options with our student support team.
-                  </p>
-                </div>
-                <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm">
-                  <h4 className="font-bold text-slate-900 mb-2">Can someone else use my enrollment?</h4>
-                  <p className="text-slate-600 text-sm leading-relaxed">
-                    Course enrollments are generally non-transferable to another person unless explicitly approved by GyanHub before the course begins.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Policy Updates */}
-            <div className="text-center text-sm text-slate-500 max-w-2xl mx-auto pt-8 border-t border-slate-200">
-              <p>
-                <strong>Policy Updates:</strong> This policy may be updated periodically to reflect changes in our services or legal obligations. The latest version will always be available on our website.
-              </p>
-            </div>
-
-          </div>
-        </div>
-
-        {/* Contact Section */}
-        <div className="bg-slate-900 text-white px-8 py-16 text-center">
-          <h2 className="text-3xl font-bold mb-4">Questions About Payments?</h2>
-          <p className="text-slate-300 max-w-2xl mx-auto leading-relaxed mb-10">
-            We're committed to making every transaction transparent and secure. If you have questions about course fees, refunds, transfers, or payment issues, our team is happy to assist.
+          <p className="border-t border-[#DCE3ED] pt-6 text-xs text-[#5B6472]">
+            <strong className="text-[#111827]">Policy Updates:</strong> This policy may be updated
+            periodically to reflect changes in our services or legal obligations. The latest version
+            will always be available on our website.
           </p>
-          
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 max-w-3xl mx-auto">
-            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-              <div className="text-2xl mb-2">📞</div>
-              <h4 className="font-semibold mb-1">Phone</h4>
-              <p className="text-slate-400 text-sm">9763695665</p>
-            </div>
-            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-              <div className="text-2xl mb-2">✉️</div>
-              <h4 className="font-semibold mb-1">Email</h4>
-              <p className="text-slate-400 text-sm">admin@gyanhub.com.np</p>
-            </div>
-            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-              <div className="text-2xl mb-2">🏢</div>
-              <h4 className="font-semibold mb-1">Office Hours</h4>
-              <p className="text-slate-400 text-sm">Sun - Fri, 9 AM - 6 PM</p>
-            </div>
-          </div>
-        </div>
+        </article>
 
+        {/* Support Footer Band */}
+        <section className="mx-auto mt-8 max-w-4xl rounded-xl bg-[#12326B] p-6 text-white sm:p-8">
+          <h2 className="text-xl font-extrabold">Questions about payments?</h2>
+          <p className="mt-1 text-sm text-white/80">
+            Contact our billing and admissions desk for clarification on fees, transfers, or
+            receipts.
+          </p>
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <a
+              href="tel:+9779763695665"
+              className="flex items-center gap-3 rounded-lg border border-white/15 bg-white/10 p-4 text-sm hover:bg-white/20"
+            >
+              <Phone className="h-5 w-5 shrink-0 text-[#F26B1D]" aria-hidden="true" />
+              <div>
+                <span className="block text-xs text-white/75">Phone</span>
+                <span className="gh-num font-semibold text-white">9763695665</span>
+              </div>
+            </a>
+            <a
+              href="mailto:admin@gyanhub.com.np"
+              className="flex items-center gap-3 rounded-lg border border-white/15 bg-white/10 p-4 text-sm hover:bg-white/20"
+            >
+              <Mail className="h-5 w-5 shrink-0 text-[#F26B1D]" aria-hidden="true" />
+              <div className="min-w-0">
+                <span className="block text-xs text-white/75">Email</span>
+                <span className="block truncate font-semibold text-white">admin@gyanhub.com.np</span>
+              </div>
+            </a>
+            <Link
+              href="/company/contact"
+              className="flex items-center gap-3 rounded-lg border border-white/15 bg-white/10 p-4 text-sm hover:bg-white/20"
+            >
+              <Clock className="h-5 w-5 shrink-0 text-[#F26B1D]" aria-hidden="true" />
+              <div>
+                <span className="block text-xs text-white/75">Office Hours</span>
+                <span className="font-semibold text-white">Sun – Fri, 9 AM – 6 PM</span>
+              </div>
+            </Link>
+          </div>
+        </section>
       </div>
     </div>
   );

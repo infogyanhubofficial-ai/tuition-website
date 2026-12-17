@@ -283,14 +283,14 @@ function SidebarBtn({
   return (
     <button
       onClick={onClick}
-      className={`w-full flex items-center gap-4 px-5 py-3.5 rounded-lg text-sm font-bold transition-all relative ${
+      className={`w-full flex items-center gap-3.5 min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-bold transition-all relative ${
         active
-          ? "bg-white/[0.06] text-white"
-          : `hover:bg-white/[0.04] ${color || "text-[#9C9788]"}`
+          ? "bg-white/12 text-white"
+          : `hover:bg-white/[0.06] ${color || "text-slate-300"}`
       }`}
     >
       {active && (
-        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[#B8862E] rounded-r" />
+        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[#F26B1D] rounded-r" />
       )}
       {icon} <span>{label}</span>
     </button>
@@ -626,35 +626,40 @@ function OnlineBatchManager({
           </button>
         </div>
 
-        <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xs border border-[#DCE5F7] border-t-4 border-t-[#1B3B8B] overflow-x-auto w-full">
-          <table className="w-full text-left border-collapse min-w-[680px]">
+        <div
+          className="gh-table-region bg-white rounded-xl sm:rounded-2xl shadow-2xs border border-[#DCE3ED] border-t-4 border-t-[#12326B] w-full"
+          tabIndex={0}
+          role="region"
+          aria-label={`Batch schedules for ${selectedCourse.title}`}
+        >
+          <table className="w-full text-left border-collapse min-w-[700px]">
             <thead>
-              <tr className="bg-[#EEF3FC] border-b border-[#DCE5F7] text-[10px] font-bold text-[#1B3B8B] uppercase tracking-widest">
-                <th className="p-3.5 w-20 text-center">No.</th>
-                <th className="p-3.5">Schedule (BS)</th>
-                <th className="p-3.5">Links</th>
-                <th className="p-3.5">Status</th>
-                <th className="p-3.5 text-right">Actions</th>
+              <tr className="bg-[#EEF4FD] border-b border-[#DCE3ED] text-[11px] font-bold text-[#12326B] uppercase tracking-wider">
+                <th scope="col" className="p-3.5 w-20 text-center">Batch</th>
+                <th scope="col" className="p-3.5">Schedule (BS · NPT)</th>
+                <th scope="col" className="p-3.5">Class access links</th>
+                <th scope="col" className="p-3.5">Status</th>
+                <th scope="col" className="p-3.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EBF0FA]">
               {courseBatches.map((batch) => (
                 <tr
                   key={batch.id}
-                  className="hover:bg-[#F5F8FF]"
+                  className="hover:bg-[#F7F9FC]"
                 >
                   <td className="p-3.5 text-center">
-                    <span className="w-9 h-9 mx-auto bg-[#EEF3FC] text-[#1B3B8B] border border-[#C8D7F5] rounded-xl flex items-center justify-center font-extrabold text-base">
+                    <span className="w-9 h-9 mx-auto bg-[#EEF4FD] text-[#12326B] border border-[#C8D7F5] rounded-xl flex items-center justify-center font-extrabold text-base tabular-nums">
                       {batch.batch_no}
                     </span>
                   </td>
                   <td className="p-3.5">
-                    <p className="font-bold text-[#1B3B8B] flex items-center gap-1.5 text-xs sm:text-sm">
-                      <Clock size={13} className="text-[#F37021] shrink-0" />
-                      {formatBsDisplay(batch.start_datetime)}
+                    <p className="font-bold text-[#12326B] flex items-center gap-1.5 text-xs sm:text-sm">
+                      <Clock size={13} className="text-[#F26B1D] shrink-0" />
+                      {formatBsDisplay(batch.start_datetime)} (BS · NPT)
                     </p>
-                    <p className="text-[11px] sm:text-xs font-bold text-[#5A6A85] mt-1 line-clamp-1">
-                      Timing: {batch.timing || "TBD"}
+                    <p className="text-xs font-semibold text-[#5B6472] mt-1">
+                      Display timing: {batch.timing || "TBD"}
                     </p>
                   </td>
                   <td className="p-3.5 space-y-1">
@@ -663,13 +668,13 @@ function OnlineBatchManager({
                         href={batch.online_class_link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs font-bold text-[#1B3B8B] hover:underline flex items-center gap-1.5 truncate max-w-[150px]"
+                        className="text-xs font-bold text-[#12326B] hover:underline flex items-center gap-1.5 truncate max-w-[180px]"
                       >
-                        <Monitor size={12} className="shrink-0" /> Class
+                        <Monitor size={12} className="shrink-0" /> Online Class URL
                       </a>
                     ) : (
-                      <p className="text-[10px] font-bold text-[#94A3B8]">
-                        No Class Link
+                      <p className="text-xs font-medium text-[#5B6472]">
+                        No Class URL
                       </p>
                     )}
                     {batch.google_classroom_link ? (
@@ -677,13 +682,13 @@ function OnlineBatchManager({
                         href={batch.google_classroom_link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs font-bold text-[#1E8F6F] hover:underline flex items-center gap-1.5 truncate max-w-[150px]"
+                        className="text-xs font-bold text-[#047857] hover:underline flex items-center gap-1.5 truncate max-w-[180px]"
                       >
-                        <GraduationCap size={12} className="shrink-0" /> Classroom
+                        <GraduationCap size={12} className="shrink-0" /> Google Classroom
                       </a>
                     ) : (
-                      <p className="text-[10px] font-bold text-[#94A3B8]">
-                        No Classroom
+                      <p className="text-xs font-medium text-[#5B6472]">
+                        No Classroom URL
                       </p>
                     )}
                     {batch.whatsapp_group_link ? (
@@ -691,13 +696,13 @@ function OnlineBatchManager({
                         href={batch.whatsapp_group_link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs font-bold text-[#F37021] hover:underline flex items-center gap-1.5 truncate max-w-[150px]"
+                        className="text-xs font-bold text-[#B44209] hover:underline flex items-center gap-1.5 truncate max-w-[180px]"
                       >
-                        <MessageCircle size={12} className="shrink-0" /> WhatsApp
+                        <MessageCircle size={12} className="shrink-0" /> WhatsApp Group
                       </a>
                     ) : (
-                      <p className="text-[10px] font-bold text-[#94A3B8]">
-                        No WhatsApp
+                      <p className="text-xs font-medium text-[#5B6472]">
+                        No WhatsApp URL
                       </p>
                     )}
                   </td>
@@ -705,12 +710,13 @@ function OnlineBatchManager({
                     <ToggleSwitch
                       checked={batch.is_active}
                       onChange={() => toggleBatchStatus(batch)}
-                      label={batch.is_active ? "Active" : "Archived"}
-                      activeColor="#1B3B8B"
+                      label={batch.is_active ? "Active" : "Inactive"}
+                      activeColor="#12326B"
                     />
                   </td>
                   <td className="p-3.5 text-right">
                     <button
+                      type="button"
                       onClick={() =>
                         openBatchEdit(
                           batch,
@@ -718,10 +724,12 @@ function OnlineBatchManager({
                           selectedCourse.title
                         )
                       }
-                      className="p-2 text-[#1B3B8B] bg-[#EEF3FC] rounded-lg hover:bg-[#DCE5F7]"
+                      aria-label={`Edit Batch ${batch.batch_no} of ${selectedCourse.title}`}
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-3 text-xs font-bold text-[#12326B] bg-[#EEF4FD] rounded-lg hover:bg-[#DCE5F7]"
                       title="Edit Batch"
                     >
                       <Edit2 size={15} />
+                      <span>Edit</span>
                     </button>
                   </td>
                 </tr>
@@ -807,42 +815,42 @@ function OnlineBatchManager({
                 </div>
 
                 {/* Nepali (BS) Calendar Start Date & Time Picker */}
-                <div className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] p-3.5 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-[10px] font-extrabold uppercase tracking-wider text-[#1B3B8B]">
-                      Start Date &amp; Time (Nepali BS)
-                    </label>
+                <fieldset className="rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <legend className="text-xs font-extrabold uppercase tracking-wider text-[#12326B]">
+                      Start Date &amp; Time · Nepali BS · Kathmandu (NPT)
+                    </legend>
                     {previewIso && (
-                      <span className="text-[10px] font-bold text-[#F37021]">
-                        {formatBsDisplay(previewIso)}
+                      <span className="text-xs font-bold text-[#B44209]">
+                        {formatBsDisplay(previewIso)} NPT
                       </span>
                     )}
                   </div>
                   <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <span className="block text-[9px] font-bold uppercase text-[#5A6A85] mb-1">
+                    <label>
+                      <span className="block text-[11px] font-bold text-[#5B6472] mb-1">
                         BS Year
                       </span>
                       <select
                         value={bsYear}
                         onChange={(e) => setBsYear(Number(e.target.value))}
-                        className="w-full bg-white p-2 rounded-lg border border-[#DCE5F7] focus:border-[#1B3B8B] font-bold text-[#1B3B8B] text-xs outline-none"
+                        className="w-full min-h-[42px] bg-white px-2.5 py-2 rounded-lg border border-[#DCE3ED] focus:border-[#12326B] font-bold text-[#12326B] text-xs outline-none"
                       >
                         {BS_YEARS.map((y) => (
                           <option key={y} value={y}>
-                            {y}
+                            {y} BS
                           </option>
                         ))}
                       </select>
-                    </div>
-                    <div>
-                      <span className="block text-[9px] font-bold uppercase text-[#5A6A85] mb-1">
+                    </label>
+                    <label>
+                      <span className="block text-[11px] font-bold text-[#5B6472] mb-1">
                         BS Month
                       </span>
                       <select
                         value={bsMonth}
                         onChange={(e) => setBsMonth(Number(e.target.value))}
-                        className="w-full bg-white p-2 rounded-lg border border-[#DCE5F7] focus:border-[#1B3B8B] font-bold text-[#1B3B8B] text-xs outline-none"
+                        className="w-full min-h-[42px] bg-white px-2.5 py-2 rounded-lg border border-[#DCE3ED] focus:border-[#12326B] font-bold text-[#12326B] text-xs outline-none"
                       >
                         {BS_MONTHS.map((m, idx) => (
                           <option key={m} value={idx}>
@@ -850,10 +858,10 @@ function OnlineBatchManager({
                           </option>
                         ))}
                       </select>
-                    </div>
-                    <div>
-                      <span className="block text-[9px] font-bold uppercase text-[#5A6A85] mb-1">
-                        Day (1–32)
+                    </label>
+                    <label>
+                      <span className="block text-[11px] font-bold text-[#5B6472] mb-1">
+                        BS Day (1–32)
                       </span>
                       <input
                         type="number"
@@ -861,30 +869,34 @@ function OnlineBatchManager({
                         max={32}
                         value={bsDay}
                         onChange={(e) => setBsDay(Number(e.target.value) || 1)}
-                        className="w-full bg-white p-2 rounded-lg border border-[#DCE5F7] focus:border-[#1B3B8B] font-mono font-bold text-[#1B3B8B] text-xs outline-none"
+                        className="w-full min-h-[42px] bg-white px-2.5 py-2 rounded-lg border border-[#DCE3ED] focus:border-[#12326B] font-mono font-bold text-[#12326B] text-xs outline-none"
                       />
-                    </div>
+                    </label>
                   </div>
-                  <div>
-                    <span className="block text-[9px] font-bold uppercase text-[#5A6A85] mb-1">
-                      Time
+                  <label className="block">
+                    <span className="block text-[11px] font-bold text-[#5B6472] mb-1">
+                      Start time (Asia/Kathmandu · NPT)
                     </span>
                     <input
                       type="time"
                       value={bsTime}
                       onChange={(e) => setBsTime(e.target.value)}
-                      className="w-full bg-white p-2 rounded-lg border border-[#DCE5F7] focus:border-[#1B3B8B] font-mono font-bold text-[#1E293B] text-xs outline-none"
+                      className="w-full min-h-[42px] bg-white px-2.5 py-2 rounded-lg border border-[#DCE3ED] focus:border-[#12326B] font-mono font-bold text-[#111827] text-xs outline-none"
                     />
-                  </div>
-                </div>
+                  </label>
+                </fieldset>
 
                 <div>
-                  <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
-                    Timing Description
+                  <label htmlFor="batch-timing-desc" className="block text-xs font-bold text-[#12326B] mb-1">
+                    Timing Description (display text)
                   </label>
+                  <p className="text-[11px] text-[#5B6472] mb-1.5">
+                    Shown on course pages (e.g., 8:00 PM to 9:30 PM NPT). Separate from the exact BS start timestamp above.
+                  </p>
                   <input
+                    id="batch-timing-desc"
                     type="text"
-                    className="w-full bg-[#FAFBFD] p-2.5 rounded-xl outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] font-bold text-[#1E293B] text-xs sm:text-sm"
+                    className="w-full min-h-[44px] bg-[#F7F9FC] px-3 py-2.5 rounded-xl outline-none border border-[#DCE3ED] focus:border-[#12326B] font-semibold text-[#111827] text-sm"
                     value={editingBatch.timing || ""}
                     onChange={(e) =>
                       setEditingBatch({ ...editingBatch, timing: e.target.value })
@@ -892,58 +904,66 @@ function OnlineBatchManager({
                     placeholder="e.g., 8:00 PM to 9:30 PM"
                   />
                 </div>
-                <hr className="border-[#EBF0FA]" />
-                <div>
-                  <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
-                    Online Class Link
-                  </label>
-                  <input
-                    type="text"
-                    className="w-full bg-[#FAFBFD] p-2.5 rounded-xl outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] font-bold text-[#1E293B] text-xs sm:text-sm"
-                    value={editingBatch.online_class_link || ""}
-                    onChange={(e) =>
-                      setEditingBatch({
-                        ...editingBatch,
-                        online_class_link: e.target.value,
-                      })
-                    }
-                    placeholder="https://meet.google.com/..."
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
-                    Google Classroom Link
-                  </label>
-                  <input
-                    type="text"
-                    className="w-full bg-[#FAFBFD] p-2.5 rounded-xl outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] font-bold text-[#1E293B] text-xs sm:text-sm"
-                    value={editingBatch.google_classroom_link || ""}
-                    onChange={(e) =>
-                      setEditingBatch({
-                        ...editingBatch,
-                        google_classroom_link: e.target.value,
-                      })
-                    }
-                    placeholder="https://classroom.google.com/..."
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
-                    WhatsApp Group Link
-                  </label>
-                  <input
-                    type="text"
-                    className="w-full bg-[#FAFBFD] p-2.5 rounded-xl outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] font-bold text-[#1E293B] text-xs sm:text-sm"
-                    value={editingBatch.whatsapp_group_link || ""}
-                    onChange={(e) =>
-                      setEditingBatch({
-                        ...editingBatch,
-                        whatsapp_group_link: e.target.value,
-                      })
-                    }
-                    placeholder="https://chat.whatsapp.com/..."
-                  />
-                </div>
+
+                <fieldset className="rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] p-3.5 space-y-3">
+                  <legend className="text-xs font-extrabold uppercase tracking-wider text-[#12326B]">
+                    Class access links
+                  </legend>
+                  <div>
+                    <label htmlFor="batch-meet-url" className="block text-xs font-bold text-[#12326B] mb-1">
+                      Online Class Meeting URL (Zoom / Google Meet)
+                    </label>
+                    <input
+                      id="batch-meet-url"
+                      type="url"
+                      className="w-full min-h-[44px] bg-white px-3 py-2 rounded-xl outline-none border border-[#DCE3ED] focus:border-[#12326B] font-mono text-xs font-medium text-[#111827] overflow-x-auto"
+                      value={editingBatch.online_class_link || ""}
+                      onChange={(e) =>
+                        setEditingBatch({
+                          ...editingBatch,
+                          online_class_link: e.target.value,
+                        })
+                      }
+                      placeholder="https://meet.google.com/..."
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="batch-classroom-url" className="block text-xs font-bold text-[#12326B] mb-1">
+                      Google Classroom URL
+                    </label>
+                    <input
+                      id="batch-classroom-url"
+                      type="url"
+                      className="w-full min-h-[44px] bg-white px-3 py-2 rounded-xl outline-none border border-[#DCE3ED] focus:border-[#12326B] font-mono text-xs font-medium text-[#111827] overflow-x-auto"
+                      value={editingBatch.google_classroom_link || ""}
+                      onChange={(e) =>
+                        setEditingBatch({
+                          ...editingBatch,
+                          google_classroom_link: e.target.value,
+                        })
+                      }
+                      placeholder="https://classroom.google.com/..."
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="batch-whatsapp-url" className="block text-xs font-bold text-[#12326B] mb-1">
+                      WhatsApp Group URL
+                    </label>
+                    <input
+                      id="batch-whatsapp-url"
+                      type="url"
+                      className="w-full min-h-[44px] bg-white px-3 py-2 rounded-xl outline-none border border-[#DCE3ED] focus:border-[#12326B] font-mono text-xs font-medium text-[#111827] overflow-x-auto"
+                      value={editingBatch.whatsapp_group_link || ""}
+                      onChange={(e) =>
+                        setEditingBatch({
+                          ...editingBatch,
+                          whatsapp_group_link: e.target.value,
+                        })
+                      }
+                      placeholder="https://chat.whatsapp.com/..."
+                    />
+                  </div>
+                </fieldset>
               </div>
               <div className="p-3.5 sm:p-5 border-t border-[#DCE5F7] bg-[#F8FAFF] flex justify-end gap-2.5 shrink-0">
                 <button
@@ -968,15 +988,19 @@ function OnlineBatchManager({
 
   return (
     <div className="space-y-4 sm:space-y-6 w-full">
-      <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xs border border-[#DCE5F7] border-t-4 border-t-[#1B3B8B] overflow-x-auto w-full">
-        <table className="w-full text-left border-collapse min-w-[680px]">
+      <div
+        className="gh-table-region bg-white rounded-xl sm:rounded-2xl shadow-2xs border border-[#DCE3ED] border-t-4 border-t-[#12326B] w-full"
+        tabIndex={0}
+        role="region"
+        aria-label="Online courses and active batch settings"
+      >
+        <table className="w-full text-left border-collapse min-w-[700px]">
           <thead>
-            <tr className="bg-[#EEF3FC] border-b border-[#DCE5F7] text-[10px] font-bold text-[#1B3B8B] uppercase tracking-widest">
-              <th className="p-4">Course</th>
-              <th className="p-4">Pricing</th>
-              <th className="p-4 text-center">Active Batch</th>
-              <th className="p-4 text-center">Status</th>
-              <th className="p-4 text-right">Actions</th>
+            <tr className="bg-[#EEF4FD] border-b border-[#DCE3ED] text-[11px] font-bold text-[#12326B] uppercase tracking-wider">
+              <th scope="col" className="p-4">Course &amp; Active Batch</th>
+              <th scope="col" className="p-4">Pricing (NPR / %)</th>
+              <th scope="col" className="p-4 text-center">Status</th>
+              <th scope="col" className="p-4 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EBF0FA]">
@@ -991,69 +1015,73 @@ function OnlineBatchManager({
               return (
                 <tr
                   key={course.id}
-                  className="hover:bg-[#F5F8FF] cursor-pointer"
-                  onClick={() => openCourseEdit(course)}
+                  className="hover:bg-[#F7F9FC]"
                 >
                   <td className="p-4">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-bold text-[#1B3B8B] text-sm md:text-base line-clamp-1">
+                      <button
+                        type="button"
+                        onClick={() => openCourseEdit(course)}
+                        className="text-left font-bold text-[#12326B] hover:underline text-sm md:text-base"
+                      >
                         {course.title}
-                      </p>
+                      </button>
+                      <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-md bg-[#EEF4FD] text-[#12326B] border border-[#C8D7F5] tabular-nums">
+                        Active Batch {course.active_batch_no || "—"}
+                      </span>
                       {hasActiveBatch && (
-                        <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-[#EEF3FC] text-[#1B3B8B] border border-[#C8D7F5]">
-                          Active Batch
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]">
+                          Running
                         </span>
                       )}
                     </div>
-                    <p className="text-[10px] text-[#64748B] font-mono font-bold mt-0.5">
+                    <p className="text-xs text-[#5B6472] font-mono font-semibold mt-0.5">
                       ID: {course.id}
                     </p>
                   </td>
                   <td className="p-4 whitespace-nowrap">
-                    <p className="font-bold text-sm text-[#1E293B]">
-                      Rs. {course.fee}
+                    <p className="font-bold text-sm text-[#111827] tabular-nums">
+                      NPR {course.fee}
                     </p>
                     {course.discount > 0 ? (
-                      <p className="text-[10px] text-[#1E8F6F] font-bold bg-[#DCEEE6] px-2 py-0.5 rounded inline-block mt-1">
+                      <p className="text-xs text-[#047857] font-bold bg-[#ECFDF5] border border-[#A7F3D0] px-2 py-0.5 rounded inline-block mt-1 tabular-nums">
                         {course.discount}% Discount
                       </p>
                     ) : (
-                      <p className="text-[10px] font-bold text-[#64748B] mt-1">
-                        No Discount
+                      <p className="text-xs font-medium text-[#5B6472] mt-1">
+                        0% Discount
                       </p>
                     )}
                   </td>
-                  <td className="p-4 text-center">
-                    <span className="inline-block bg-[#EEF3FC] text-[#1B3B8B] font-bold px-3 py-1 rounded-xl border border-[#C8D7F5] text-sm md:text-base">
-                      {course.active_batch_no || "-"}
-                    </span>
-                  </td>
-                  <td
-                    className="p-4"
-                    onClick={(e) => e.stopPropagation()}
-                  >
+                  <td className="p-4">
                     <div className="flex justify-center">
                       <ToggleSwitch
                         checked={course.is_active}
                         onChange={() => toggleCourseStatus(course)}
-                        label={course.is_active ? "Active" : "Hidden"}
-                        activeColor="#1B3B8B"
+                        label={course.is_active ? "Active" : "Inactive"}
+                        activeColor="#12326B"
                       />
                     </div>
                   </td>
-                  <td
-                    className="p-4 text-right"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedCourseId(course.id);
-                      }}
-                      className="px-3.5 py-2 text-xs font-bold text-white bg-[#1B3B8B] hover:bg-[#142B6F] rounded-xl shadow-2xs transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap ml-auto"
-                    >
-                      <Layers size={13} className="text-[#F37021]" /> Batches
-                    </button>
+                  <td className="p-4 text-right">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openCourseEdit(course)}
+                        aria-label={`Edit course settings for ${course.title}`}
+                        className="min-h-[44px] px-3 py-2 text-xs font-bold text-[#12326B] bg-[#EEF4FD] hover:bg-[#DCE5F7] rounded-xl border border-[#C8D7F5] whitespace-nowrap"
+                      >
+                        Settings
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCourseId(course.id)}
+                        aria-label={`Manage batches for ${course.title}`}
+                        className="min-h-[44px] px-3.5 py-2 text-xs font-bold text-white bg-[#12326B] hover:bg-[#0C2350] rounded-xl shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Layers size={14} className="text-[#F26B1D]" /> Batches
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -1061,8 +1089,8 @@ function OnlineBatchManager({
             {sortedCourses.length === 0 && (
               <tr>
                 <td
-                  colSpan={5}
-                  className="p-10 text-center font-bold text-[#5A6A85]"
+                  colSpan={4}
+                  className="p-10 text-center font-bold text-[#5B6472]"
                 >
                   No online courses found.
                 </td>
@@ -1074,37 +1102,43 @@ function OnlineBatchManager({
 
       {courseModalOpen && editingCourse && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#1B3B8B]/40 p-3 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0D2350]/50 p-3 backdrop-blur-sm"
           onClick={() => setCourseModalOpen(false)}
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl max-w-sm w-full relative overflow-hidden flex flex-col border border-[#DCE5F7]"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit course settings"
+            className="bg-white rounded-2xl shadow-2xl max-w-sm w-full relative overflow-hidden flex flex-col border border-[#DCE3ED]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-4 sm:p-5 border-b-4 border-b-[#F37021] bg-gradient-to-r from-[#1B3B8B] to-[#2552B8] text-white flex items-center justify-between">
+            <div className="p-4 sm:p-5 border-b-4 border-b-[#F26B1D] bg-[#0D2350] text-white flex items-center justify-between">
               <div>
-                <p className="font-mono text-[10px] font-bold text-[#FFB380]">
-                  ID: {editingCourse.id}
+                <p className="font-mono text-xs font-bold text-[#FFB082]">
+                  Course ID: {editingCourse.id}
                 </p>
                 <h3 className="text-base sm:text-xl font-sans font-extrabold">
-                  Edit Config
+                  Edit Course Settings
                 </h3>
               </div>
               <button
+                type="button"
+                aria-label="Close course settings dialog"
                 onClick={() => setCourseModalOpen(false)}
-                className="text-blue-100 hover:text-white p-1"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-white/80 hover:text-white rounded-lg hover:bg-white/10"
               >
                 <X size={18} />
               </button>
             </div>
             <div className="p-4 sm:p-5 space-y-3.5">
               <div>
-                <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
+                <label htmlFor="course-cfg-title" className="block text-xs font-bold text-[#12326B] mb-1">
                   Course Name
                 </label>
                 <input
+                  id="course-cfg-title"
                   type="text"
-                  className="w-full bg-[#FAFBFD] p-2.5 rounded-xl outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] font-bold text-[#1E293B] text-xs sm:text-sm"
+                  className="w-full min-h-[44px] bg-[#F7F9FC] px-3 py-2.5 rounded-xl outline-none border border-[#DCE3ED] focus:border-[#12326B] font-semibold text-[#111827] text-sm"
                   value={editingCourse.title || ""}
                   onChange={(e) =>
                     setEditingCourse({ ...editingCourse, title: e.target.value })
@@ -1112,44 +1146,57 @@ function OnlineBatchManager({
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
-                  Fee (Rs)
+                <label htmlFor="course-cfg-fee" className="block text-xs font-bold text-[#12326B] mb-1">
+                  Course Fee (NPR)
                 </label>
-                <input
-                  type="number"
-                  className="w-full bg-[#FAFBFD] p-2.5 rounded-xl outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] font-bold text-[#1E293B] text-xs sm:text-sm font-mono"
-                  value={editingCourse.fee || ""}
-                  onChange={(e) =>
-                    setEditingCourse({
-                      ...editingCourse,
-                      fee: Number(e.target.value),
-                    })
-                  }
-                />
+                <div className="flex items-center rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] focus-within:border-[#12326B] overflow-hidden">
+                  <span className="px-3 text-xs font-bold text-[#5B6472] bg-[#EEF4FD] self-stretch flex items-center border-r border-[#DCE3ED]">
+                    NPR
+                  </span>
+                  <input
+                    id="course-cfg-fee"
+                    type="number"
+                    className="w-full min-h-[44px] bg-transparent px-3 py-2 outline-none font-bold text-[#111827] text-sm font-mono tabular-nums"
+                    value={editingCourse.fee || ""}
+                    onChange={(e) =>
+                      setEditingCourse({
+                        ...editingCourse,
+                        fee: Number(e.target.value),
+                      })
+                    }
+                  />
+                </div>
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
-                  Discount (%)
+                <label htmlFor="course-cfg-discount" className="block text-xs font-bold text-[#12326B] mb-1">
+                  Discount Percentage (%)
                 </label>
-                <input
-                  type="number"
-                  className="w-full bg-[#FAFBFD] p-2.5 rounded-xl outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] font-bold text-[#1E293B] text-xs sm:text-sm font-mono"
-                  value={editingCourse.discount || ""}
-                  onChange={(e) =>
-                    setEditingCourse({
-                      ...editingCourse,
-                      discount: Number(e.target.value),
-                    })
-                  }
-                />
+                <div className="flex items-center rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] focus-within:border-[#12326B] overflow-hidden">
+                  <input
+                    id="course-cfg-discount"
+                    type="number"
+                    className="w-full min-h-[44px] bg-transparent px-3 py-2 outline-none font-bold text-[#111827] text-sm font-mono tabular-nums"
+                    value={editingCourse.discount || ""}
+                    onChange={(e) =>
+                      setEditingCourse({
+                        ...editingCourse,
+                        discount: Number(e.target.value),
+                      })
+                    }
+                  />
+                  <span className="px-3 text-xs font-bold text-[#5B6472] bg-[#EEF4FD] self-stretch flex items-center border-l border-[#DCE3ED]">
+                    %
+                  </span>
+                </div>
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
-                  Active Batch No.
+                <label htmlFor="course-cfg-batch" className="block text-xs font-bold text-[#12326B] mb-1">
+                  Active Batch Number
                 </label>
                 <input
+                  id="course-cfg-batch"
                   type="number"
-                  className="w-full bg-[#FAFBFD] p-2.5 rounded-xl outline-none border border-[#DCE5F7] focus:border-[#1B3B8B] font-bold text-[#1E293B] text-xs sm:text-sm font-mono"
+                  className="w-full min-h-[44px] bg-[#F7F9FC] px-3 py-2.5 rounded-xl outline-none border border-[#DCE3ED] focus:border-[#12326B] font-bold text-[#111827] text-sm font-mono tabular-nums"
                   value={editingCourse.active_batch_no || ""}
                   onChange={(e) =>
                     setEditingCourse({
@@ -1160,18 +1207,20 @@ function OnlineBatchManager({
                 />
               </div>
             </div>
-            <div className="p-3.5 sm:p-5 border-t border-[#DCE5F7] bg-[#F8FAFF] flex justify-end gap-2.5 shrink-0">
+            <div className="p-3.5 sm:p-5 border-t border-[#DCE3ED] bg-[#F7F9FC] flex justify-end gap-2.5 shrink-0">
               <button
+                type="button"
                 onClick={() => setCourseModalOpen(false)}
-                className="px-4 py-2 font-bold text-[#5A6A85] hover:text-[#1E293B] text-xs sm:text-sm"
+                className="min-h-[44px] px-4 py-2 font-bold text-[#5B6472] hover:text-[#111827] text-xs sm:text-sm"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={saveCourse}
-                className="px-5 py-2 rounded-xl font-bold bg-[#1B3B8B] hover:bg-[#142B6F] text-white shadow-sm transition-colors text-xs sm:text-sm"
+                className="min-h-[44px] px-5 py-2 rounded-xl font-bold bg-[#12326B] hover:bg-[#0C2350] text-white shadow-sm transition-colors text-xs sm:text-sm"
               >
-                Save
+                Save course settings
               </button>
             </div>
           </div>
@@ -1332,107 +1381,118 @@ function PhysicalCoursesManager({
 
   return (
     <div className="space-y-4 sm:space-y-6 w-full">
-      <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 items-center w-full">
-        <div className="flex-1 w-full">
+      <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 items-stretch sm:items-center w-full">
+        <div className="flex-1 w-full space-y-1">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#12326B]">
+              Scope: Physical classes inventory ({filtered.length} shown)
+            </span>
+          </div>
           <SearchBar
             value={searchQuery}
             onChange={setSearchQuery}
-            placeholder="Search by title, code, or category..."
+            placeholder="Search physical courses by title, code, or category..."
           />
         </div>
         <button
+          type="button"
           onClick={openCreate}
-          className="w-full sm:w-auto justify-center bg-[#F37021] hover:bg-[#D95E14] text-white px-4 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shadow-2xs transition-all whitespace-nowrap"
+          className="w-full sm:w-auto min-h-[44px] justify-center bg-[#F26B1D] hover:bg-[#D95E14] text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 shadow-2xs transition-all whitespace-nowrap self-end"
         >
           <Plus size={16} /> Add Physical Course
         </button>
       </div>
 
-      <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xs border border-[#FFD8BA] border-t-4 border-t-[#F37021] overflow-x-auto w-full">
-        <table className="w-full text-left border-collapse min-w-[760px]">
+      <div
+        className="gh-table-region bg-white rounded-xl sm:rounded-2xl shadow-2xs border border-[#F5C29B] border-t-4 border-t-[#F26B1D] w-full"
+        tabIndex={0}
+        role="region"
+        aria-label="Physical courses schedule and capacity"
+      >
+        <table className="w-full text-left border-collapse min-w-[780px]">
           <thead>
-            <tr className="bg-[#FFF4EB] border-b border-[#FFD8BA] text-[10px] font-bold text-[#C85512] uppercase tracking-widest">
-              <th className="p-4">Course</th>
-              <th className="p-4">Category</th>
-              <th className="p-4">Pricing</th>
-              <th className="p-4 text-center">Seats</th>
-              <th className="p-4 text-center">Status</th>
-              <th className="p-4 text-right">Actions</th>
+            <tr className="bg-[#FFF4EB] border-b border-[#F5C29B] text-[11px] font-bold text-[#B44209] uppercase tracking-wider">
+              <th scope="col" className="p-4">Course &amp; Code</th>
+              <th scope="col" className="p-4">Category</th>
+              <th scope="col" className="p-4">Pricing (NPR)</th>
+              <th scope="col" className="p-4 text-center">Enrolled / Max Capacity</th>
+              <th scope="col" className="p-4 text-center">Status</th>
+              <th scope="col" className="p-4 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#FFE9D6]">
             {filtered.map((course) => (
               <tr
                 key={course.id}
-                className="hover:bg-[#FFF9F4] cursor-pointer"
-                onClick={() => openEdit(course)}
+                className="hover:bg-[#FFF9F4]"
               >
                 <td className="p-4">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <p className="font-bold text-[#1B3B8B] text-sm md:text-base line-clamp-1">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(course)}
+                      className="text-left font-bold text-[#12326B] hover:underline text-sm md:text-base"
+                    >
                       {course.title}
-                    </p>
+                    </button>
+                    <span className="shrink-0 font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#EEF4FD] text-[#12326B] border border-[#C8D7F5]">
+                      {course.course_code || "No Code"}
+                    </span>
                     {course.batch_no && (
-                      <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA]">
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#FFF4EB] text-[#B44209] border border-[#F5C29B]">
                         Batch {course.batch_no}
                       </span>
                     )}
                   </div>
-                  <p className="text-[10px] font-bold text-[#64748B] font-mono mt-0.5">
-                    {course.course_code || "No Code"}
-                  </p>
-                  <p className="text-[10px] font-bold text-[#5A6A85] mt-0.5 flex items-center gap-1 truncate max-w-[220px]">
-                    <MapPin size={11} className="text-[#F37021] shrink-0" />{" "}
+                  <p className="text-xs font-medium text-[#5B6472] mt-1 flex items-center gap-1 break-words">
+                    <MapPin size={12} className="text-[#F26B1D] shrink-0" />{" "}
                     {course.location}
                   </p>
                 </td>
                 <td className="p-4">
-                  <span className="uppercase text-[9px] tracking-widest bg-[#FFF4EB] text-[#F37021] border border-[#FFD8BA] px-2 py-1 rounded font-bold whitespace-nowrap">
+                  <span className="text-xs bg-[#FFF4EB] text-[#B44209] border border-[#F5C29B] px-2.5 py-1 rounded font-bold whitespace-nowrap">
                     {course.category}
                   </span>
                 </td>
                 <td className="p-4 whitespace-nowrap">
-                  <p className="font-bold text-[#1E293B] text-sm font-mono">
-                    Rs. {course.price}
+                  <p className="font-bold text-[#111827] text-sm font-mono tabular-nums">
+                    NPR {course.price}
                   </p>
                   {course.discount_price ? (
-                    <p className="text-[10px] text-[#1E8F6F] font-bold bg-[#DCEEE6] px-2 py-0.5 rounded inline-block mt-1">
-                      Now Rs. {course.discount_price}
+                    <p className="text-xs text-[#047857] font-bold bg-[#ECFDF5] border border-[#A7F3D0] px-2 py-0.5 rounded inline-block mt-1 tabular-nums">
+                      Discount: NPR {course.discount_price}
                     </p>
                   ) : (
-                    <p className="text-[10px] font-bold text-[#64748B] mt-1">
+                    <p className="text-xs font-medium text-[#5B6472] mt-1">
                       No Discount
                     </p>
                   )}
                 </td>
-                <td className="p-4 text-center">
-                  <span className="inline-block bg-[#FFF4EB] text-[#F37021] font-bold px-3 py-1 rounded-xl border border-[#FFD8BA] text-xs font-mono whitespace-nowrap">
-                    {course.enrolled_count ?? 0} / {course.max_seats ?? "-"}
+                <td className="p-4 text-center whitespace-nowrap">
+                  <span className="inline-block bg-[#FFF4EB] text-[#B44209] font-bold px-3 py-1 rounded-xl border border-[#F5C29B] text-xs font-mono tabular-nums">
+                    Enrolled {course.enrolled_count ?? 0} / Max {course.max_seats ?? "—"}
                   </span>
                 </td>
-                <td
-                  className="p-4"
-                  onClick={(e) => e.stopPropagation()}
-                >
+                <td className="p-4">
                   <div className="flex justify-center">
                     <ToggleSwitch
                       checked={course.is_active}
                       onChange={() => toggleActive(course)}
-                      label={course.is_active ? "Active" : "Hidden"}
-                      activeColor="#F37021"
+                      label={course.is_active ? "Active" : "Inactive"}
+                      activeColor="#F26B1D"
                     />
                   </div>
                 </td>
-                <td
-                  className="p-4 text-right"
-                  onClick={(e) => e.stopPropagation()}
-                >
+                <td className="p-4 text-right">
                   <button
+                    type="button"
                     onClick={() => openEdit(course)}
-                    className="p-2 text-[#F37021] bg-[#FFF4EB] rounded-lg hover:bg-[#FFE6D1]"
+                    aria-label={`Edit physical course ${course.title}`}
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-3 text-xs font-bold text-[#B44209] bg-[#FFF4EB] border border-[#F5C29B] rounded-lg hover:bg-[#FFE6D1]"
                     title="Edit Course"
                   >
                     <Edit2 size={15} />
+                    <span>Edit</span>
                   </button>
                 </td>
               </tr>
@@ -1597,14 +1657,14 @@ function PhysicalCoursesManager({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1 truncate">
-                    Duration (wks)
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
+                    Duration (weeks)
                   </label>
                   <input
                     type="number"
-                    className="w-full bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#FFD8BA] focus:border-[#F37021] font-bold text-[#1E293B] text-xs sm:text-sm"
+                    className="w-full min-h-[42px] bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#F5C29B] focus:border-[#F26B1D] font-bold text-[#111827] text-sm"
                     value={editing.duration_weeks ?? ""}
                     onChange={(e) =>
                       setEditing({
@@ -1617,12 +1677,12 @@ function PhysicalCoursesManager({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
-                    Max Seats
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
+                    Maximum capacity (seats)
                   </label>
                   <input
                     type="number"
-                    className="w-full bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#FFD8BA] focus:border-[#F37021] font-bold text-[#1E293B] text-xs sm:text-sm"
+                    className="w-full min-h-[42px] bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#F5C29B] focus:border-[#F26B1D] font-bold text-[#111827] text-sm tabular-nums"
                     value={editing.max_seats ?? ""}
                     onChange={(e) =>
                       setEditing({
@@ -1635,12 +1695,12 @@ function PhysicalCoursesManager({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
-                    Enrolled
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
+                    Enrolled students
                   </label>
                   <input
                     type="number"
-                    className="w-full bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#FFD8BA] focus:border-[#F37021] font-bold text-[#1E293B] text-xs sm:text-sm"
+                    className="w-full min-h-[42px] bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#F5C29B] focus:border-[#F26B1D] font-bold text-[#111827] text-sm tabular-nums"
                     value={editing.enrolled_count ?? ""}
                     onChange={(e) =>
                       setEditing({
@@ -1655,36 +1715,46 @@ function PhysicalCoursesManager({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
-                    Price (Rs)
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
+                    Standard Fee (NPR)
                   </label>
-                  <input
-                    type="number"
-                    className="w-full bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#FFD8BA] focus:border-[#F37021] font-bold text-[#1E293B] text-xs sm:text-sm font-mono"
-                    value={editing.price ?? ""}
-                    onChange={(e) =>
-                      setEditing({ ...editing, price: Number(e.target.value) })
-                    }
-                  />
+                  <div className="flex items-center rounded-xl border border-[#F5C29B] bg-[#FFFBF7] focus-within:border-[#F26B1D] overflow-hidden">
+                    <span className="px-2.5 text-xs font-bold text-[#B44209] bg-[#FFF4EB] self-stretch flex items-center border-r border-[#F5C29B]">
+                      NPR
+                    </span>
+                    <input
+                      type="number"
+                      className="w-full min-h-[42px] bg-transparent px-2.5 py-2 outline-none font-bold text-[#111827] text-sm font-mono tabular-nums"
+                      value={editing.price ?? ""}
+                      onChange={(e) =>
+                        setEditing({ ...editing, price: Number(e.target.value) })
+                      }
+                    />
+                  </div>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold text-[#5A6A85] uppercase mb-1">
-                    Discount Price (Rs)
+                  <label className="block text-xs font-bold text-[#12326B] mb-1">
+                    Discounted Price (NPR)
                   </label>
-                  <input
-                    type="number"
-                    className="w-full bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#FFD8BA] focus:border-[#F37021] font-bold text-[#1E293B] text-xs sm:text-sm font-mono"
-                    value={editing.discount_price ?? ""}
-                    onChange={(e) =>
-                      setEditing({
-                        ...editing,
-                        discount_price:
-                          e.target.value === ""
-                            ? undefined
-                            : Number(e.target.value),
-                      })
-                    }
-                  />
+                  <div className="flex items-center rounded-xl border border-[#F5C29B] bg-[#FFFBF7] focus-within:border-[#F26B1D] overflow-hidden">
+                    <span className="px-2.5 text-xs font-bold text-[#B44209] bg-[#FFF4EB] self-stretch flex items-center border-r border-[#F5C29B]">
+                      NPR
+                    </span>
+                    <input
+                      type="number"
+                      className="w-full min-h-[42px] bg-transparent px-2.5 py-2 outline-none font-bold text-[#111827] text-sm font-mono tabular-nums"
+                      value={editing.discount_price ?? ""}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          discount_price:
+                            e.target.value === ""
+                              ? undefined
+                              : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
                 </div>
               </div>
               <div>
@@ -1783,23 +1853,31 @@ function BatchManager({
         title="Batch Management"
         subtitle="Configure course pricing, batches, and physical class offerings."
         action={
-          <div className="flex bg-white p-1 rounded-xl border border-[#DCE5F7] shadow-2xs w-full sm:w-auto">
+          <div
+            role="group"
+            aria-label="Course inventory type"
+            className="flex bg-white p-1 rounded-xl border border-[#DCE3ED] shadow-2xs w-full sm:w-auto"
+          >
             <button
+              type="button"
+              aria-pressed={courseType === "online"}
               onClick={() => setCourseType("online")}
-              className={`flex-1 justify-center px-3.5 sm:px-5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              className={`flex-1 min-h-[42px] justify-center px-3.5 sm:px-5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
                 courseType === "online"
-                  ? "bg-[#1B3B8B] text-white shadow-2xs"
-                  : "text-[#5A6A85] hover:text-[#1B3B8B]"
+                  ? "bg-[#12326B] text-white shadow-2xs"
+                  : "text-[#5B6472] hover:text-[#12326B]"
               }`}
             >
               <Globe2 size={14} /> Online
             </button>
             <button
+              type="button"
+              aria-pressed={courseType === "physical"}
               onClick={() => setCourseType("physical")}
-              className={`flex-1 justify-center px-3.5 sm:px-5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+              className={`flex-1 min-h-[42px] justify-center px-3.5 sm:px-5 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
                 courseType === "physical"
-                  ? "bg-[#F37021] text-white shadow-2xs"
-                  : "text-[#5A6A85] hover:text-[#F37021]"
+                  ? "bg-[#B44209] text-white shadow-2xs"
+                  : "text-[#5B6472] hover:text-[#B44209]"
               }`}
             >
               <Building2 size={14} /> Physical
@@ -1910,7 +1988,7 @@ export default function BatchesPage() {
 
   if (loadingAuth) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] text-[#B8862E]">
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0D2350] text-white">
         <Loader2 className="animate-spin" size={32} />
       </div>
     );
@@ -1918,59 +1996,54 @@ export default function BatchesPage() {
 
   if (isLocked) {
     return (
-      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#14161F] px-4 overflow-hidden">
-        <div
-          className="absolute inset-0 opacity-[0.04] pointer-events-none"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(0deg, transparent, transparent 27px, #B8862E 28px)",
-          }}
-        />
-        <div className="bg-[#F6F3EC] p-6 sm:p-10 rounded-2xl shadow-2xl max-w-sm w-[95%] sm:w-full relative border border-[#E6E0D2]">
-          <div className="absolute -top-9 left-1/2 -translate-x-1/2 h-16 w-16 bg-[#B8862E] rounded-full flex items-center justify-center border-4 border-[#14161F] shadow-xl">
-            <Lock className="text-white" size={26} />
+      <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#F0F4FA] px-4 py-8 overflow-y-auto">
+        <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-lg max-w-sm w-full border border-[#DCE3ED]">
+          <div className="mx-auto mb-4 h-12 w-12 bg-[#12326B] rounded-xl flex items-center justify-center">
+            <Lock className="text-white" size={20} />
           </div>
-          <p className="text-center text-[10px] font-bold uppercase tracking-[0.3em] text-[#B8862E] mt-8">
-            Registrar Access
+          <p className="text-center text-xs font-bold uppercase tracking-[0.18em] text-[#B44209]">
+            GyanHub Staff Operations
           </p>
-          <h2 className="text-2xl sm:text-3xl font-serif font-bold text-center text-[#14161F] mt-1 mb-8">
-            Ledger Locked
-          </h2>
+          <h1 className="text-xl sm:text-2xl font-bold text-center text-[#111827] mt-1 mb-5">
+            Batches Workspace Sign In
+          </h1>
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-2">
+              <label htmlFor="batches-auth-user" className="block text-xs font-bold text-[#12326B] mb-1">
                 Username
               </label>
               <input
+                id="batches-auth-user"
                 type="text" required autoComplete="username"
                 value={loginUser}
                 onChange={(e) => setLoginUser(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
+                className="w-full min-h-[48px] bg-[#F7F9FC] px-3.5 py-2.5 rounded-lg outline-none border border-[#DCE3ED] focus:border-[#12326B] font-semibold text-base sm:text-sm text-[#111827] transition-colors"
                 placeholder="Username"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-[#857D6E] uppercase tracking-widest mb-2">
+              <label htmlFor="batches-auth-pass" className="block text-xs font-bold text-[#12326B] mb-1">
                 Password
               </label>
               <input
+                id="batches-auth-pass"
                 type="password" required autoComplete="current-password"
                 value={loginPass}
                 onChange={(e) => setLoginPass(e.target.value)}
-                className="w-full bg-white p-3.5 rounded-lg outline-none border border-[#E6E0D2] focus:border-[#B8862E] font-bold text-[#14161F] transition-colors"
+                className="w-full min-h-[48px] bg-[#F7F9FC] px-3.5 py-2.5 rounded-lg outline-none border border-[#DCE3ED] focus:border-[#12326B] font-semibold text-base sm:text-sm text-[#111827] transition-colors"
                 placeholder="Password"
               />
             </div>
             {loginError && (
-              <p className="text-[#B23B3B] text-xs font-bold text-center mt-2">
+              <p role="alert" className="text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2 text-xs font-bold text-center">
                 {loginError}
               </p>
             )}
             <button
               type="submit" disabled={signingIn}
-              className="w-full bg-[#14161F] hover:bg-[#22242F] text-white font-bold py-3.5 rounded-lg shadow-lg transition-all mt-4 tracking-wide"
+              className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] text-white font-bold py-3 rounded-lg transition-all text-sm disabled:opacity-60"
             >
-              Unlock Dashboard
+              {signingIn ? "Signing in..." : "Unlock Dashboard"}
             </button>
           </form>
         </div>
@@ -2012,18 +2085,20 @@ export default function BatchesPage() {
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#F4F7FC] text-[#1E293B] font-sans flex flex-col md:flex-row overflow-hidden">
+    <div className="fixed inset-0 z-[9999] bg-[#F7F9FC] text-[#111827] font-sans flex flex-col md:flex-row overflow-hidden">
       {/* Mobile Top Header */}
-      <div className="md:hidden flex items-center justify-between bg-[#14161F] text-white px-3.5 py-2.5 shrink-0 shadow-md relative z-40">
+      <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-3.5 py-2 shrink-0 shadow-md relative z-40">
         <div className="flex items-center gap-2.5">
-          <div className="h-7 w-7 rounded bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-xs">
+          <div className="h-7 w-7 rounded bg-[#F26B1D] flex items-center justify-center text-white font-extrabold text-xs">
             GH
           </div>
-          <span className="font-serif font-bold text-sm">The Registrar</span>
+          <span className="font-bold text-sm">GyanHub Operations · Batches</span>
         </div>
         <button
+          type="button"
+          aria-label="Open staff navigation menu"
           onClick={() => setIsSidebarOpen(true)}
-          className="text-[#B4AF9F] p-1.5"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-white/90 hover:text-white rounded-lg hover:bg-white/10"
         >
           <Menu size={20} />
         </button>
@@ -2044,33 +2119,36 @@ export default function BatchesPage() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed md:relative z-50 transform transition-transform duration-300 w-64 md:w-72 bg-[#14161F] text-[#B4AF9F] flex flex-col h-full overflow-y-auto no-scrollbar border-r border-black/30 shrink-0 ${
+        aria-label="Staff workspace navigation"
+        className={`fixed md:relative z-50 transform transition-transform duration-200 w-64 md:w-72 bg-[#0D2350] text-slate-200 flex flex-col h-full overflow-y-auto no-scrollbar border-r border-white/10 shrink-0 ${
           isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         }`}
       >
-        <div className="p-6 sm:p-8 flex items-center justify-between gap-3 md:justify-start">
+        <div className="p-6 flex items-center justify-between gap-3 md:justify-start border-b border-white/10">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-[#B8862E] flex items-center justify-center text-[#14161F] font-serif font-bold text-base shadow-lg">
+            <div className="h-10 w-10 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-extrabold text-sm">
               GH
             </div>
             <div>
-              <p className="text-base sm:text-lg font-serif font-bold text-white tracking-tight leading-tight">
-                The Registrar
+              <p className="text-base font-bold text-white tracking-tight leading-tight">
+                GyanHub Operations
               </p>
-              <p className="text-[9px] uppercase font-bold tracking-[0.22em] text-[#B8862E]">
+              <p className="text-[11px] uppercase font-bold tracking-[0.14em] text-[#FFB082]">
                 Admin Ledger
               </p>
             </div>
           </div>
           <button
+            type="button"
+            aria-label="Close staff navigation menu"
             onClick={() => setIsSidebarOpen(false)}
-            className="md:hidden text-[#B4AF9F] hover:text-white"
+            className="md:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-white/80 hover:text-white rounded-lg hover:bg-white/10"
           >
             <X size={20} />
           </button>
         </div>
 
-        <nav className="flex-1 px-3 sm:px-4 space-y-1 mt-2 pb-8">
+        <nav className="flex-1 px-3 space-y-1 mt-3 pb-8">
           {navItems.map((item) => (
             <SidebarBtn
               key={item.key}
@@ -2082,25 +2160,25 @@ export default function BatchesPage() {
           ))}
         </nav>
 
-        <div className="p-3 sm:p-4 border-t border-white/10 shrink-0">
+        <div className="p-3 border-t border-white/10 shrink-0">
           <SidebarBtn
             icon={<LogOut size={16} />}
             label="Lock Screen"
-            color="text-[#C97B6B] hover:bg-[#B23B3B]/10"
+            color="text-[#FCA5A5] hover:bg-white/10"
             onClick={handleLogout}
           />
         </div>
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-2.5 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-gradient-to-b from-[#EEF3FC]/70 via-[#F4F7FC] to-[#FFF9F4]/60">
+      <div className="flex-1 p-3 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-[#F7F9FC]">
         <BatchManager
           data={courses}
           batches={batches}
           physicalCourses={physicalCourses}
           refresh={refreshAll}
         />
-      </main>
+      </div>
     </div>
   );
 }

@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState, useMemo, useCallback } from 'react';
+import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
 import NepaliDate from 'nepali-date-converter';
 import { createClient } from '@/lib/supabase/client';
 import { ensureGuestSession } from '@/lib/ensure-guest-session';
+import { Modal } from '@/components/ui/learning-ui';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -17,19 +17,16 @@ import {
   CreditCard,
   Clock,
   Check,
-  Users,
-  Shield,
   Award,
-  Sparkles,
   Lock,
   Info,
   BookOpen,
-  HeadphonesIcon
+  HeadphonesIcon,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 const WhatsAppIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" className="text-emerald-500">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="text-[#15803D] shrink-0">
     <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.414 0 .004 5.412 0 12.048c0 2.12.554 4.189 1.605 6.006L0 24l6.117-1.605a11.803 11.803 0 005.925 1.586h.005c6.637 0 12.048-5.414 12.052-12.051a11.83 11.83 0 00-3.528-8.521z" />
   </svg>
 );
@@ -82,9 +79,12 @@ export default function CourseEnrollmentClient() {
   const [validationMessages, setValidationMessages] = useState<string[]>([]);
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
 
-  const [userId, setUserId] = useState<string | null>(null);
+  const [, setUserId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [focusedField, setFocusedField] = useState<string | null>(null);
+
+  const fullNameRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const whatsappRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState<EnrollmentForm>({
     full_name: '',
@@ -93,18 +93,24 @@ export default function CourseEnrollmentClient() {
     remarks: '',
   });
 
-  // Calculate filled steps for progress bar
-  const filledCount = useMemo(() => {
+  // Coordinate mobile sticky bottom bar with global Back-to-top control
+  useEffect(() => {
+    document.documentElement.style.setProperty('--gh-bottom-dock-offset', '132px');
+    return () => {
+      document.documentElement.style.removeProperty('--gh-bottom-dock-offset');
+    };
+  }, []);
+
+  const filledRequiredCount = useMemo(() => {
     let count = 0;
     if (form.full_name.trim()) count++;
-    if (form.email.trim()) count++;
+    if (/^\S+@\S+\.\S+$/.test(form.email.trim())) count++;
     if (form.whatsapp.replace(/\D/g, '').length === 10) count++;
-    if (form.remarks.trim()) count++;
     return count;
   }, [form]);
 
   const getNepaliDateLine = (dateString?: string | null) => {
-    if (!dateString) return 'मिति तय हुन बाँकी';
+    if (!dateString) return null;
     try {
       const adDate = new Date(dateString);
       const bsDate = new NepaliDate(adDate);
@@ -112,7 +118,7 @@ export default function CourseEnrollmentClient() {
       const dayName = nepaliDays[adDate.getDay()];
       return `${bsDate.format('MMMM D, YYYY', 'np')} (${dayName})`;
     } catch {
-      return 'मिति तय हुन बाँकी';
+      return null;
     }
   };
 
@@ -145,24 +151,23 @@ export default function CourseEnrollmentClient() {
 
           if (!res.ok) {
             const rawText = await res.text();
-            let errorMessage = "Course not found";
+            let errorMessage = 'Course not found';
             try {
-               const parsed = JSON.parse(rawText);
-               if (parsed.error) errorMessage = parsed.error;
-            } catch(e) {}
-
+              const parsed = JSON.parse(rawText);
+              if (parsed.error) errorMessage = parsed.error;
+            } catch {}
             throw new Error(errorMessage);
           }
 
           const courseData = await res.json();
           if (isMounted) setCourse(courseData);
         } else {
-          throw new Error("Invalid course parameter.");
+          throw new Error('Invalid course parameter.');
         }
-      } catch (error: any) {
+      } catch (error: unknown) {
         if (!isMounted) return;
         setErrors({
-          general: error?.message || 'Could not load course details.',
+          general: error instanceof Error ? error.message : 'Could not load course details.',
         });
       } finally {
         if (isMounted) setLoading(false);
@@ -180,9 +185,10 @@ export default function CourseEnrollmentClient() {
     if (!course) return { fullFee: 0, lockedPrice: 0, savings: 0, depositAmount: 0, discountPercent: 0 };
     const lockedPrice = Math.round(Number(course.fee) || 0);
     const discountPercent = Number(course.discount) || 0;
-    const fullFee = discountPercent > 0 && discountPercent < 100
-      ? Math.round(lockedPrice / (1 - discountPercent / 100))
-      : lockedPrice;
+    const fullFee =
+      discountPercent > 0 && discountPercent < 100
+        ? Math.round(lockedPrice / (1 - discountPercent / 100))
+        : lockedPrice;
     return {
       fullFee,
       lockedPrice,
@@ -198,6 +204,8 @@ export default function CourseEnrollmentClient() {
   }, [course?.start_datetime]);
 
   const amountToPay = hasCourseStarted ? pricing.lockedPrice : pricing.depositAmount;
+  const remainingAfterDeposit = Math.max(0, pricing.lockedPrice - amountToPay);
+  const nepaliStartDate = getNepaliDateLine(course?.start_datetime);
 
   const handleWhatsappChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/\D/g, '').slice(0, 10);
@@ -212,16 +220,16 @@ export default function CourseEnrollmentClient() {
     const missingFields: string[] = [];
 
     if (!form.full_name.trim()) {
-      newErrors.full_name = 'Required';
-      missingFields.push('Full Name');
+      newErrors.full_name = 'Enter your full name.';
+      missingFields.push('Full name');
     }
-    if (!form.email.trim() || !/^\S+@\S+\.\S+$/.test(form.email)) {
-      newErrors.email = 'Required';
-      missingFields.push('Valid Email Address');
+    if (!form.email.trim() || !/^\S+@\S+\.\S+$/.test(form.email.trim())) {
+      newErrors.email = 'Enter a valid email address.';
+      missingFields.push('Valid email address');
     }
     if (form.whatsapp.replace(/\D/g, '').length !== 10) {
-      newErrors.whatsapp = 'Required';
-      missingFields.push('10-Digit WhatsApp Number');
+      newErrors.whatsapp = 'Enter a 10-digit Nepal WhatsApp number.';
+      missingFields.push('10-digit WhatsApp number');
     }
 
     setErrors(newErrors);
@@ -234,23 +242,30 @@ export default function CourseEnrollmentClient() {
     return true;
   }, [form]);
 
+  const focusFirstInvalidField = () => {
+    if (errors.full_name && fullNameRef.current) fullNameRef.current.focus();
+    else if (errors.email && emailRef.current) emailRef.current.focus();
+    else if (errors.whatsapp && whatsappRef.current) whatsappRef.current.focus();
+  };
+
   const isFormValid = useMemo(() => {
-    return form.full_name.trim() && /^\S+@\S+\.\S+$/.test(form.email) && form.whatsapp.replace(/\D/g, '').length === 10;
+    return (
+      Boolean(form.full_name.trim()) &&
+      /^\S+@\S+\.\S+$/.test(form.email.trim()) &&
+      form.whatsapp.replace(/\D/g, '').length === 10
+    );
   }, [form]);
 
   const triggerConfetti = () => {
-    const duration = 3000;
-    const animationEnd = Date.now() + duration;
-    const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 1000 };
-    const randomInRange = (min: number, max: number) => Math.random() * (max - min) + min;
-
-    const interval = window.setInterval(() => {
-      const timeLeft = animationEnd - Date.now();
-      if (timeLeft <= 0) return window.clearInterval(interval);
-      const particleCount = 50 * (timeLeft / duration);
-      confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } });
-      confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } });
-    }, 250);
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    confetti({
+      particleCount: 70,
+      spread: 70,
+      origin: { y: 0.6 },
+      colors: ['#12326B', '#F26B1D', '#2563C9'],
+    });
   };
 
   const handleEnrollment = async () => {
@@ -308,381 +323,518 @@ export default function CourseEnrollmentClient() {
 
   if (loading) {
     return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#F5F8FF]">
-        <Loader2 className="w-10 h-10 text-[#1E3A8A] animate-spin" />
+      <div className="min-h-[calc(100dvh-5rem)] bg-[#F7F9FC] flex flex-col items-center justify-center gap-3 px-4">
+        <Loader2 className="w-8 h-8 text-[#12326B] animate-spin" aria-hidden="true" />
+        <p role="status" aria-live="polite" className="text-sm font-medium text-[#5B6472]">
+          Loading course enrollment details…
+        </p>
       </div>
     );
   }
 
-  const firstName = form.full_name.trim() ? form.full_name.split(' ')[0] : 'Your';
-
   return (
-    // 1. Soft Educational Background Base
-    <div className="fixed inset-0 z-[100] bg-gradient-to-br from-[#F5F8FF] to-white overflow-y-auto flex flex-col font-sans text-slate-900">
+    <div className="min-h-[calc(100dvh-5rem)] bg-[#F7F9FC] text-[#111827] pb-[calc(148px+env(safe-area-inset-bottom))] lg:pb-16">
+      {/* VALIDATION MODAL */}
+      <Modal
+        open={showValidationModal}
+        onClose={() => {
+          setShowValidationModal(false);
+          setTimeout(focusFirstInvalidField, 0);
+        }}
+        title="Required details missing"
+        subtitle="Complete the fields below to reserve your seat"
+        size="sm"
+      >
+        <div className="space-y-5">
+          <div className="flex items-start gap-3 p-3.5 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] text-[#9A3412] text-sm">
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+            <p>Please fill in the following required fields before proceeding:</p>
+          </div>
+          <ul className="space-y-2 bg-[#F7F9FC] border border-[#DCE3ED] p-4 rounded-lg">
+            {validationMessages.map((msg, idx) => (
+              <li key={idx} className="flex items-center gap-2.5 text-sm font-medium text-[#111827]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#B44209] shrink-0" aria-hidden="true" />
+                {msg}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => {
+              setShowValidationModal(false);
+              setTimeout(focusFirstInvalidField, 0);
+            }}
+            className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] text-white font-semibold rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+          >
+            Return to form
+          </button>
+        </div>
+      </Modal>
 
-      {/* Background Micro-Polish: Abstract Light Shapes */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
-        <div className="absolute top-[-15%] left-[-10%] w-[50%] h-[50%] rounded-full bg-[#1E3A8A]/5 blur-[100px]" />
-        <div className="absolute top-[30%] right-[-10%] w-[40%] h-[40%] rounded-full bg-[#FF7A18]/5 blur-[120px]" />
+      {/* RESERVATION CREATED MODAL */}
+      <Modal
+        open={showSuccessModal}
+        onClose={() => setShowSuccessModal(false)}
+        title="Reservation created · Payment required"
+        subtitle={course?.title}
+        size="sm"
+      >
+        <div className="space-y-5">
+          <div className="flex items-start gap-3 p-4 rounded-lg bg-[#EEF4FD] border border-[#BFDBFE] text-[#12326B]">
+            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-[#12326B]" aria-hidden="true" />
+            <div className="space-y-1 text-sm">
+              <p className="font-semibold text-[#111827]">
+                Your registration details are saved, but admission is not confirmed yet.
+              </p>
+              <p className="text-[#374151] leading-relaxed">
+                {hasCourseStarted
+                  ? 'Complete full payment on the next step to confirm admission. Class links unlock after payment verification.'
+                  : 'Complete the 10% booking deposit on the next step to lock in your seat. Pay the remaining balance after orientation.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-[#DCE3ED] bg-white divide-y divide-[#EEF2F7] text-sm">
+            <div className="flex items-center justify-between px-4 py-3">
+              <span className="text-[#5B6472]">Full course fee</span>
+              <span className="font-semibold text-[#111827] gh-num">NPR {pricing.lockedPrice.toLocaleString()}</span>
+            </div>
+            <div className="flex items-center justify-between px-4 py-3 bg-[#F7F9FC]">
+              <span className="font-semibold text-[#111827]">
+                {hasCourseStarted ? 'Amount due now (full fee)' : 'Amount due now (10% deposit)'}
+              </span>
+              <span className="text-lg font-bold text-[#12326B] gh-num">
+                NPR {amountToPay.toLocaleString()}
+              </span>
+            </div>
+            {!hasCourseStarted && remainingAfterDeposit > 0 && (
+              <div className="flex items-center justify-between px-4 py-2.5 text-xs text-[#5B6472]">
+                <span>Remaining balance after orientation</span>
+                <span className="font-medium text-[#374151] gh-num">NPR {remainingAfterDeposit.toLocaleString()}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={handleProceedToPayment}
+              className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-[#12326B] hover:bg-[#0C2350] text-white font-semibold px-5 py-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+            >
+              <CreditCard className="w-4 h-4" aria-hidden="true" />
+              <span>Proceed to payment (NPR {amountToPay.toLocaleString()})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/')}
+              className="w-full min-h-[44px] text-[#374151] hover:text-[#111827] hover:bg-[#F7F9FC] font-medium py-2.5 px-4 rounded-lg border border-[#DCE3ED] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+            >
+              Pay later · Return to Home
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* OPAQUE CONTEXT BAR */}
+      <div className="sticky top-[60px] lg:top-[72px] z-30 bg-white border-b border-[#DCE3ED]">
+        <div className="max-w-[1160px] mx-auto px-4 sm:px-6 min-h-[52px] py-2 flex items-center justify-between gap-4">
+          <Link
+            href={`/onlinecourse/${encodeURIComponent(course?.course_code || decodedCourseName)}`}
+            className="inline-flex items-center gap-1.5 min-h-[44px] pr-2 text-sm font-semibold text-[#12326B] hover:text-[#0C2350] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 rounded-md"
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            <span>Back to course</span>
+          </Link>
+
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="text-sm font-semibold text-[#111827] truncate">Course enrollment</span>
+            <div className="hidden sm:flex items-center gap-1.5" aria-label={`${filledRequiredCount} of 3 required fields completed`}>
+              {[1, 2, 3].map((step) => (
+                <span
+                  key={step}
+                  aria-hidden="true"
+                  className={`h-1.5 w-6 rounded-full transition-colors ${
+                    filledRequiredCount >= step ? 'bg-[#12326B]' : 'bg-[#DCE3ED]'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
 
-      <AnimatePresence>
-        {/* VALIDATION MODAL */}
-        {showValidationModal && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-[#0B1B3A]/40 backdrop-blur-sm">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 10 }}
-              className="bg-white rounded-3xl shadow-xl max-w-sm w-full overflow-hidden border border-slate-100"
-            >
-              <div className="p-6 text-center">
-                <AlertCircle strokeWidth={1.5} className="w-10 h-10 text-[#FF7A18] mx-auto mb-3" />
-                <h3 className="text-xl font-bold text-slate-900 mb-1">Details Required</h3>
-                <p className="text-slate-500 text-sm mb-5">Please complete these fields to proceed:</p>
-                <ul className="space-y-2 mb-6 text-left bg-slate-50 p-4 rounded-2xl">
-                  {validationMessages.map((msg, idx) => (
-                    <li key={idx} className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                      <div className="w-1.5 h-1.5 rounded-full bg-[#FF7A18]" />
-                      {msg}
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  onClick={() => setShowValidationModal(false)}
-                  className="w-full bg-[#0B1B3A] text-white font-semibold py-3.5 rounded-2xl hover:bg-[#1E3A8A] transition-colors shadow-md"
-                >
-                  Return to Form
-                </button>
-              </div>
-            </motion.div>
+      {/* CONTENT */}
+      <div className="max-w-[1160px] mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+        {/* PAGE HEADER */}
+        <header className="mb-6 sm:mb-8 max-w-3xl">
+          <p className="gh-eyebrow mb-2">Live online course registration</p>
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[#111827] tracking-tight leading-tight">
+            {course?.title || 'Course enrollment'}
+          </h1>
+          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#5B6472]">
+            {course?.duration && (
+              <span className="inline-flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-[#12326B]" aria-hidden="true" />
+                {course.duration}
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <Award className="w-4 h-4 text-[#12326B]" aria-hidden="true" />
+              Certificate included upon completion
+            </span>
           </div>
-        )}
+        </header>
 
-        {/* SUCCESS MODAL */}
-        {showSuccessModal && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-[#0B1B3A]/60 backdrop-blur-md">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden"
-            >
-              <div className="p-8 text-center bg-emerald-50/50 border-b border-emerald-100/50">
-                <CheckCircle2 strokeWidth={1.5} className="w-14 h-14 text-emerald-500 mx-auto mb-4" />
-                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Seat Reserved!</h2>
-                <p className="text-slate-600 mt-2 text-sm leading-relaxed">
-                  {hasCourseStarted
-                    ? "Complete full payment to secure admission. Class links become available after payment verification."
-                    : "Complete the 10% deposit to lock in your discounted seat."}
-                </p>
-              </div>
-
-              <div className="p-8 space-y-4">
-                <div className="flex justify-between items-center py-3 border-b border-slate-100 mb-4">
-                  <span className="text-slate-500 text-sm font-medium">{hasCourseStarted ? 'Full Amount' : 'Deposit Amount'}</span>
-                  <span className="text-2xl font-bold text-slate-900 tracking-tight">Rs. {amountToPay.toLocaleString()}</span>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+          {/* SCHEDULE & FEE SUMMARY — FIRST ON MOBILE (< 1024px), STICKY RIGHT ON DESKTOP */}
+          <aside className="order-1 lg:order-2 lg:col-span-5 lg:sticky lg:top-[140px] space-y-4">
+            {/* Batch Schedule Card */}
+            <section aria-labelledby="enroll-schedule-heading" className="bg-white border border-[#DCE3ED] rounded-xl p-5">
+              <h2 id="enroll-schedule-heading" className="text-xs font-bold uppercase tracking-wider text-[#5B6472] mb-3.5">
+                Upcoming batch schedule
+              </h2>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <dt className="flex items-center gap-1.5 text-xs font-medium text-[#5B6472] mb-1">
+                    <Calendar className="w-3.5 h-3.5 text-[#12326B]" aria-hidden="true" />
+                    Start date
+                  </dt>
+                  <dd className="text-sm font-semibold text-[#111827]">
+                    {nepaliStartDate && (
+                      <span lang="ne" className="block gh-ne text-[#12326B]">
+                        {nepaliStartDate}
+                      </span>
+                    )}
+                    <span className={nepaliStartDate ? 'text-xs font-medium text-[#5B6472]' : ''}>
+                      {course?.start_datetime ? format(new Date(course.start_datetime), 'MMMM d, yyyy') : 'To be confirmed'}
+                    </span>
+                  </dd>
                 </div>
+                <div>
+                  <dt className="flex items-center gap-1.5 text-xs font-medium text-[#5B6472] mb-1">
+                    <Clock className="w-3.5 h-3.5 text-[#12326B]" aria-hidden="true" />
+                    Class timing (NPT)
+                  </dt>
+                  <dd className="text-sm font-semibold text-[#111827]">{course?.timing || 'To be confirmed'}</dd>
+                </div>
+              </dl>
+            </section>
 
+            {/* Fee & Payment Summary Card */}
+            <section aria-labelledby="enroll-fee-heading" className="bg-[#12326B] text-white rounded-xl p-5 sm:p-6 border border-[#0C2350]">
+              <h2 id="enroll-fee-heading" className="text-xs font-semibold uppercase tracking-wider text-[#CBD5E1] mb-4">
+                Fee & payment summary
+              </h2>
+
+              <dl className="space-y-2.5 text-sm border-b border-white/15 pb-4 mb-4">
+                {pricing.savings > 0 && (
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-[#CBD5E1]">Standard fee</dt>
+                      <dd className="text-[#CBD5E1] line-through gh-num">NPR {pricing.fullFee.toLocaleString()}</dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-[#CBD5E1]">Offer savings</dt>
+                      <dd className="font-semibold text-[#FDBA74] gh-num">− NPR {pricing.savings.toLocaleString()}</dd>
+                    </div>
+                  </>
+                )}
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="font-medium text-white">Full course fee</dt>
+                  <dd className="text-lg font-bold text-white gh-num">NPR {pricing.lockedPrice.toLocaleString()}</dd>
+                </div>
+              </dl>
+
+              <div className="bg-white/10 border border-white/15 rounded-lg p-4 mb-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[#FDBA74]">
+                    {hasCourseStarted ? 'Due now (Full fee)' : 'Due now (10% deposit)'}
+                  </span>
+                  <span className="text-2xl sm:text-3xl font-bold text-white gh-num">
+                    NPR {amountToPay.toLocaleString()}
+                  </span>
+                </div>
+                {!hasCourseStarted && remainingAfterDeposit > 0 && (
+                  <p className="mt-2 text-xs text-[#E2E8F0] leading-relaxed">
+                    Remaining balance of <strong className="text-white gh-num">NPR {remainingAfterDeposit.toLocaleString()}</strong> is payable after the orientation session.
+                  </p>
+                )}
+                {hasCourseStarted && (
+                  <p className="mt-2 text-xs text-[#E2E8F0] leading-relaxed">
+                    This batch has started; full fee payment confirms admission and unlocks class links after verification.
+                  </p>
+                )}
+              </div>
+
+              {/* Desktop Primary Submit CTA */}
+              <div className="hidden lg:block">
                 <button
-                  onClick={handleProceedToPayment}
-                  className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-[#FF7A18] to-orange-400 text-white font-bold py-4 rounded-2xl shadow-[0_8px_20px_-6px_rgba(255,122,24,0.5)] hover:-translate-y-0.5 transition-all duration-300"
+                  type="button"
+                  onClick={handleEnrollment}
+                  disabled={submitting || !course}
+                  className="w-full min-h-[48px] bg-[#F26B1D] hover:bg-[#D85A12] disabled:bg-[#475569] disabled:text-white text-white font-semibold px-5 py-3.5 rounded-lg transition-colors flex items-center justify-center gap-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#12326B]"
                 >
-                  <CreditCard strokeWidth={2} className="w-5 h-5" /> Proceed to Payment
-                </button>
-                <button
-                  onClick={() => router.push('/')}
-                  className="w-full text-slate-500 font-medium py-3 rounded-2xl hover:bg-slate-50 transition-colors"
-                >
-                  Pay Later · Return to Home
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+                      <span>Reserving seat…</span>
+                    </>
+                  ) : (
+                    <span>Reserve seat · NPR {amountToPay.toLocaleString()} due next</span>
+                  )}
                 </button>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+            </section>
 
-      {/* HEADER NAV - Glassmorphic minimal header */}
-      <nav className="relative z-20 w-full min-h-[64px] py-2 bg-white/70 backdrop-blur-md border-b border-white flex items-center px-4 lg:px-8 justify-between shrink-0 sticky top-0 shadow-sm">
-        <Link
-          href={`/onlinecourse/${encodeURIComponent(course?.course_code || decodedCourseName)}`}
-          className="flex items-center gap-1.5 text-slate-500 hover:text-[#1E3A8A] font-medium text-sm transition-colors whitespace-nowrap shrink-0 group"
-        >
-          <ChevronLeft strokeWidth={2} className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
-          <span className="hidden sm:inline">Back to Course</span>
-          <span className="sm:hidden">Back</span>
-        </Link>
-        <div className="flex-1 min-w-0 px-4 flex flex-col items-end sm:items-center justify-center">
-          <h1 className="truncate text-sm sm:text-base font-bold text-[#0B1B3A]">
-            <span className="text-[#1E3A8A]">{firstName}&apos;s</span> Enrollment
-          </h1>
-          {/* Progress Bar added here */}
-          <div className="flex gap-1.5 mt-1.5">
-            {[1, 2, 3, 4].map((step) => (
-              <div
-                key={step}
-                className={`h-1.5 w-6 sm:w-8 rounded-full transition-all duration-500 ${
-                  filledCount >= step ? 'bg-emerald-500 shadow-sm' : 'bg-slate-200'
-                }`}
-              />
-            ))}
-          </div>
-        </div>
-      </nav>
-
-      {/* MAIN LAYOUT - Balanced 2-Column Grid */}
-      <main className="relative z-10 flex-1 w-full max-w-[1100px] mx-auto px-4 sm:px-6 py-8 lg:py-12 pb-32 lg:pb-12">
-
-        {/* HERO STRIP */}
-        <div className="mb-10 text-center lg:text-left max-w-2xl mx-auto lg:mx-0">
-          <p className="text-xs sm:text-sm font-bold text-[#FF7A18] mb-3 uppercase tracking-widest">
-            Complete your registration for
-          </p>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#0B1B3A] tracking-tight leading-[1.15] mb-4">
-            {course?.title || 'Loading Course...'}
-          </h1>
-          <div className="flex flex-wrap justify-center lg:justify-start items-center gap-3 sm:gap-6 mt-6">
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-600 bg-white/60 px-3 py-1.5 rounded-full border border-white shadow-sm">
-              <Users strokeWidth={1.5} className="w-4 h-4 text-[#1E3A8A]" /> 500+ Students
+            {/* Trust / Support Info */}
+            <div className="hidden lg:flex flex-col gap-2 px-1 text-xs text-[#5B6472]">
+              <p className="flex items-center gap-2">
+                <Lock className="w-3.5 h-3.5 text-[#12326B] shrink-0" aria-hidden="true" />
+                <span>Your details are sent securely to create your GyanHub enrollment order.</span>
+              </p>
+              <p className="flex items-center gap-2">
+                <HeadphonesIcon className="w-3.5 h-3.5 text-[#12326B] shrink-0" aria-hidden="true" />
+                <span>
+                  Need assistance? Call or WhatsApp{' '}
+                  <a href="tel:+9779763695665" className="text-[#12326B] font-semibold underline underline-offset-2">
+                    9763695665
+                  </a>
+                  .
+                </span>
+              </p>
             </div>
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-600 bg-white/60 px-3 py-1.5 rounded-full border border-white shadow-sm">
-              <Award strokeWidth={1.5} className="w-4 h-4 text-[#1E3A8A]" /> Certificate Included
-            </div>
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-600 bg-white/60 px-3 py-1.5 rounded-full border border-white shadow-sm">
-              <BookOpen strokeWidth={1.5} className="w-4 h-4 text-[#1E3A8A]" /> Industry Focused
-            </div>
-          </div>
-        </div>
+          </aside>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12">
-
-          {/* LEFT COLUMN - Form Fields in Soft Cards */}
-          <div className="lg:col-span-7 flex flex-col gap-6">
-
-            {/* Soft Info Card */}
+          {/* STUDENT DETAILS FORM — SECOND ON MOBILE, LEFT COLUMN ON DESKTOP */}
+          <div className="order-2 lg:order-1 lg:col-span-7 space-y-5">
             {course?.description && (
-              <div className="bg-white/60 backdrop-blur-md p-6 rounded-3xl border border-white shadow-sm">
-                <p className="text-slate-600 text-sm leading-relaxed font-medium">
-                  {course.description}
-                </p>
+              <div className="bg-white border border-[#DCE3ED] rounded-xl p-5">
+                <p className="text-sm text-[#374151] leading-relaxed">{course.description}</p>
               </div>
             )}
 
-            {/* Main Form Container */}
-            <div className="bg-white/80 backdrop-blur-xl p-6 sm:p-8 rounded-3xl border border-white shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
-              <div className="flex justify-between items-end mb-6">
-                <h3 className="text-xl font-bold text-[#0B1B3A] tracking-tight">Student Details</h3>
+            <section aria-labelledby="enroll-details-heading" className="bg-white border border-[#DCE3ED] rounded-xl p-5 sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-[#EEF2F7]">
+                <div>
+                  <h2 id="enroll-details-heading" className="text-lg font-bold text-[#111827]">
+                    Student details
+                  </h2>
+                  <p className="text-xs text-[#5B6472] mt-0.5">
+                    Fields marked with * are required to create your reservation.
+                  </p>
+                </div>
                 {isFormValid && (
-                  <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs font-bold text-emerald-600 flex items-center gap-1.5 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-100">
-                    <CheckCircle2 strokeWidth={2} className="w-3.5 h-3.5" /> Ready
-                  </motion.span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#166534] bg-[#DCFCE7] border border-[#BBF7D0] px-2.5 py-1 rounded-md">
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    Ready to reserve
+                  </span>
                 )}
               </div>
 
               <div className="space-y-5">
-                <div className="relative group">
-                  <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 block transition-colors group-focus-within:text-[#1E3A8A]">Full Name</label>
+                {/* Full Name */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label htmlFor="enroll-full-name" className="text-sm font-semibold text-[#111827]">
+                      Full name <span className="text-[#B44209]" aria-hidden="true">*</span>
+                    </label>
+                    {isSignedIn && (
+                      <span className="text-xs font-medium text-[#5B6472]">From signed-in account</span>
+                    )}
+                  </div>
                   <div className="relative flex items-center">
                     <input
+                      ref={fullNameRef}
+                      id="enroll-full-name"
                       type="text"
+                      autoComplete="name"
+                      required
                       value={form.full_name}
                       onChange={(e) => {
-                        setForm(prev => ({ ...prev, full_name: e.target.value }));
-                        if (errors.full_name) setErrors(prev => ({ ...prev, full_name: '' }));
+                        setForm((prev) => ({ ...prev, full_name: e.target.value }));
+                        if (errors.full_name) setErrors((prev) => ({ ...prev, full_name: '' }));
                       }}
                       disabled={isSignedIn}
-                      placeholder="e.g. John Doe"
-                      className={`w-full px-5 py-4 rounded-2xl bg-white outline-none text-slate-900 font-medium placeholder:text-slate-300 transition-all duration-300 ${
-                        errors.full_name ? 'border border-red-300 shadow-[0_0_0_4px_rgba(239,68,68,0.1)]' : 'border border-slate-100 focus:border-[#1E3A8A]/30 focus:shadow-[0_0_0_4px_rgba(30,58,138,0.05)] hover:border-slate-200 shadow-sm'
+                      aria-invalid={Boolean(errors.full_name)}
+                      aria-describedby={errors.full_name ? 'enroll-full-name-error' : undefined}
+                      placeholder="e.g. Aarav Shrestha"
+                      className={`w-full min-h-[48px] px-4 py-3 text-base rounded-lg bg-white text-[#111827] placeholder:text-[#9CA3AF] disabled:bg-[#F7F9FC] disabled:text-[#374151] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
+                        errors.full_name
+                          ? 'border-2 border-[#B91C1C]'
+                          : 'border border-[#CBD5E1] hover:border-[#94A3B8]'
                       }`}
                     />
-                    {form.full_name.trim() && !errors.full_name && <Check strokeWidth={3} className="absolute right-5 w-4 h-4 text-emerald-400" />}
+                    {form.full_name.trim() && !errors.full_name && (
+                      <Check className="absolute right-3.5 w-4 h-4 text-[#15803D] pointer-events-none" aria-hidden="true" />
+                    )}
                   </div>
+                  {errors.full_name && (
+                    <p id="enroll-full-name-error" role="alert" className="mt-1.5 flex items-center gap-1.5 text-sm text-[#B91C1C] font-medium">
+                      <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{errors.full_name}</span>
+                    </p>
+                  )}
                 </div>
 
-                <div className="relative group">
-                  <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 block transition-colors group-focus-within:text-[#1E3A8A]">Email Address</label>
+                {/* Email */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label htmlFor="enroll-email" className="text-sm font-semibold text-[#111827]">
+                      Email address <span className="text-[#B44209]" aria-hidden="true">*</span>
+                    </label>
+                    {isSignedIn && (
+                      <span className="text-xs font-medium text-[#5B6472]">Read-only</span>
+                    )}
+                  </div>
                   <div className="relative flex items-center">
                     <input
+                      ref={emailRef}
+                      id="enroll-email"
                       type="email"
+                      autoComplete="email"
+                      required
                       value={form.email}
                       onChange={(e) => {
-                        setForm(prev => ({ ...prev, email: e.target.value }));
-                        if (errors.email) setErrors(prev => ({ ...prev, email: '' }));
+                        setForm((prev) => ({ ...prev, email: e.target.value }));
+                        if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
                       }}
                       disabled={isSignedIn}
-                      placeholder="e.g. john@example.com"
-                      className={`w-full px-5 py-4 rounded-2xl bg-white outline-none text-slate-900 font-medium placeholder:text-slate-300 transition-all duration-300 ${
-                        errors.email ? 'border border-red-300 shadow-[0_0_0_4px_rgba(239,68,68,0.1)]' : 'border border-slate-100 focus:border-[#1E3A8A]/30 focus:shadow-[0_0_0_4px_rgba(30,58,138,0.05)] hover:border-slate-200 shadow-sm'
+                      aria-invalid={Boolean(errors.email)}
+                      aria-describedby={errors.email ? 'enroll-email-error' : 'enroll-email-help'}
+                      placeholder="e.g. aarav@example.com"
+                      className={`w-full min-h-[48px] px-4 py-3 text-base rounded-lg bg-white text-[#111827] placeholder:text-[#9CA3AF] disabled:bg-[#F7F9FC] disabled:text-[#374151] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2 ${
+                        errors.email
+                          ? 'border-2 border-[#B91C1C]'
+                          : 'border border-[#CBD5E1] hover:border-[#94A3B8]'
                       }`}
                     />
-                    {form.email.trim() && !errors.email && /^\S+@\S+\.\S+$/.test(form.email) && <Check strokeWidth={3} className="absolute right-5 w-4 h-4 text-emerald-400" />}
+                    {form.email.trim() && !errors.email && /^\S+@\S+\.\S+$/.test(form.email.trim()) && (
+                      <Check className="absolute right-3.5 w-4 h-4 text-[#15803D] pointer-events-none" aria-hidden="true" />
+                    )}
                   </div>
+                  <p id="enroll-email-help" className="mt-1.5 text-xs text-[#5B6472]">
+                    Used for your enrollment receipt, class access link, and certificate record.
+                  </p>
+                  {errors.email && (
+                    <p id="enroll-email-error" role="alert" className="mt-1.5 flex items-center gap-1.5 text-sm text-[#B91C1C] font-medium">
+                      <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{errors.email}</span>
+                    </p>
+                  )}
                 </div>
 
-                <div className="relative group">
-                  <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 block transition-colors group-focus-within:text-[#1E3A8A]">WhatsApp Number</label>
-                  <div className={`flex items-center rounded-2xl bg-white transition-all duration-300 shadow-sm ${
-                    errors.whatsapp ? 'border border-red-300 shadow-[0_0_0_4px_rgba(239,68,68,0.1)]' : 'border border-slate-100 focus-within:border-[#1E3A8A]/30 focus-within:shadow-[0_0_0_4px_rgba(30,58,138,0.05)] hover:border-slate-200'
-                  }`}>
-                    <div className="pl-5 pr-4 py-4 flex items-center border-r border-slate-100 bg-slate-50/50 rounded-l-2xl gap-2.5 shrink-0">
+                {/* WhatsApp Number */}
+                <div>
+                  <label htmlFor="enroll-whatsapp" className="block text-sm font-semibold text-[#111827] mb-1.5">
+                    WhatsApp number <span className="text-[#B44209]" aria-hidden="true">*</span>
+                  </label>
+                  <div
+                    className={`flex items-stretch rounded-lg bg-white transition-colors focus-within:ring-2 focus-within:ring-[#12326B] focus-within:ring-offset-2 ${
+                      errors.whatsapp
+                        ? 'border-2 border-[#B91C1C]'
+                        : 'border border-[#CBD5E1] hover:border-[#94A3B8]'
+                    }`}
+                  >
+                    <div className="px-3.5 flex items-center gap-2 border-r border-[#DCE3ED] bg-[#F7F9FC] rounded-l-lg shrink-0">
                       <WhatsAppIcon />
-                      <span className="text-slate-600 font-bold text-sm">+977</span>
+                      <span className="text-sm font-semibold text-[#111827] gh-num">+977</span>
                     </div>
                     <div className="relative flex-1 flex items-center">
                       <input
+                        ref={whatsappRef}
+                        id="enroll-whatsapp"
                         type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        required
                         value={form.whatsapp}
                         onChange={handleWhatsappChange}
+                        aria-invalid={Boolean(errors.whatsapp)}
+                        aria-describedby={
+                          errors.whatsapp ? 'enroll-whatsapp-error enroll-whatsapp-help' : 'enroll-whatsapp-help'
+                        }
                         placeholder="98XX XXX XXX"
-                        className="w-full px-5 py-4 bg-transparent outline-none text-slate-900 font-medium placeholder:text-slate-300"
+                        className="w-full min-h-[48px] px-4 py-3 text-base bg-transparent outline-none text-[#111827] placeholder:text-[#9CA3AF] gh-num"
                       />
-                      {form.whatsapp.replace(/\D/g, '').length === 10 && !errors.whatsapp && <Check strokeWidth={3} className="absolute right-5 w-4 h-4 text-emerald-400" />}
+                      {form.whatsapp.replace(/\D/g, '').length === 10 && !errors.whatsapp && (
+                        <Check className="absolute right-3.5 w-4 h-4 text-[#15803D] pointer-events-none" aria-hidden="true" />
+                      )}
                     </div>
                   </div>
+                  <p id="enroll-whatsapp-help" className="mt-1.5 text-xs text-[#5B6472]">
+                    Enter 10 Nepal mobile digits without +977 (for example, 9841 234 567). Used for batch reminders.
+                  </p>
+                  {errors.whatsapp && (
+                    <p id="enroll-whatsapp-error" role="alert" className="mt-1.5 flex items-center gap-1.5 text-sm text-[#B91C1C] font-medium">
+                      <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{errors.whatsapp}</span>
+                    </p>
+                  )}
                 </div>
 
-                <div className="relative group pt-2">
-                  <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 block transition-colors group-focus-within:text-[#1E3A8A]">Remarks (Optional)</label>
+                {/* Remarks (Optional) */}
+                <div className="pt-1">
+                  <label htmlFor="enroll-remarks" className="block text-sm font-medium text-[#5B6472] mb-1.5">
+                    Remarks (Optional)
+                  </label>
                   <textarea
+                    id="enroll-remarks"
                     value={form.remarks}
-                    onChange={(e) => setForm(prev => ({ ...prev, remarks: e.target.value }))}
-                    placeholder="Any specific expectations from this course?"
-                    className="w-full px-5 py-4 rounded-2xl bg-white border border-slate-100 focus:border-[#1E3A8A]/30 focus:shadow-[0_0_0_4px_rgba(30,58,138,0.05)] hover:border-slate-200 shadow-sm outline-none text-sm text-slate-900 font-medium placeholder:text-slate-300 resize-none h-24 transition-all duration-300"
+                    onChange={(e) => setForm((prev) => ({ ...prev, remarks: e.target.value }))}
+                    placeholder="Share any questions or specific topics you want covered"
+                    rows={3}
+                    className="w-full px-4 py-3 text-base rounded-lg bg-white border border-[#CBD5E1] hover:border-[#94A3B8] text-[#111827] placeholder:text-[#9CA3AF] resize-y min-h-[96px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
                   />
                 </div>
 
                 {errors.general && (
-                  <div className="p-4 rounded-2xl bg-red-50 text-red-600 text-sm font-semibold flex items-center gap-2 border border-red-100">
-                    <AlertCircle strokeWidth={2} className="w-5 h-5 shrink-0" /> {errors.general}
+                  <div role="alert" className="p-4 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-sm font-medium flex items-start gap-2.5">
+                    <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{errors.general}</span>
                   </div>
                 )}
-              </div>
-            </div>
-          </div>
 
-          {/* RIGHT COLUMN - Sticky Glass Pricing Panel */}
-          <div className="lg:col-span-5 relative">
-            <div className="sticky top-24 space-y-6">
-
-              {/* Educational Trust Block */}
-              <div className="bg-white/70 backdrop-blur-md p-6 rounded-3xl border border-white shadow-sm">
-                <h4 className="text-[11px] font-bold uppercase text-slate-400 tracking-widest mb-4">Upcoming Batch Schedule</h4>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold mb-1">
-                      <Calendar strokeWidth={1.5} className="w-4 h-4 text-[#1E3A8A]" /> Start Date
-                    </div>
-                    <p className="text-sm font-bold text-[#0B1B3A]">
-                      {course?.start_datetime ? format(new Date(course.start_datetime), 'MMM do, yyyy') : 'TBD'}
-                    </p>
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold mb-1">
-                      <Clock strokeWidth={1.5} className="w-4 h-4 text-[#1E3A8A]" /> Time
-                    </div>
-                    <p className="text-sm font-bold text-[#0B1B3A]">{course?.timing || 'TBD'}</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* MODERN GLASS PRICING CARD */}
-              <div className="bg-[#0B1B3A]/90 backdrop-blur-xl rounded-3xl p-8 shadow-[0_20px_60px_-15px_rgba(11,27,58,0.3)] border border-white/10 hover:shadow-[0_20px_60px_-15px_rgba(30,58,138,0.5)] hover:border-white/20 transition-all duration-500 relative overflow-hidden group">
-
-                {/* Subtle Inner Glow */}
-                <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-b from-white/5 to-transparent pointer-events-none opacity-50" />
-
-                <div className="relative z-10 space-y-4 mb-8 border-b border-white/10 pb-6">
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-400 text-sm font-medium">Standard Fee</span>
-                    <span className={`text-slate-400 text-sm ${pricing.savings > 0 ? 'line-through decoration-slate-500/50' : ''}`}>
-                      Rs. {pricing.fullFee.toLocaleString()}
-                    </span>
-                  </div>
-
-                  {pricing.savings > 0 && (
-                    <div className="flex justify-between items-center">
-                      <span className="text-white text-sm font-medium">Discount</span>
-                      {/* Animated Discount Pill */}
-                      <motion.span
-                        animate={{ scale: [1, 1.05, 1] }}
-                        transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
-                        className="bg-[#FF7A18]/20 text-[#FF7A18] text-xs font-bold px-2.5 py-1 rounded-full border border-[#FF7A18]/30 flex items-center gap-1.5"
-                      >
-                        <Sparkles strokeWidth={2} className="w-3 h-3" /> Save Rs. {pricing.savings.toLocaleString()}
-                      </motion.span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="relative z-10 mb-8">
-                  <span className="text-[#FF7A18] text-[10px] font-black uppercase tracking-[0.2em] mb-2 block opacity-90">
-                    Locked Final Price
+                <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[#EEF4FD] border border-[#DCE3ED] text-xs text-[#374151]">
+                  <Info className="w-4 h-4 text-[#12326B] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    Submitting this form creates your reservation and opens the GyanHub payment page to upload payment proof.
                   </span>
-                  <div className="flex items-baseline gap-2 group-hover:scale-[1.02] transition-transform duration-300 origin-left">
-                    <span className="text-2xl text-white/60 font-medium">Rs.</span>
-                    <span className="text-5xl font-black tracking-tight text-white drop-shadow-md">
-                      {pricing.lockedPrice.toLocaleString()}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Info Callout */}
-                <div className="relative z-10 hidden lg:flex items-start gap-3 p-4 mb-8 bg-white/5 border border-white/10 rounded-2xl backdrop-blur-sm">
-                  <Info strokeWidth={2} className="w-5 h-5 text-[#FF7A18] shrink-0 mt-0.5 opacity-90" />
-                  <p className="text-slate-300 text-xs leading-relaxed font-medium">
-                    Only <strong className="text-white font-bold text-sm">Rs. {pricing.depositAmount.toLocaleString()}</strong> is required for booking. The remaining payment can be made after the orientation session.
-                  </p>
-                </div>
-
-                {/* Primary Conversion CTA */}
-                <div className="relative z-10 hidden lg:block">
-                  <motion.button
-                    animate={isFormValid ? { scale: [1, 1.02, 1] } : {}}
-                    transition={{ repeat: Infinity, duration: 2.5 }}
-                    onClick={handleEnrollment}
-                    disabled={submitting || !course}
-                    className="w-full bg-gradient-to-r from-[#FF7A18] to-orange-400 text-white font-bold py-4.5 rounded-full shadow-[0_8px_20px_-6px_rgba(255,122,24,0.5)] hover:shadow-[0_12px_24px_-8px_rgba(255,122,24,0.6)] hover:-translate-y-0.5 transition-all duration-300 disabled:opacity-50 disabled:hover:translate-y-0 flex justify-center items-center gap-2 text-[15px] tracking-wide"
-                  >
-                    {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Secure My Seat Now'}
-                  </motion.button>
                 </div>
               </div>
-
-              {/* Educational Trust Footer */}
-              <div className="hidden lg:flex flex-col gap-2.5 px-2">
-                <div className="flex items-center gap-2.5 text-xs text-slate-500 font-medium">
-                  <Lock strokeWidth={1.5} className="w-4 h-4 text-slate-400" /> Secured GyanHub's Encrypted Registration
-                </div>
-                <div className="flex items-center gap-2.5 text-xs text-slate-500 font-medium">
-                  <HeadphonesIcon strokeWidth={1.5} className="w-4 h-4 text-slate-400" /> On-call assistance available via WA: 9763695665
-                </div>
-              </div>
-
-            </div>
+            </section>
           </div>
         </div>
-      </main>
+      </div>
 
-      {/* MOBILE STICKY CTA - Modern Floating Style */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 p-4 bg-white/80 backdrop-blur-xl border-t border-white shadow-[0_-20px_40px_rgba(11,27,58,0.08)] z-50 rounded-t-3xl pb-8">
-        <div className="mb-3.5 text-center px-4">
-          <p className="text-[11px] text-slate-500 font-medium leading-snug">
-            Only <strong className="text-[#0B1B3A] font-extrabold text-xs">Rs. {pricing.depositAmount.toLocaleString()}</strong> required for booking. Pay rest after orientation.
-          </p>
+      {/* MOBILE STICKY BOTTOM ACTION */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#DCE3ED] px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(18,50,107,0.08)]">
+        <div className="max-w-lg mx-auto space-y-2.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-[#5B6472]">
+              Full fee: <strong className="text-[#111827] gh-num">NPR {pricing.lockedPrice.toLocaleString()}</strong>
+            </span>
+            <span className="font-semibold text-[#12326B] gh-num">
+              Due now: NPR {amountToPay.toLocaleString()}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleEnrollment}
+            disabled={submitting || !course}
+            className="w-full min-h-[48px] bg-[#12326B] hover:bg-[#0C2350] disabled:bg-[#475569] disabled:text-white text-white font-semibold px-4 py-3 rounded-lg transition-colors flex items-center justify-center gap-2 text-sm sm:text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
+          >
+            {submitting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                <span>Reserving seat…</span>
+              </>
+            ) : !isFormValid ? (
+              <span>Complete required details to reserve</span>
+            ) : (
+              <span>Reserve seat · NPR {amountToPay.toLocaleString()} due next</span>
+            )}
+          </button>
         </div>
-        <button
-          onClick={handleEnrollment}
-          disabled={submitting || !course}
-          className="w-full bg-gradient-to-r from-[#FF7A18] to-orange-400 text-white font-bold py-4 rounded-full shadow-[0_8px_20px_-6px_rgba(255,122,24,0.4)] disabled:opacity-50 flex justify-center items-center gap-2 text-sm sm:text-base tracking-wide"
-        >
-          {submitting ? (
-            <Loader2 className="w-5 h-5 animate-spin" />
-          ) : !isFormValid ? (
-            'Complete Details to Reserve'
-          ) : (
-            'Secure My Seat Now'
-          )}
-        </button>
       </div>
     </div>
   );
