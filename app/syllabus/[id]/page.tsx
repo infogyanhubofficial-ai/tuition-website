@@ -1,4 +1,5 @@
 import React from 'react';
+import { publicSyllabusQuery } from '@/lib/public-syllabus.mjs';
 import Script from 'next/script';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -44,7 +45,6 @@ interface SyllabusData {
 }
 
 interface Tutor {
-  id: number;
   name: string | null;
   designation: string | null;
   signature_url: string | null;
@@ -56,17 +56,14 @@ interface Course {
   id: string;
   course_code: string;
   title: string;
-  category: string | null;
   difficulty_level: string | null;
   description: string | null;
   duration: string;
-  timing: string | null;
   start_datetime: string | null;
   cover_pic: string | null;
   demo_video_url: string | null;
   learning_outcomes: string[] | null;
   syllabus: SyllabusData | null;
-  tutor_id?: number | null;
   tutor_name: string | null;
   tutor_pic_url: string | null;
   tutor_bio: string | null;
@@ -174,16 +171,8 @@ function normalizeSyllabus(raw: any): SyllabusData | null {
 
 // --- REAL DATA FETCHING FROM SYLLABI_V2 ---
 async function getCourseAndTutorData(courseCode: string): Promise<{ course: Course | null; tutor: Tutor | null }> {
-  const decodedCode = decodeURIComponent(courseCode).trim();
-  const isNumeric = /^\d+$/.test(decodedCode);
-
-  let query = supabase.from('syllabi_v2').select(`*, online_tutors (*)`);
-
-  if (isNumeric) {
-    query = query.or(`id.eq.${Number(decodedCode)},course_code.ilike.${decodedCode}`);
-  } else {
-    query = query.ilike('course_code', decodedCode);
-  }
+  const query = publicSyllabusQuery(supabase, courseCode);
+  if (!query) return { course: null, tutor: null };
 
   const { data: syllabusData, error: courseError } = await query.maybeSingle();
 
@@ -201,17 +190,14 @@ async function getCourseAndTutorData(courseCode: string): Promise<{ course: Cour
     id: syllabusData.id.toString(),
     course_code: syllabusData.course_code,
     title: syllabusData.name || '',
-    category: syllabusData.category || null,
     difficulty_level: syllabusData.difficulty_level || null,
     description: syllabusData.description || null,
     duration: syllabusData.duration || 'TBA',
-    timing: syllabusData.timing || null,
     start_datetime: syllabusData.start_datetime || null,
     cover_pic: syllabusData.cover_pic || null,
     demo_video_url: syllabusData.demo_video_url || null,
     learning_outcomes: syllabusData.learning_outcomes || null,
     syllabus: safeSyllabus,
-    tutor_id: syllabusData.tutor_id || null,
     tutor_name: tutorData?.name || null,
     tutor_pic_url: tutorData?.tutor_pic_url || null,
     tutor_bio: tutorData?.tutor_bio || null,
@@ -251,9 +237,10 @@ async function getReviews(syllabusId: number): Promise<{ reviews: Review[]; avg:
 }
 
 // --- SEO METADATA ---
-export async function generateMetadata({ params }: { params: Promise<any> }): Promise<Metadata> {
-  const resolvedParams = await params;
-  const urlParam = resolvedParams.courseCode || resolvedParams.id;
+type SyllabusProps = { params: Promise<{ id: string }> };
+
+export async function generateMetadata({ params }: SyllabusProps): Promise<Metadata> {
+  const { id: urlParam } = await params;
   if (!urlParam) return {};
 
   const { course } = await getCourseAndTutorData(urlParam);
@@ -266,7 +253,7 @@ export async function generateMetadata({ params }: { params: Promise<any> }): Pr
 
   return {
     title,
-    alternates: { canonical: "/syllabus/" + resolvedParams.id },
+    alternates: { canonical: "/syllabus/" + encodeURIComponent(urlParam) },
     description,
     openGraph: {
       title,
@@ -373,9 +360,8 @@ function StarRating({ value, size = 16, animate = false }: { value: number; size
 }
 
 // --- MAIN PAGE COMPONENT ---
-export default async function CourseSyllabusPage({ params }: { params: Promise<any> }) {
-  const resolvedParams = await params;
-  const urlParam = resolvedParams.courseCode || resolvedParams.id;
+export default async function CourseSyllabusPage({ params }: SyllabusProps) {
+  const { id: urlParam } = await params;
 
   if (!urlParam) {
     notFound();
