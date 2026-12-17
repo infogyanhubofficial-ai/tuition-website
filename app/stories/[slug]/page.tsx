@@ -1,4 +1,5 @@
 import { siteUrl } from "@/lib/site";
+import { sanitizeStoryHtml } from "@/lib/story-html.mjs";
 import React from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -33,6 +34,7 @@ export async function generateMetadata(
     .select("title, excerpt, cover_image_url, author_name")
     .eq("slug", safeSlug)
     .eq("status", "published")
+    .eq("is_approved", true)
     .maybeSingle();
 
   if (!story) return { title: "Story Not Found | GyanHub" };
@@ -162,6 +164,7 @@ export default async function StoryDetailPage({
   const isValidUrl = (url: string) =>
     Boolean(url) && typeof url === "string" && url.startsWith("http");
   const currentViews = (story.views_count || 0) + 1;
+  const articleHtml = sanitizeStoryHtml(story.content);
 
   return (
     <div className="min-h-screen bg-[#F7F9FC] pb-16 text-[#111827]">
@@ -275,8 +278,8 @@ export default async function StoryDetailPage({
             [&_ul]:mb-6 [&_ul]:list-disc [&_ul]:pl-6 [&_ul>li]:mb-1.5
             [&_ol]:mb-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol>li]:mb-1.5"
         >
-          {story.content ? (
-            <div dangerouslySetInnerHTML={{ __html: story.content }} />
+          {articleHtml ? (
+            <div dangerouslySetInnerHTML={{ __html: articleHtml }} />
           ) : (
             <p>Content is currently being processed. Please check back later.</p>
           )}
