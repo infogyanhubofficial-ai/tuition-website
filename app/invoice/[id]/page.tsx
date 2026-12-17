@@ -543,7 +543,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
                       <p className="text-xs text-gray-500 font-medium uppercase tracking-widest mt-1">
                         Learn Today | Lead Tomorrow
                       </p>
-                      <p className="text-[11px] text-[#F26522] font-medium lowercase tracking-wide mt-0.5">
+                      <p className="text-[11px] text-[#B44209] font-medium lowercase tracking-wide mt-0.5">
                         www.gyanhub.com.np
                       </p>
                     </div>
@@ -580,7 +580,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
                   )}
 
                   <div className="space-y-1 text-sm text-gray-600 z-10 w-1/2">
-                    <h3 className="text-sm font-extrabold text-[#F26522] uppercase tracking-widest mb-3">Company Details</h3>
+                    <h3 className="text-sm font-extrabold text-[#B44209] uppercase tracking-widest mb-3">Company Details</h3>
                     <p className="font-bold text-[#0A2A66] text-base">
                       PAN No: <span className="font-medium text-gray-700">622327826</span>
                     </p>
@@ -592,7 +592,7 @@ export default function SingleInvoicePage({ params }: { params: Promise<{ id: st
                   </div>
 
                   <div className="space-y-1 text-right z-10 w-1/2 mt-0 pt-0 border-none">
-                    <h3 className="text-sm font-extrabold text-[#F26522] uppercase tracking-widest mb-3">Bill To</h3>
+                    <h3 className="text-sm font-extrabold text-[#B44209] uppercase tracking-widest mb-3">Bill To</h3>
                     <p className="text-xl font-bold text-[#0A2A66] break-words">{order.full_name || "N/A"}</p>
                     <p className="text-sm font-medium text-gray-700 break-all">{order.email || "N/A"}</p>
                     <p className="text-sm font-medium text-gray-700 tabular-nums">{order.whatsapp_number || "N/A"}</p>

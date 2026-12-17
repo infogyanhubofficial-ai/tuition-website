@@ -1430,7 +1430,7 @@ export default function OrdersPage() {
       {/* Mobile Top Header */}
       <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-4 py-3 shrink-0 relative z-40">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-bold text-xs">
+          <div className="h-8 w-8 rounded-lg bg-[#B44209] flex items-center justify-center text-white font-bold text-xs">
             GH
           </div>
           <span className="font-bold text-sm">GyanHub Operations</span>
@@ -1466,7 +1466,7 @@ export default function OrdersPage() {
       >
         <div className="p-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-bold text-sm">
+            <div className="h-10 w-10 rounded-lg bg-[#B44209] flex items-center justify-center text-white font-bold text-sm">
               GH
             </div>
             <div>

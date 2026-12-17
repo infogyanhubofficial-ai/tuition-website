@@ -188,7 +188,7 @@ function GyanHubFrameBrand() {
         <span className="font-sans font-extrabold text-xs sm:text-sm tracking-tight text-[#1B3B8B]">
           Gyan
         </span>
-        <span className="font-sans font-extrabold text-xs sm:text-sm tracking-tight text-[#F37021]">
+        <span className="font-sans font-extrabold text-xs sm:text-sm tracking-tight text-[#B44209]">
           Hub
         </span>
       </div>
@@ -313,7 +313,7 @@ function SectionHeader({
       <div className="space-y-1 min-w-0">
         <div className="flex items-center gap-1.5 flex-wrap">
           <GyanHubFrameBrand />
-          <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-[#F37021] bg-[#FFF4EB] border border-[#FFD8BA] px-2 py-0.5 rounded-full">
+          <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-[#B44209] bg-[#FFF4EB] border border-[#FFD8BA] px-2 py-0.5 rounded-full">
             {eyebrow}
           </span>
         </div>
@@ -2087,7 +2087,7 @@ export default function BatchesPage() {
       {/* Mobile Top Header */}
       <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-3.5 py-2 shrink-0 shadow-md relative z-40">
         <div className="flex items-center gap-2.5">
-          <div className="h-7 w-7 rounded bg-[#F26B1D] flex items-center justify-center text-white font-extrabold text-xs">
+          <div className="h-7 w-7 rounded bg-[#B44209] flex items-center justify-center text-white font-extrabold text-xs">
             GH
           </div>
           <span className="font-bold text-sm">GyanHub Operations · Batches</span>
@@ -2124,7 +2124,7 @@ export default function BatchesPage() {
       >
         <div className="p-6 flex items-center justify-between gap-3 md:justify-start border-b border-white/10">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-[#F26B1D] flex items-center justify-center text-white font-extrabold text-sm">
+            <div className="h-10 w-10 rounded-lg bg-[#B44209] flex items-center justify-center text-white font-extrabold text-sm">
               GH
             </div>
             <div>
