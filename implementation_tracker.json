@@ -1,0 +1,5229 @@
+{
+  "branch": "antigravity/next-gen-frontend-redesign",
+  "baselineCommit": "c3a3f79484b09cbb0b6deee2b1754670b8e11f31",
+  "updatedAt": "2026-12-17T08:04:05.175Z",
+  "counts": {
+    "pages": 41,
+    "recommendations": 615,
+    "components": 69
+  },
+  "summary": {
+    "recommendations": {
+      "Verified": 345,
+      "Implemented": 270
+    },
+    "components": {
+      "Verified": 43,
+      "Implemented": 26
+    },
+    "changedFilesCount": 74,
+    "scope": "Through b65e84f before release documentation. Verified includes 343 historical recommendation labels plus two current acceptances. Independent audit objects describe the prior review."
+  },
+  "code": "b65e84f",
+  "issues": [
+    [
+      "RC-01",
+      "Stored article HTML and metadata",
+      "Patched locally",
+      "b9490e2 · Four tests and isolated approved/unapproved renders"
+    ],
+    [
+      "RC-02",
+      "Inactive syllabus reachable via privileged lookup",
+      "Patched locally",
+      "e99dc95 · Numeric, code, underscore and inactive synthetic records"
+    ],
+    [
+      "RC-03",
+      "Font swap wrapped help and shifted content",
+      "Fixed locally",
+      "1b2acff · Desktop cold CLS fell from 0.0974–0.1003 to 0–0.0001"
+    ],
+    [
+      "RC-04",
+      "Missing fallback avatar returned 404",
+      "Fixed locally",
+      "1b2acff · Synthetic account without image on author dashboard"
+    ],
+    [
+      "RC-05",
+      "Recorded covers discovered late on mobile",
+      "Improved locally",
+      "6e512dd · Median 1836 ms on slow 4G, three runs"
+    ],
+    [
+      "RC-06",
+      "Older SQL suites conflict with later safeguards",
+      "Open",
+      "Admissions privilege check, open review moderation guard and changed 036 messages"
+    ],
+    [
+      "RC-07",
+      "Real Auth, Storage and story publishing coverage",
+      "Blocked",
+      "Synthetic equivalents only. Story admin is a preview."
+    ],
+    [
+      "RC-08",
+      "Staff and financial action coverage",
+      "Partial",
+      "See workflow table. No page-wide promotion from single states."
+    ],
+    [
+      "RC-10",
+      "Unapproved story visible to anonymous database role",
+      "Blocked",
+      "Synthetic schema returned one unapproved published row. Verify current policies before release."
+    ],
+    [
+      "RC-11",
+      "Author draft creation denied",
+      "Blocked",
+      "Synthetic writer got HTTP 403 and SQLSTATE 42501 when creating the initial blank draft."
+    ],
+    [
+      "RC-09",
+      "Browser console exceptions and blocked resources",
+      "Review",
+      "Expected missing records, anonymous dashboard 404, external frames and read RPCs blocked by test harness, Firefox cookie and WebKit sandbox diagnostics."
+    ]
+  ],
+  "pages": [
+    {
+      "id": "p0",
+      "title": "Home",
+      "route": "/",
+      "redesign": 9.4,
+      "desktop": 9.6,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p1",
+      "title": "Live catalogue",
+      "route": "/onlinecourse",
+      "redesign": 9.4,
+      "desktop": 9.6,
+      "mobile": 9.6,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p2",
+      "title": "Live course",
+      "route": "/onlinecourse/[courseCode]",
+      "redesign": 9.5,
+      "desktop": 9.6,
+      "mobile": 9.5,
+      "independent": 9.6,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p3",
+      "title": "Live enrollment",
+      "route": "/onlinecourse/[courseCode]/enroll",
+      "redesign": 9.5,
+      "desktop": 9.6,
+      "mobile": 9.6,
+      "independent": 9.6,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p4",
+      "title": "Physical classes",
+      "route": "/offline-class",
+      "redesign": 9.5,
+      "desktop": 9.6,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p5",
+      "title": "Physical course",
+      "route": "/offline-class/[courseCode]",
+      "redesign": 9.5,
+      "desktop": 9.6,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p6",
+      "title": "Recording library",
+      "route": "/recording",
+      "redesign": 9.4,
+      "desktop": 9.6,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p7",
+      "title": "Recording detail",
+      "route": "/recording/[courseName]",
+      "redesign": 9.5,
+      "desktop": 9.5,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p8",
+      "title": "Syllabus",
+      "route": "/syllabus/[id]",
+      "redesign": 9.4,
+      "desktop": 9.5,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p9",
+      "title": "Student sign-in",
+      "route": "/login",
+      "redesign": 9.5,
+      "desktop": 9.6,
+      "mobile": 9.6,
+      "independent": 9.6,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p10",
+      "title": "Student workspace",
+      "route": "/dashboard",
+      "redesign": 9,
+      "desktop": 9,
+      "mobile": 8.9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p11",
+      "title": "Order and payment",
+      "route": "/order",
+      "redesign": 9,
+      "desktop": 9,
+      "mobile": 9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p12",
+      "title": "Invoice",
+      "route": "/invoice/[id]",
+      "redesign": 9,
+      "desktop": 9.1,
+      "mobile": 9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p13",
+      "title": "Tax invoice",
+      "route": "/VATBill/[bill_no]",
+      "redesign": 9,
+      "desktop": 9.1,
+      "mobile": 9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p14",
+      "title": "Certificate search",
+      "route": "/certificate",
+      "redesign": 9.6,
+      "desktop": 9.7,
+      "mobile": 9.6,
+      "independent": 9.6,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p15",
+      "title": "Credential record",
+      "route": "/certificate/[certificate_code]",
+      "redesign": 9.1,
+      "desktop": 9.1,
+      "mobile": 9,
+      "independent": 9.1,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p16",
+      "title": "Legacy verification handoff",
+      "route": "/verify/[id]",
+      "redesign": 9.5,
+      "desktop": 9.6,
+      "mobile": 9.6,
+      "independent": 9.6,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p17",
+      "title": "General feedback",
+      "route": "/review",
+      "redesign": 9.5,
+      "desktop": 9.6,
+      "mobile": 9.6,
+      "independent": 9.6,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p18",
+      "title": "Course feedback",
+      "route": "/review/[id]",
+      "redesign": 9,
+      "desktop": 9,
+      "mobile": 9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p19",
+      "title": "About GyanHub",
+      "route": "/company/about",
+      "redesign": 9.5,
+      "desktop": 9.6,
+      "mobile": 9.6,
+      "independent": 9.6,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p20",
+      "title": "Contact and consultation",
+      "route": "/company/contact",
+      "redesign": 9.5,
+      "desktop": 9.6,
+      "mobile": 9.5,
+      "independent": 9.6,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p21",
+      "title": "Frequently asked questions",
+      "route": "/company/faqs",
+      "redesign": 9.4,
+      "desktop": 9.5,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p22",
+      "title": "Privacy policy",
+      "route": "/company/privacy-policy",
+      "redesign": 9.5,
+      "desktop": 9.5,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p23",
+      "title": "Refund and payment policy",
+      "route": "/company/refund",
+      "redesign": 9.5,
+      "desktop": 9.5,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p24",
+      "title": "Terms and conditions",
+      "route": "/company/terms",
+      "redesign": 9.5,
+      "desktop": 9.5,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p25",
+      "title": "Maintenance notice",
+      "route": "/maintenance",
+      "redesign": 9.5,
+      "desktop": 9.6,
+      "mobile": 9.6,
+      "independent": 9.6,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p26",
+      "title": "Stories index",
+      "route": "/stories",
+      "redesign": 9.4,
+      "desktop": 9.5,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p27",
+      "title": "Story reader",
+      "route": "/stories/[slug]",
+      "redesign": 8.9,
+      "desktop": 8.8,
+      "mobile": 8.8,
+      "independent": 8.8,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p28",
+      "title": "Writer workspace",
+      "route": "/stories/dashboard",
+      "redesign": 8.9,
+      "desktop": 8.9,
+      "mobile": 8.9,
+      "independent": 8.9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p29",
+      "title": "Stories management preview",
+      "route": "/stories/admin",
+      "redesign": 9.4,
+      "desktop": 9.5,
+      "mobile": 9.5,
+      "independent": 9.5,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p30",
+      "title": "Registrar sign-in",
+      "route": "/gh-command/login",
+      "redesign": 9.6,
+      "desktop": 9.7,
+      "mobile": 9.6,
+      "independent": 9.6,
+      "tier": "Prior public review"
+    },
+    {
+      "id": "p31",
+      "title": "Accounts command centre",
+      "route": "/gh-command",
+      "redesign": 9,
+      "desktop": 9,
+      "mobile": 8.9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p32",
+      "title": "Batch management",
+      "route": "/gh-command/batches",
+      "redesign": 8.9,
+      "desktop": 9,
+      "mobile": 8.9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p33",
+      "title": "Bookings and leads",
+      "route": "/gh-command/bookings",
+      "redesign": 9,
+      "desktop": 9,
+      "mobile": 9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p34",
+      "title": "Order review",
+      "route": "/gh-command/orders",
+      "redesign": 8.9,
+      "desktop": 9,
+      "mobile": 9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p35",
+      "title": "Lead management",
+      "route": "/gh-command/crm",
+      "redesign": 9,
+      "desktop": 9,
+      "mobile": 9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p36",
+      "title": "Review management",
+      "route": "/gh-command/review",
+      "redesign": 8.9,
+      "desktop": 9,
+      "mobile": 8.9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p37",
+      "title": "Tax and VAT desk",
+      "route": "/gh-command/tax",
+      "redesign": 8.9,
+      "desktop": 9,
+      "mobile": 9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p38",
+      "title": "Certificate administration",
+      "route": "/gh-command/certificate",
+      "redesign": 8.9,
+      "desktop": 9,
+      "mobile": 8.9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p39",
+      "title": "Bulk certificate issuance",
+      "route": "/gh-command/certificate/bulk-upload",
+      "redesign": 9,
+      "desktop": 9,
+      "mobile": 8.9,
+      "independent": 9,
+      "tier": "Provisional"
+    },
+    {
+      "id": "p40",
+      "title": "Admissions desk",
+      "route": "/priya-mam",
+      "redesign": 9,
+      "desktop": 9,
+      "mobile": 8.9,
+      "independent": 9,
+      "tier": "Provisional"
+    }
+  ],
+  "report": "GyanHub-Final-Release-Readiness.html",
+  "components": [
+    {
+      "ref": "C0",
+      "name": "Desktop navbar",
+      "scores": "6 → 5.8 → 8.5",
+      "status": "Verified"
+    },
+    {
+      "ref": "C1",
+      "name": "Mobile navbar",
+      "scores": "6 → 5.6 → 8.5",
+      "status": "Verified"
+    },
+    {
+      "ref": "C2",
+      "name": "Activity dropdown",
+      "scores": "6 → 6.1 → 8.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C3",
+      "name": "Menu sheet",
+      "scores": "6 → 4.6 → 8.5",
+      "status": "Verified"
+    },
+    {
+      "ref": "C4",
+      "name": "Search overlay",
+      "scores": "6 → 5.0 → 8.5",
+      "status": "Verified"
+    },
+    {
+      "ref": "C5",
+      "name": "Progress strip",
+      "scores": "5 → 5.0 → 7.5",
+      "status": "Verified"
+    },
+    {
+      "ref": "C6",
+      "name": "Footer",
+      "scores": "5 → 4.8 → 8.3",
+      "status": "Verified"
+    },
+    {
+      "ref": "C7",
+      "name": "Newsletter",
+      "scores": "6 → 5.7 → 8.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C8",
+      "name": "Back to top",
+      "scores": "5 → 3.0 → 8.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C9",
+      "name": "Promo popup",
+      "scores": "3 → 2.5 → 8.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C10",
+      "name": "Package dialog",
+      "scores": "5 → 5.0 → 8.3",
+      "status": "Verified"
+    },
+    {
+      "ref": "C11",
+      "name": "Learning modal",
+      "scores": "8 → 8.4 → 9.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C12",
+      "name": "Live course card",
+      "scores": "6 → 4.1 → 8.6",
+      "status": "Verified"
+    },
+    {
+      "ref": "C13",
+      "name": "Home physical card",
+      "scores": "6 → 5.8 → 8.4",
+      "status": "Verified"
+    },
+    {
+      "ref": "C14",
+      "name": "Physical schedule card",
+      "scores": "6 → 6.0 → 8.4",
+      "status": "Verified"
+    },
+    {
+      "ref": "C15",
+      "name": "Recording card",
+      "scores": "6 → 5.0 → 8.4",
+      "status": "Verified"
+    },
+    {
+      "ref": "C16",
+      "name": "Format links",
+      "scores": "6 → 5.4 → 8.3",
+      "status": "Verified"
+    },
+    {
+      "ref": "C17",
+      "name": "Category toggle variant",
+      "scores": "5 → 5.0 → 8.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C18",
+      "name": "Standalone ClassCard",
+      "scores": "5 → 5.0 → 8.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C19",
+      "name": "Course instructor",
+      "scores": "6 → 6.0 → 8.2",
+      "status": "Verified"
+    },
+    {
+      "ref": "C20",
+      "name": "Testimonials",
+      "scores": "5 → 4.8 → 8.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C21",
+      "name": "Pricing rail",
+      "scores": "3 → 3.0 → 8.7",
+      "status": "Verified"
+    },
+    {
+      "ref": "C22",
+      "name": "Offer announcement",
+      "scores": "2 → 2.0 → 8.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C23",
+      "name": "Countdown banner",
+      "scores": "5 → 5.0 → 8.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C24",
+      "name": "Buttons",
+      "scores": "5 → 5.0 → 8.5",
+      "status": "Verified"
+    },
+    {
+      "ref": "C25",
+      "name": "Inputs",
+      "scores": "6 → 5.4 → 8.5",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C26",
+      "name": "Filter controls",
+      "scores": "6 → 4.7 → 8.4",
+      "status": "Verified"
+    },
+    {
+      "ref": "C27",
+      "name": "Tabs",
+      "scores": "6 → 5.7 → 8.3",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C28",
+      "name": "Accordions",
+      "scores": "6 → 5.0 → 8.4",
+      "status": "Verified"
+    },
+    {
+      "ref": "C29",
+      "name": "Breadcrumbs",
+      "scores": "6 → 6.0 → 8.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C30",
+      "name": "Status badges",
+      "scores": "7 → 6.8 → 8.5",
+      "status": "Verified"
+    },
+    {
+      "ref": "C31",
+      "name": "Toast and notices",
+      "scores": "7 → 6.4 → 8.5",
+      "status": "Verified"
+    },
+    {
+      "ref": "C32",
+      "name": "Dashboard navigation",
+      "scores": "7 → 7.4 → 8.5",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C33",
+      "name": "Dashboard legacy helpers",
+      "scores": "5 → 5.0 → 8.0",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C34",
+      "name": "Tables",
+      "scores": "5 → 4.2 → 8.3",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C35",
+      "name": "Staff sidebar",
+      "scores": "5 → 5.2 → 8.3",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C36",
+      "name": "Pagination preview",
+      "scores": "3 → 3.0 → 7.5",
+      "status": "Verified"
+    },
+    {
+      "ref": "C37",
+      "name": "Course skeletons",
+      "scores": "5 → 5.3 → 8.2",
+      "status": "Verified"
+    },
+    {
+      "ref": "C38",
+      "name": "Empty states",
+      "scores": "6 → 6.0 → 8.4",
+      "status": "Verified"
+    },
+    {
+      "ref": "C39",
+      "name": "Error boundaries",
+      "scores": "6 → 6.1 → 8.5",
+      "status": "Verified"
+    },
+    {
+      "ref": "C40",
+      "name": "Checkout proof",
+      "scores": "6 → 5.6 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C41",
+      "name": "Certificate result",
+      "scores": "7 → 7.3 → 8.7",
+      "status": "Verified"
+    },
+    {
+      "ref": "C42",
+      "name": "Certificate preview",
+      "scores": "8 → 8.1 → 8.9",
+      "status": "Verified"
+    },
+    {
+      "ref": "C43",
+      "name": "Bulk preview variants",
+      "scores": "5 → 5.4 → 8.3",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C44",
+      "name": "Commission dashboard",
+      "scores": "6 → 4.7 → 8.3",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C45",
+      "name": "Story editor",
+      "scores": "6 → 6.0 → 8.2",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C46",
+      "name": "Story reactions",
+      "scores": "5 → 5.0 → 8.0",
+      "status": "Verified"
+    },
+    {
+      "ref": "C47",
+      "name": "Payment and share sheets",
+      "scores": "6 → 6.2 → 8.4",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C48",
+      "name": "Layout wrapper",
+      "scores": "— → 4.5 → 8.4",
+      "status": "Verified"
+    },
+    {
+      "ref": "C49",
+      "name": "Learning logo",
+      "scores": "— → 6.7 → 8.6",
+      "status": "Verified"
+    },
+    {
+      "ref": "C50",
+      "name": "Enrollment form",
+      "scores": "— → 4.9 → 8.4",
+      "status": "Verified"
+    },
+    {
+      "ref": "C51",
+      "name": "Booking actions",
+      "scores": "— → 4.6 → 8.4",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C52",
+      "name": "Moderation request",
+      "scores": "— → 5.6 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C53",
+      "name": "Course selector",
+      "scores": "— → 6.1 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C54",
+      "name": "Admission due summary",
+      "scores": "— → 5.5 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C55",
+      "name": "ERP analytics",
+      "scores": "— → 4.4 → 8.4",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C56",
+      "name": "Staff pagination",
+      "scores": "— → 5.8 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C57",
+      "name": "Certificate upload",
+      "scores": "— → 5.4 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C58",
+      "name": "Star ratings",
+      "scores": "— → 4.0 → 8.4",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C59",
+      "name": "Dashboard avatar",
+      "scores": "— → 5.5 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C60",
+      "name": "Dashboard skeleton",
+      "scores": "— → 6.4 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C61",
+      "name": "Stat cards",
+      "scores": "— → 6.3 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C62",
+      "name": "Suggested recordings",
+      "scores": "— → 5.3 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C63",
+      "name": "Office consultation",
+      "scores": "— → 5.6 → 8.6",
+      "status": "Verified"
+    },
+    {
+      "ref": "C64",
+      "name": "Physical empty panel",
+      "scores": "— → 5.8 → 8.6",
+      "status": "Verified"
+    },
+    {
+      "ref": "C65",
+      "name": "Student transaction dialog",
+      "scores": "— → 6.8 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C66",
+      "name": "Calendar input",
+      "scores": "— → 5.8 → 8.6",
+      "status": "Implemented"
+    },
+    {
+      "ref": "C67",
+      "name": "Status and empty helpers",
+      "scores": "— → 7.1 → 8.6",
+      "status": "Verified"
+    },
+    {
+      "ref": "C68",
+      "name": "Alternate dashboard badge",
+      "scores": "— → 5.4 → 8.6",
+      "status": "Implemented"
+    }
+  ],
+  "recommendations": [
+    {
+      "ref": "P0-R1",
+      "pageId": "p0",
+      "priority": "P0",
+      "summary": "Timed assistant takes over after 1.5sShow the five destinations in an inline help prompt and open the chooser only on request",
+      "status": "Verified",
+      "evidence": "Fresh session clear at 10.5 seconds. Keyboard launch, all three format panels, certificate navigation, WhatsApp URL, Escape and focus return passed. No external message sent."
+    },
+    {
+      "ref": "P0-R2",
+      "pageId": "p0",
+      "priority": "P0",
+      "summary": "Unnamed promo exit and background tab stopsUse a labelled dialog, name Close, contain Tab and restore its trigger",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R3",
+      "pageId": "p0",
+      "priority": "P1",
+      "summary": "Physical seat count repeatedKeep one capacity line beside the start date",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R4",
+      "pageId": "p0",
+      "priority": "P1",
+      "summary": "Two-line title clampAllow a third line for technical names",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R5",
+      "pageId": "p0",
+      "priority": "P1",
+      "summary": "Bundle detail stacks oversized headingsLead with included course count and fee, then career information",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R6",
+      "pageId": "p0",
+      "priority": "P1",
+      "summary": "Credential proof sits latePlace the existing verification link near the trust facts",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R7",
+      "pageId": "p0",
+      "priority": "P0",
+      "summary": "Home tools both occupy 318,772 at 390pxPut Back to top 12px above the expanded shortcut footprint and reserve footer clearance",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R8",
+      "pageId": "p0",
+      "priority": "P2",
+      "summary": "Repeated final catalogue pitchEnd with location and compact course links",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R9",
+      "pageId": "p0",
+      "priority": "P1",
+      "summary": "Navbar searches destinations and hero searches coursesName them Go to page and Find a course in visible copy",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R10",
+      "pageId": "p0",
+      "priority": "P2",
+      "summary": "Fill images lack sizesMatch sizes to actual grid slots",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R11",
+      "pageId": "p0",
+      "priority": "P2",
+      "summary": "Bundle modal longKeep Close visible above scrolling body",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R12",
+      "pageId": "p0",
+      "priority": "P1",
+      "summary": "Bright format pills inherit dark anchor textScope inherited link color to prose and use tested white on navy for primary links",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R13",
+      "pageId": "p0",
+      "priority": "P3",
+      "summary": "class shelf · inconsistent fact orderUse format, schedule or hours, then fee in each result",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R14",
+      "pageId": "p0",
+      "priority": "P3",
+      "summary": "class shelf · repeated action namesInclude course name in each accessible link",
+      "status": "Verified"
+    },
+    {
+      "ref": "P0-R15",
+      "pageId": "p0",
+      "priority": "P3",
+      "summary": "class shelf · card hover dependencyMirror surface emphasis on keyboard focus within the result",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R1",
+      "pageId": "p1",
+      "priority": "P1",
+      "summary": "Three main landmarksLet LayoutWrapper own main and use sections locally",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R2",
+      "pageId": "p1",
+      "priority": "P1",
+      "summary": "First title falls below 844pxUse Live courses, 28/36 on phones, trim header padding to 20px and lead cards with title",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R3",
+      "pageId": "p1",
+      "priority": "P1",
+      "summary": "Faint search placeholderKeep a visible Course name label above the field",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R4",
+      "pageId": "p1",
+      "priority": "P1",
+      "summary": "Category and time selects rely on values alonePlace permanent Category and Order labels over native selects",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R5",
+      "pageId": "p1",
+      "priority": "P0",
+      "summary": "Sort ends at x1063 in a 1024px viewportStack the title above controls until the whole row fits, give flex children min-width zero",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R6",
+      "pageId": "p1",
+      "priority": "P1",
+      "summary": "Minute countdown dominates cardsGive the absolute batch date first and remaining time second",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R7",
+      "pageId": "p1",
+      "priority": "P2",
+      "summary": "Connection blame in errorUse Courses could not load with immediate Retry",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R8",
+      "pageId": "p1",
+      "priority": "P2",
+      "summary": "Long empty panelFit Clear filters beside the no-match explanation",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R9",
+      "pageId": "p1",
+      "priority": "P2",
+      "summary": "Loader uses sm and lgMatch results at md and xl",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R10",
+      "pageId": "p1",
+      "priority": "P0",
+      "summary": "Badges computed from ID lengthReplace Trending and Top Rated with supplied level and format",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R11",
+      "pageId": "p1",
+      "priority": "P0",
+      "summary": "Freshness invented from the first ID characterRemove synthetic Updated labels and use supplied start or duration",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R12",
+      "pageId": "p1",
+      "priority": "P2",
+      "summary": "The 16:9 slot exists, but sizes switches to thirds before xlKeep the crop and set sizes to reflect one, two and three real columns at md and xl",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R13",
+      "pageId": "p1",
+      "priority": "P0",
+      "summary": "Price sort applies another discount to a displayed offer feeShow the actual Course fee as the primary number with currency on every card and an explicit fee label on sort. Track the comparator separately in F1",
+      "status": "Verified",
+      "evidence": "Displayed NPR fees 3999, 4000, 6500, 7500 in both directions. Actual component tested with nine synthetic cards, including ties and absent, invalid and valid discounts. The 6500 offer at 50% displayed a 13000 reference price."
+    },
+    {
+      "ref": "P1-R14",
+      "pageId": "p1",
+      "priority": "P2",
+      "summary": "Detail overlay link includes title, but Enroll Now repeatsAdd course identity to the enrollment action accessible name",
+      "status": "Verified"
+    },
+    {
+      "ref": "P1-R15",
+      "pageId": "p1",
+      "priority": "P3",
+      "summary": "live results · card hover dependencyMirror surface emphasis on keyboard focus within the result",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R1",
+      "pageId": "p2",
+      "priority": "P0",
+      "summary": "48-hour offer repeatsSuppress the rolling deadline and retain actual batch timing",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R2",
+      "pageId": "p2",
+      "priority": "P0",
+      "summary": "Capacity may fall back to 15Omit scarcity copy wherever provenance is uncertain",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R3",
+      "pageId": "p2",
+      "priority": "P0",
+      "summary": "Random course tagUse the existing delivery mode as a stable label",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R4",
+      "pageId": "p2",
+      "priority": "P0",
+      "summary": "Zero-discount example still claims a discountReplace the marquee with a static fee and real date, omit discount claims without affirmative data",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R5",
+      "pageId": "p2",
+      "priority": "P1",
+      "summary": "Fixed CTA covers the top tool at 390pxPut back-to-top above the dock and show only payable amount and Reserve seat",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R6",
+      "pageId": "p2",
+      "priority": "P0",
+      "summary": "Rating defaults to 4.9 before real evidenceUse approved rating and sample count only when supplied, otherwise a neutral review-empty treatment",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R7",
+      "pageId": "p2",
+      "priority": "P1",
+      "summary": "Preview already groups demo topicsPut duration and a text alternative beside the demo trigger and keep notes visible if media fails",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R8",
+      "pageId": "p2",
+      "priority": "P2",
+      "summary": "Syllabus among sales panelsPlace the existing link beside duration and before enrollment",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R9",
+      "pageId": "p2",
+      "priority": "P2",
+      "summary": "Sticky pricing at top-24Limit stickiness to rails shorter than viewport",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R10",
+      "pageId": "p2",
+      "priority": "P2",
+      "summary": "Mentor biography longLead with instructor name and supplied specialty",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R11",
+      "pageId": "p2",
+      "priority": "P2",
+      "summary": "Repeated benefit panelsMerge outcome headings under one section",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R12",
+      "pageId": "p2",
+      "priority": "P3",
+      "summary": "demo and fee · variable title lengthsLet technical names wrap without clipping at 200% text",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R13",
+      "pageId": "p2",
+      "priority": "P3",
+      "summary": "demo and fee · different fee treatmentsUse one tabular NPR style for existing fees",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R14",
+      "pageId": "p2",
+      "priority": "P3",
+      "summary": "demo and fee · secondary navigationUnderline supporting links in reading order",
+      "status": "Verified"
+    },
+    {
+      "ref": "P2-R15",
+      "pageId": "p2",
+      "priority": "P3",
+      "summary": "demo and fee · media loading riskHold the preview aspect ratio before load",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R1",
+      "pageId": "p3",
+      "priority": "P1",
+      "summary": "Seat Reserved celebrationState reservation status and outstanding payment together",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R2",
+      "pageId": "p3",
+      "priority": "P1",
+      "summary": "Two H1 elementsUse plain text in sticky navigation and one full heading",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R3",
+      "pageId": "p3",
+      "priority": "P1",
+      "summary": "Guest header says Your’s EnrollmentUse Course enrollment in the bar and keep the full course title once below",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R4",
+      "pageId": "p3",
+      "priority": "P1",
+      "summary": "Schedule in side columnMove the same schedule above inputs below 1024px",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R5",
+      "pageId": "p3",
+      "priority": "P0",
+      "summary": "Labels are sibling elements with no explicit field bindingAdd unique IDs and htmlFor, attach available error text to its field",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R6",
+      "pageId": "p3",
+      "priority": "P1",
+      "summary": "WhatsApp example disappearsKeep the accepted format as persistent help",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R7",
+      "pageId": "p3",
+      "priority": "P2",
+      "summary": "Fixed bottom paddingReserve bar height plus device inset after remarks",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R8",
+      "pageId": "p3",
+      "priority": "P2",
+      "summary": "Celebratory intervalUse a static check for reduced motion",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R9",
+      "pageId": "p3",
+      "priority": "P2",
+      "summary": "Remarks is already labelled optionalLower optional-field emphasis while keeping the label at 14px and regular mixed case",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R10",
+      "pageId": "p3",
+      "priority": "P0",
+      "summary": "Booking fee appears without total in the initial phone viewShow full course fee and due now together above the action and repeat the existing next step on success",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R11",
+      "pageId": "p3",
+      "priority": "P2",
+      "summary": "Sticky glass navigationUse opaque white under Back",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R12",
+      "pageId": "p3",
+      "priority": "P3",
+      "summary": "student details · field error contextUse text with an icon and link existing errors to controls",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R13",
+      "pageId": "p3",
+      "priority": "P3",
+      "summary": "student details · mobile zoom riskSet editable text to at least 16px with 48px minimum controls",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R14",
+      "pageId": "p3",
+      "priority": "P3",
+      "summary": "student details · busy control contrastKeep readable progress text on muted fills",
+      "status": "Verified"
+    },
+    {
+      "ref": "P3-R15",
+      "pageId": "p3",
+      "priority": "P3",
+      "summary": "student details · keyboard traversalKeep focus outline outside input borders with 3px clearance",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R1",
+      "pageId": "p4",
+      "priority": "P1",
+      "summary": "Zero count plus open wordingUse a neutral availability label for the count",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R2",
+      "pageId": "p4",
+      "priority": "P1",
+      "summary": "Gallery above searchMove past batches after the current schedule",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R3",
+      "pageId": "p4",
+      "priority": "P1",
+      "summary": "Thin orange location textUse white location text against solid navy",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R4",
+      "pageId": "p4",
+      "priority": "P1",
+      "summary": "Mixed scripts over gridRemove grid behind paragraphs and set Nepali line height to 1.65",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R5",
+      "pageId": "p4",
+      "priority": "P1",
+      "summary": "Count repeated in two languages far apartGroup both labels beside one count",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R6",
+      "pageId": "p4",
+      "priority": "P1",
+      "summary": "Countdown competes with timingPrioritize written start date and local time",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R7",
+      "pageId": "p4",
+      "priority": "P2",
+      "summary": "Location far below listRepeat the existing short landmark within each location row",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R8",
+      "pageId": "p4",
+      "priority": "P2",
+      "summary": "Refresh isolated in empty statePair Refresh schedule with the current search context",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R9",
+      "pageId": "p4",
+      "priority": "P1",
+      "summary": "Reduced motion exists in local stylesKeep a static gallery with a labelled navigation affordance for users who avoid motion",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R10",
+      "pageId": "p4",
+      "priority": "P2",
+      "summary": "Starting Soon sortLabel sort as Start order",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R11",
+      "pageId": "p4",
+      "priority": "P2",
+      "summary": "Bilingual headingSet Nepali language on Nepali spans",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R12",
+      "pageId": "p4",
+      "priority": "P3",
+      "summary": "batch results · mixed card cropsReserve equal 16:9 image slots with neutral fallbacks",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R13",
+      "pageId": "p4",
+      "priority": "P3",
+      "summary": "batch results · inconsistent fact orderUse format, schedule or hours, then fee in each result",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R14",
+      "pageId": "p4",
+      "priority": "P2",
+      "summary": "Seat links already include course titleMake branch or batch distinguish same-title seat actions where available",
+      "status": "Verified"
+    },
+    {
+      "ref": "P4-R15",
+      "pageId": "p4",
+      "priority": "P3",
+      "summary": "batch results · card hover dependencyMirror surface emphasis on keyboard focus within the result",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R1",
+      "pageId": "p5",
+      "priority": "P1",
+      "summary": "Drawing Not FoundSay Physical course unavailable and label the catalogue path",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R2",
+      "pageId": "p5",
+      "priority": "P1",
+      "summary": "Blueprint jargonUse Course overview for the summary",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R3",
+      "pageId": "p5",
+      "priority": "P1",
+      "summary": "Downpayment actionLabel amount due now separately from full course fee",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R4",
+      "pageId": "p5",
+      "priority": "P1",
+      "summary": "Join overlay identityKeep the course and venue immediately above Full Name",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R5",
+      "pageId": "p5",
+      "priority": "P1",
+      "summary": "Gallery cross symbolGive it a labelled 44px Close button",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R6",
+      "pageId": "p5",
+      "priority": "P1",
+      "summary": "WhatsApp and email togetherDescribe each contact method using existing form guidance",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R7",
+      "pageId": "p5",
+      "priority": "P2",
+      "summary": "Centre after long contentMove landmark and map link up beside schedule",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R8",
+      "pageId": "p5",
+      "priority": "P2",
+      "summary": "Redirecting ellipsisIdentify payment as the next screen in status text",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R9",
+      "pageId": "p5",
+      "priority": "P2",
+      "summary": "Instructor after mapLink visual identity with course summary",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R10",
+      "pageId": "p5",
+      "priority": "P0",
+      "summary": "FAQ indicators rotate but aria-expanded stays falseBind the attribute and answer visibility to the same disclosure state",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R11",
+      "pageId": "p5",
+      "priority": "P1",
+      "summary": "Join has a close label, but custom dialog structureUse the learning modal pattern around existing fields with scoped focus and visible exit",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R12",
+      "pageId": "p5",
+      "priority": "P3",
+      "summary": "join and directions · variable title lengthsLet technical names wrap without clipping at 200% text",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R13",
+      "pageId": "p5",
+      "priority": "P3",
+      "summary": "join and directions · different fee treatmentsUse one tabular NPR style for existing fees",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R14",
+      "pageId": "p5",
+      "priority": "P3",
+      "summary": "join and directions · secondary navigationUnderline supporting links in reading order",
+      "status": "Verified"
+    },
+    {
+      "ref": "P5-R15",
+      "pageId": "p5",
+      "priority": "P3",
+      "summary": "join and directions · media loading riskHold the preview aspect ratio before load",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R1",
+      "pageId": "p6",
+      "priority": "P1",
+      "summary": "Two main landmarksUse a section inside the root main",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R2",
+      "pageId": "p6",
+      "priority": "P1",
+      "summary": "Hero consumes first screenReplace slogan with Recorded courses and one explanatory line",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R3",
+      "pageId": "p6",
+      "priority": "P1",
+      "summary": "Four metric tilesMove substantiated facts under the list in a compact row",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R4",
+      "pageId": "p6",
+      "priority": "P0",
+      "summary": "No count can produce Popular course and seeded promotionLead with supplied hours, level and access terms. Drop unsupported popularity and seeded claims",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R5",
+      "pageId": "p6",
+      "priority": "P1",
+      "summary": "Two large jumpsKeep Explore bundles as a text link next to search",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R6",
+      "pageId": "p6",
+      "priority": "P1",
+      "summary": "Bundle layouts repeat between Home and recordingStandardize total and included-course rows while retaining the separate booking destinations",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R7",
+      "pageId": "p6",
+      "priority": "P2",
+      "summary": "No courses messageDistinguish filter wording from general availability in existing states",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R8",
+      "pageId": "p6",
+      "priority": "P2",
+      "summary": "Dark-to-light changeKeep navy as a narrow masthead and white for search",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R9",
+      "pageId": "p6",
+      "priority": "P2",
+      "summary": "Pace headline gradientUse single white text on navy",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R10",
+      "pageId": "p6",
+      "priority": "P3",
+      "summary": "Package value breakdownAlign included fees in one column",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R11",
+      "pageId": "p6",
+      "priority": "P2",
+      "summary": "Four stats at phone widthsUse descriptive text beside values instead of tiny uppercase labels",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R12",
+      "pageId": "p6",
+      "priority": "P3",
+      "summary": "recorded library · mixed card cropsReserve equal 16:9 image slots with neutral fallbacks",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R13",
+      "pageId": "p6",
+      "priority": "P3",
+      "summary": "recorded library · inconsistent fact orderUse format, schedule or hours, then fee in each result",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R14",
+      "pageId": "p6",
+      "priority": "P3",
+      "summary": "recorded library · repeated action namesInclude course name in each accessible link",
+      "status": "Verified"
+    },
+    {
+      "ref": "P6-R15",
+      "pageId": "p6",
+      "priority": "P3",
+      "summary": "recorded library · card hover dependencyMirror surface emphasis on keyboard focus within the result",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R1",
+      "pageId": "p7",
+      "priority": "P1",
+      "summary": "Long recording namesUse balanced 28px heading with 12px bottom gap",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R2",
+      "pageId": "p7",
+      "priority": "P1",
+      "summary": "Order links repeatedKeep identical price and verb in both placements",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R3",
+      "pageId": "p7",
+      "priority": "P1",
+      "summary": "External icon already exists on syllabusKeep the icon decorative and add new-window context in its text alternative if a new tab opens",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R4",
+      "pageId": "p7",
+      "priority": "P1",
+      "summary": "Inclusions and outcomes look similarUse a compact fact list for contents and verbs for outcomes",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R5",
+      "pageId": "p7",
+      "priority": "P1",
+      "summary": "FAQ outline suppressedRestore a 3px visible summary focus ring",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R6",
+      "pageId": "p7",
+      "priority": "P1",
+      "summary": "Recording versus live ambiguityPlace Self-paced recording directly above price",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R7",
+      "pageId": "p7",
+      "priority": "P2",
+      "summary": "Back link subduedUse a navy text link with an explicit return label",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R8",
+      "pageId": "p7",
+      "priority": "P2",
+      "summary": "Missing course uses framework fallbackUse the existing not-found boundary with a labelled library route",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R9",
+      "pageId": "p7",
+      "priority": "P2",
+      "summary": "Learning outcome paragraphsUse hanging list indentation",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R10",
+      "pageId": "p7",
+      "priority": "P1",
+      "summary": "FAQ uses native summaryRetain native disclosure and align the indicator within a dedicated 24px column",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R11",
+      "pageId": "p7",
+      "priority": "P3",
+      "summary": "Purchase at narrow widthsReserve space after final question",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R12",
+      "pageId": "p7",
+      "priority": "P3",
+      "summary": "recording purchase · variable title lengthsLet technical names wrap without clipping at 200% text",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R13",
+      "pageId": "p7",
+      "priority": "P3",
+      "summary": "recording purchase · different fee treatmentsUse one tabular NPR style for existing fees",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R14",
+      "pageId": "p7",
+      "priority": "P3",
+      "summary": "recording purchase · secondary navigationUnderline supporting links in reading order",
+      "status": "Verified"
+    },
+    {
+      "ref": "P7-R15",
+      "pageId": "p7",
+      "priority": "P3",
+      "summary": "recording purchase · media loading riskHold the preview aspect ratio before load",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R1",
+      "pageId": "p8",
+      "priority": "P1",
+      "summary": "Quoted course titleRemove decorative quotes from the heading",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R2",
+      "pageId": "p8",
+      "priority": "P1",
+      "summary": "Generic BackProvide course context beside Back without changing the destination logic",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R3",
+      "pageId": "p8",
+      "priority": "P1",
+      "summary": "Four inline anchorsAllow wrapping to two rows with active underline",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R4",
+      "pageId": "p8",
+      "priority": "P1",
+      "summary": "Day and part nestingUse small part labels and dominant day titles",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R5",
+      "pageId": "p8",
+      "priority": "P1",
+      "summary": "Jump headings can sit under the section railTest and set scroll-margin equal to actual pinned rail height plus 12px",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R6",
+      "pageId": "p8",
+      "priority": "P1",
+      "summary": "PDF deep in contentAlign Download PDF with course heading",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R7",
+      "pageId": "p8",
+      "priority": "P2",
+      "summary": "Three review controlsGroup under Review filters with explicit sort label",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R8",
+      "pageId": "p8",
+      "priority": "P2",
+      "summary": "Fixed WhatsApp footerReserve bottom space and keep phone focus above it",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R9",
+      "pageId": "p8",
+      "priority": "P2",
+      "summary": "Lifetime access labelKeep approved scope beside the claim",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R10",
+      "pageId": "p8",
+      "priority": "P2",
+      "summary": "Generated PDF titleMatch on-screen naming and day headings",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R11",
+      "pageId": "p8",
+      "priority": "P2",
+      "summary": "Instructor anchorShow instructor name in the target heading where present",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R12",
+      "pageId": "p8",
+      "priority": "P3",
+      "summary": "module index · variable title lengthsLet technical names wrap without clipping at 200% text",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R13",
+      "pageId": "p8",
+      "priority": "P2",
+      "summary": "Syllabus has no fee panel. Day numbers repeat in the marker and headingKeep one spoken Day label and mark the matching visual index decorative",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R14",
+      "pageId": "p8",
+      "priority": "P3",
+      "summary": "module index · secondary navigationUnderline supporting links in reading order",
+      "status": "Verified"
+    },
+    {
+      "ref": "P8-R15",
+      "pageId": "p8",
+      "priority": "P3",
+      "summary": "module index · media loading riskHold the preview aspect ratio before load",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R1",
+      "pageId": "p9",
+      "priority": "P1",
+      "summary": "Blank Suspense fallbackShow Signing in to GyanHub immediately",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R2",
+      "pageId": "p9",
+      "priority": "P1",
+      "summary": "No provider cueExplain that Google may open next",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R3",
+      "pageId": "p9",
+      "priority": "P1",
+      "summary": "Full-screen wait inside site shellUse remaining viewport height below header",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R4",
+      "pageId": "p9",
+      "priority": "P1",
+      "summary": "No heading in error blockGive the failure its own H1",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R5",
+      "pageId": "p9",
+      "priority": "P1",
+      "summary": "Generic retry wordingLabel Try signing in again",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R6",
+      "pageId": "p9",
+      "priority": "P1",
+      "summary": "Home and retry alikeUse filled retry and quiet underlined home link",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R7",
+      "pageId": "p9",
+      "priority": "P2",
+      "summary": "Error message is plain copyAnnounce the existing message as an alert",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R8",
+      "pageId": "p9",
+      "priority": "P2",
+      "summary": "Wait has no brand cueUse a small static GyanHub mark above status",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R9",
+      "pageId": "p9",
+      "priority": "P2",
+      "summary": "Auth error linksSpace both recovery actions 12px apart",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R10",
+      "pageId": "p9",
+      "priority": "P2",
+      "summary": "Session and sign-in share waitUse neutral checking-session text during initial state",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R11",
+      "pageId": "p9",
+      "priority": "P1",
+      "summary": "Return link inherits surrounding colorUnderline the home exit and put a visible focus ring around the entire link",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R12",
+      "pageId": "p9",
+      "priority": "P3",
+      "summary": "sign-in recovery · narrow status linesLimit explanations to 48ch with natural wrapping",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R13",
+      "pageId": "p9",
+      "priority": "P3",
+      "summary": "sign-in recovery · failure toneUse a warning icon plus plain language without color dependency",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R14",
+      "pageId": "p9",
+      "priority": "P3",
+      "summary": "sign-in recovery · focus visibilityUse a two-tone outline on recovery links",
+      "status": "Verified"
+    },
+    {
+      "ref": "P9-R15",
+      "pageId": "p9",
+      "priority": "P3",
+      "summary": "sign-in recovery · variable device heightKeep status content scrollable in landscape",
+      "status": "Verified"
+    },
+    {
+      "ref": "P10-R1",
+      "pageId": "p10",
+      "priority": "P0",
+      "summary": "Overview and billing describe different balances as dueUse Due now for the current obligation and Remaining balance for the ledger remainder",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R2",
+      "pageId": "p10",
+      "priority": "P2",
+      "summary": "Next class already leads when availableKeep the next session first and print batch number alongside its date when supplied",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R3",
+      "pageId": "p10",
+      "priority": "P1",
+      "summary": "Account behind avatarPair avatar with Account label",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R4",
+      "pageId": "p10",
+      "priority": "P1",
+      "summary": "Offline naming differs from public siteDisplay Physical classes for the existing offline filter",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R5",
+      "pageId": "p10",
+      "priority": "P1",
+      "summary": "Orientation beside other actionsExplain orientation date beside its control",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R6",
+      "pageId": "p10",
+      "priority": "P1",
+      "summary": "Several certificate actions have short namesAppend course identity to each copy link name and announce a successful copy once",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R7",
+      "pageId": "p10",
+      "priority": "P2",
+      "summary": "Transaction details in modalLead with status, amount and reference before other fields",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R8",
+      "pageId": "p10",
+      "priority": "P2",
+      "summary": "Chat input loses promptKeep Message support as an accessible persistent label",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R9",
+      "pageId": "p10",
+      "priority": "P2",
+      "summary": "Learning filtersPreserve active filter text and count where available",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R10",
+      "pageId": "p10",
+      "priority": "P1",
+      "summary": "Caught-up and next-step states existUse a single calm title with My courses directly following when there is no active alert",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R11",
+      "pageId": "p10",
+      "priority": "P2",
+      "summary": "Amount due tileUse tabular numerals with no ellipsis",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R12",
+      "pageId": "p10",
+      "priority": "P1",
+      "summary": "Navigation already uses aria-currentAdd a high-contrast edge mark to selected tabs and two-line space for My certificates",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R13",
+      "pageId": "p10",
+      "priority": "P3",
+      "summary": "learning list · long record titlesWrap titles before toolbar controls",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R14",
+      "pageId": "p10",
+      "priority": "P3",
+      "summary": "learning list · empty metricsVisually separate unavailable counts from actual zeros when distinguished",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P10-R15",
+      "pageId": "p10",
+      "priority": "P3",
+      "summary": "learning list · modal body heightConstrain body to visible viewport with header and Close reachable",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R1",
+      "pageId": "p11",
+      "priority": "P1",
+      "summary": "Global nav and header hiding CSSScope suppression to the checkout shell",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R2",
+      "pageId": "p11",
+      "priority": "P1",
+      "summary": "Multiple payment modesPut the current payment purpose above amount",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R3",
+      "pageId": "p11",
+      "priority": "P1",
+      "summary": "Locked details shadedShow a read-only label and readable text",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R4",
+      "pageId": "p11",
+      "priority": "P0",
+      "summary": "Hidden file inputGive its visible upload trigger keyboard focus and a clear name",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R5",
+      "pageId": "p11",
+      "priority": "P0",
+      "summary": "Proof hint omits WebP and 15MB thresholdShow accepted formats and mirror the exact enforced size condition beside upload",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R6",
+      "pageId": "p11",
+      "priority": "P1",
+      "summary": "Floating support over formPlace help beside payment instructions on phones",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R7",
+      "pageId": "p11",
+      "priority": "P2",
+      "summary": "Success already explains pending verificationLead with Proof received · pending review and preserve guest access instructions beneath",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R8",
+      "pageId": "p11",
+      "priority": "P1",
+      "summary": "Full-screen preparing stateUse stable contact and amount skeletons with one live Preparing checkout label",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R9",
+      "pageId": "p11",
+      "priority": "P2",
+      "summary": "QR and transfer textKeep recipient detail adjacent to its payment method",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R10",
+      "pageId": "p11",
+      "priority": "P3",
+      "summary": "Long contact valuesAllow horizontal input navigation with visible end padding",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R11",
+      "pageId": "p11",
+      "priority": "P2",
+      "summary": "Order status headingPresent order reference beside it",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R12",
+      "pageId": "p11",
+      "priority": "P3",
+      "summary": "proof upload · field error contextUse text with an icon and link existing errors to controls",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R13",
+      "pageId": "p11",
+      "priority": "P3",
+      "summary": "proof upload · mobile zoom riskSet editable text to at least 16px with 48px minimum controls",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R14",
+      "pageId": "p11",
+      "priority": "P3",
+      "summary": "proof upload · busy control contrastKeep readable progress text on muted fills",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P11-R15",
+      "pageId": "p11",
+      "priority": "P3",
+      "summary": "proof upload · keyboard traversalKeep focus outline outside input borders with 3px clearance",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R1",
+      "pageId": "p12",
+      "priority": "P1",
+      "summary": "Outstanding amount is on the button, pending is belowRepeat exact payment state beside the screen total, including when Pay is absent",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R2",
+      "pageId": "p12",
+      "priority": "P1",
+      "summary": "Company and invoice headings competeUse Invoice and reference as the page heading",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R3",
+      "pageId": "p12",
+      "priority": "P1",
+      "summary": "Party details side by sideStack Bill to below issuer at phone widths",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R4",
+      "pageId": "p12",
+      "priority": "P1",
+      "summary": "Description and type crowd valuePut type below description on mobile",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R5",
+      "pageId": "p12",
+      "priority": "P1",
+      "summary": "Terms compete with totalsUse a rule above terms and 14px body",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R6",
+      "pageId": "p12",
+      "priority": "P1",
+      "summary": "Unavailable title alone lacks contextIdentify invoice retrieval and suggest checking the supplied link",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R7",
+      "pageId": "p12",
+      "priority": "P2",
+      "summary": "Long referencesPermit breaks between identifier segments without changing text",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R8",
+      "pageId": "p12",
+      "priority": "P2",
+      "summary": "Print CSS already excludes controlsSeparate the screen balance strip from the scaled paper at narrow sizes",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R9",
+      "pageId": "p12",
+      "priority": "P2",
+      "summary": "Company contact blockUse consistent field labels",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R10",
+      "pageId": "p12",
+      "priority": "P2",
+      "summary": "Line item totalAlign currency on right with tabular digits",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R11",
+      "pageId": "p12",
+      "priority": "P3",
+      "summary": "Terms at page breakKeep heading with first paragraph",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R12",
+      "pageId": "p12",
+      "priority": "P1",
+      "summary": "Paper is transformed to phone widthUse a full-width accessible document summary above the original A4 preview",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R13",
+      "pageId": "p12",
+      "priority": "P3",
+      "summary": "invoice totals · variable field lengthWrap party or learner names without truncation",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R14",
+      "pageId": "p12",
+      "priority": "P3",
+      "summary": "invoice totals · action strip densityGive each screen action a 44px target with visible text",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P12-R15",
+      "pageId": "p12",
+      "priority": "P3",
+      "summary": "invoice totals · print fragmentationKeep identifying data with the first detail block across page breaks",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R1",
+      "pageId": "p13",
+      "priority": "P0",
+      "summary": "Chat and overlays at z-10000Keep chat below active modal and out of its tab order",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R2",
+      "pageId": "p13",
+      "priority": "P2",
+      "summary": "Share sheet already says Share payment linkPut the bill number below that heading without adding recipient data",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R3",
+      "pageId": "p13",
+      "priority": "P1",
+      "summary": "QR full-screen action may leave the pageDescribe whether the QR opens an image or overlay and keep bill context in the launch area",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R4",
+      "pageId": "p13",
+      "priority": "P2",
+      "summary": "Copy rows already show CopiedAnnounce Account number copied or Account name copied from the active row",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R5",
+      "pageId": "p13",
+      "priority": "P1",
+      "summary": "Amount deposited fieldKeep NPR and outstanding figure visible during entry",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R6",
+      "pageId": "p13",
+      "priority": "P1",
+      "summary": "Upload acknowledgement already renders a messageKeep pending review immediately adjacent to upload confirmation with the existing Back to invoice action",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R7",
+      "pageId": "p13",
+      "priority": "P2",
+      "summary": "Six item columnsPair quantity and rate under description on phones",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R8",
+      "pageId": "p13",
+      "priority": "P2",
+      "summary": "Fixed overflow-hidden canvasUse a wrapping screen layout separate from print dimensions",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R9",
+      "pageId": "p13",
+      "priority": "P2",
+      "summary": "Invoice not found H2Use H1 for the full-screen error",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R10",
+      "pageId": "p13",
+      "priority": "P2",
+      "summary": "Sticky controls above paperAllow actions to wrap below reference",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R11",
+      "pageId": "p13",
+      "priority": "P2",
+      "summary": "Share options include destination labelsKeep installed-app shortcuts in a 44px labelled grid with text wrapping",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R12",
+      "pageId": "p13",
+      "priority": "P3",
+      "summary": "bill details · document scaleUse readable screen type independent of print scale",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R13",
+      "pageId": "p13",
+      "priority": "P3",
+      "summary": "bill details · variable field lengthWrap party or learner names without truncation",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R14",
+      "pageId": "p13",
+      "priority": "P3",
+      "summary": "bill details · action strip densityGive each screen action a 44px target with visible text",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P13-R15",
+      "pageId": "p13",
+      "priority": "P3",
+      "summary": "bill details · print fragmentationKeep identifying data with the first detail block across page breaks",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P14-R1",
+      "pageId": "p14",
+      "priority": "P1",
+      "summary": "Search modes already have a screen-reader labelAdd visible Certificate search above the field, keep detailed hint below",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R2",
+      "pageId": "p14",
+      "priority": "P1",
+      "summary": "Partial versus exact lookupEmphasize full email and full code in the hint",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R3",
+      "pageId": "p14",
+      "priority": "P2",
+      "summary": "Three-character hint already boundMake disabled Search text contrast sufficient and keep minimum visible near the action",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R4",
+      "pageId": "p14",
+      "priority": "P1",
+      "summary": "Search spinner shifts labelReserve an icon slot and announce Searching",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R5",
+      "pageId": "p14",
+      "priority": "P2",
+      "summary": "Service failure and no results are distinctOn no match put spelling guidance immediately before the existing search control, preserve separate Retry",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R6",
+      "pageId": "p14",
+      "priority": "P1",
+      "summary": "A missing image precedes record identificationShow name, course and issue date above the fallback on phones and compress missing media to one line",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R7",
+      "pageId": "p14",
+      "priority": "P1",
+      "summary": "Copy already uses quiet stylingInclude the award code in each result action accessible name",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R8",
+      "pageId": "p14",
+      "priority": "P2",
+      "summary": "Registry count unavailableKeep outage copy independent of individual validity",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R9",
+      "pageId": "p14",
+      "priority": "P2",
+      "summary": "How it works stepsAlign icons to the first line of each instruction",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R10",
+      "pageId": "p14",
+      "priority": "P2",
+      "summary": "Long names in resultsUse natural wrapping with code on its own line",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R11",
+      "pageId": "p14",
+      "priority": "P2",
+      "summary": "Existing missing view links to searchLimit error art to 48px and prioritize the full-code correction hint",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R12",
+      "pageId": "p14",
+      "priority": "P3",
+      "summary": "registry response · narrow status linesLimit explanations to 48ch with natural wrapping",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R13",
+      "pageId": "p14",
+      "priority": "P3",
+      "summary": "registry response · failure toneUse a warning icon plus plain language without color dependency",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R14",
+      "pageId": "p14",
+      "priority": "P3",
+      "summary": "registry response · focus visibilityUse a two-tone outline on recovery links",
+      "status": "Verified"
+    },
+    {
+      "ref": "P14-R15",
+      "pageId": "p14",
+      "priority": "P3",
+      "summary": "registry response · variable device heightKeep status content scrollable in landscape",
+      "status": "Verified"
+    },
+    {
+      "ref": "P15-R1",
+      "pageId": "p15",
+      "priority": "P1",
+      "summary": "Status and course already precede previewBring issuer and code into that evidence block before share controls",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R2",
+      "pageId": "p15",
+      "priority": "P1",
+      "summary": "Print and Save as PDF both call printExplain Save as PDF in the print dialog beside those actions",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R3",
+      "pageId": "p15",
+      "priority": "P1",
+      "summary": "Long certificate codeUse selectable mono text and safe wrapping",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R4",
+      "pageId": "p15",
+      "priority": "P2",
+      "summary": "Code copy already has a specific labelDistinguish copied-code feedback from copied-link feedback in the live notice",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R5",
+      "pageId": "p15",
+      "priority": "P1",
+      "summary": "Enlargement separates contextKeep the course name in the lightbox title",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R6",
+      "pageId": "p15",
+      "priority": "P1",
+      "summary": "Issuer competes with course copyAnchor issuer beside verification code",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R7",
+      "pageId": "p15",
+      "priority": "P3",
+      "summary": "Related awards risk confusionSeparate More certificates with a divider and heading",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R8",
+      "pageId": "p15",
+      "priority": "P2",
+      "summary": "Enlarge already sits below previewKeep the modal focus behavior and expose a course-specific Enlarge name",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R9",
+      "pageId": "p15",
+      "priority": "P2",
+      "summary": "Download versus printLabel actual file type where known",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R10",
+      "pageId": "p15",
+      "priority": "P2",
+      "summary": "Issue date already uses a long monthAlign the date and status baselines in a compact identity block",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R11",
+      "pageId": "p15",
+      "priority": "P2",
+      "summary": "Sharing sectionKeep visible domain beside link action",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R12",
+      "pageId": "p15",
+      "priority": "P3",
+      "summary": "credential evidence · document scaleUse readable screen type independent of print scale",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R13",
+      "pageId": "p15",
+      "priority": "P3",
+      "summary": "credential evidence · variable field lengthWrap party or learner names without truncation",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R14",
+      "pageId": "p15",
+      "priority": "P3",
+      "summary": "credential evidence · action strip densityGive each screen action a 44px target with visible text",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P15-R15",
+      "pageId": "p15",
+      "priority": "P3",
+      "summary": "credential evidence · print fragmentationKeep identifying data with the first detail block across page breaks",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P16-R1",
+      "pageId": "p16",
+      "priority": "P1",
+      "summary": "No local missing-code viewUse certificate not-found styling in this route boundary",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R2",
+      "pageId": "p16",
+      "priority": "P1",
+      "summary": "Generic missing destinationSay Certificate could not be located",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R3",
+      "pageId": "p16",
+      "priority": "P1",
+      "summary": "Ambiguous link inputSuggest checking the complete code from the document",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R4",
+      "pageId": "p16",
+      "priority": "P1",
+      "summary": "No local search affordanceReuse Search certificates pointing to the existing portal",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R5",
+      "pageId": "p16",
+      "priority": "P3",
+      "summary": "Lookup failure riskUse service unavailable copy for thrown errors only",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R6",
+      "pageId": "p16",
+      "priority": "P2",
+      "summary": "No intermediate screen uses legacy URL terminologyOmit the raw identifier from a failed lookup heading and diagnostic copy",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R7",
+      "pageId": "p16",
+      "priority": "P2",
+      "summary": "Success already redirects directlyKeep all optional explanatory copy on the destination, with the issuer near the top",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R8",
+      "pageId": "p16",
+      "priority": "P1",
+      "summary": "Canonical view already has status and courseEmphasize the destination code in the evidence column so old-link holders can compare it",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R9",
+      "pageId": "p16",
+      "priority": "P2",
+      "summary": "Default fallback titleUse a verification-specific document title for a miss",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R10",
+      "pageId": "p16",
+      "priority": "P2",
+      "summary": "Recovery markKeep logo compact above the missing heading",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R11",
+      "pageId": "p16",
+      "priority": "P2",
+      "summary": "Invalid-code examplesUse a fictitious format only if guidance is needed",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R12",
+      "pageId": "p16",
+      "priority": "P3",
+      "summary": "missing-code boundary · narrow status linesLimit explanations to 48ch with natural wrapping",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R13",
+      "pageId": "p16",
+      "priority": "P3",
+      "summary": "missing-code boundary · failure toneUse a warning icon plus plain language without color dependency",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R14",
+      "pageId": "p16",
+      "priority": "P3",
+      "summary": "missing-code boundary · focus visibilityUse a two-tone outline on recovery links",
+      "status": "Verified"
+    },
+    {
+      "ref": "P16-R15",
+      "pageId": "p16",
+      "priority": "P3",
+      "summary": "missing-code boundary · variable device heightKeep status content scrollable in landscape",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R1",
+      "pageId": "p17",
+      "priority": "P0",
+      "summary": "Anonymous success wording with identity fieldsUse neutral Feedback submitted and explain testimonial scope",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R2",
+      "pageId": "p17",
+      "priority": "P0",
+      "summary": "25 textless star controls in the general formUse criterion legends and five named, visibly selected radio-style choices in each group",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R3",
+      "pageId": "p17",
+      "priority": "P1",
+      "summary": "Dark empty starsUse a tested high-contrast outline and solid selected fill",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R4",
+      "pageId": "p17",
+      "priority": "P1",
+      "summary": "All ratings required lateState all five are required above the group",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R5",
+      "pageId": "p17",
+      "priority": "P2",
+      "summary": "Serif gradient heroUse compact navy heading on a light form",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R6",
+      "pageId": "p17",
+      "priority": "P1",
+      "summary": "Testimonial toggleExpose expanded state and panel association",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R7",
+      "pageId": "p17",
+      "priority": "P2",
+      "summary": "Recommendation trioExpose selected choice through pressed state and checkmark",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R8",
+      "pageId": "p17",
+      "priority": "P2",
+      "summary": "Transient toastKeep the current response visible inline by submit during its lifetime",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R9",
+      "pageId": "p17",
+      "priority": "P2",
+      "summary": "Rating grid at desktopAlign criterion and star baseline across rows",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R10",
+      "pageId": "p17",
+      "priority": "P2",
+      "summary": "Detailed promptsKeep one question per block with 8px label gap",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R11",
+      "pageId": "p17",
+      "priority": "P2",
+      "summary": "Optional identity fieldsPlace explanatory copy above both fields",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R12",
+      "pageId": "p17",
+      "priority": "P3",
+      "summary": "feedback form · field error contextUse text with an icon and link existing errors to controls",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R13",
+      "pageId": "p17",
+      "priority": "P3",
+      "summary": "feedback form · mobile zoom riskSet editable text to at least 16px with 48px minimum controls",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R14",
+      "pageId": "p17",
+      "priority": "P3",
+      "summary": "feedback form · busy control contrastKeep readable progress text on muted fills",
+      "status": "Verified"
+    },
+    {
+      "ref": "P17-R15",
+      "pageId": "p17",
+      "priority": "P3",
+      "summary": "feedback form · keyboard traversalKeep focus outline outside input borders with 3px clearance",
+      "status": "Verified"
+    },
+    {
+      "ref": "P18-R1",
+      "pageId": "p18",
+      "priority": "P1",
+      "summary": "Generic introductionIdentify this as feedback for the linked syllabus",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R2",
+      "pageId": "p18",
+      "priority": "P1",
+      "summary": "Optional dimensions unclearExplain the existing minimum response rule before the scale",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R3",
+      "pageId": "p18",
+      "priority": "P1",
+      "summary": "Stars already announce the numerical scoreAdd a fieldset legend per dimension and programmatic selected state",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R4",
+      "pageId": "p18",
+      "priority": "P1",
+      "summary": "Emoji sentimentKeep the text equivalent primary and decorative emoji hidden from speech",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R5",
+      "pageId": "p18",
+      "priority": "P1",
+      "summary": "Prefilled identityLabel details within the public-review area clearly",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R6",
+      "pageId": "p18",
+      "priority": "P1",
+      "summary": "300-character countBind count and limit to the testimonial field",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R7",
+      "pageId": "p18",
+      "priority": "P2",
+      "summary": "Fixed submitReserve safe-area space after the final choice",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R8",
+      "pageId": "p18",
+      "priority": "P2",
+      "summary": "Glow on submitUse one solid primary with visible busy verb",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R9",
+      "pageId": "p18",
+      "priority": "P2",
+      "summary": "Tap-only wordingUse Choose a rating across input methods",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R10",
+      "pageId": "p18",
+      "priority": "P2",
+      "summary": "Changing text on hoverReserve a stable phrase width",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R11",
+      "pageId": "p18",
+      "priority": "P2",
+      "summary": "Public toggle weak focusUse a contrasting outline around disclosure",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R12",
+      "pageId": "p18",
+      "priority": "P3",
+      "summary": "public review disclosure · field error contextUse text with an icon and link existing errors to controls",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R13",
+      "pageId": "p18",
+      "priority": "P3",
+      "summary": "public review disclosure · mobile zoom riskSet editable text to at least 16px with 48px minimum controls",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R14",
+      "pageId": "p18",
+      "priority": "P3",
+      "summary": "public review disclosure · busy control contrastKeep readable progress text on muted fills",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P18-R15",
+      "pageId": "p18",
+      "priority": "P3",
+      "summary": "public review disclosure · keyboard traversalKeep focus outline outside input borders with 3px clearance",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P19-R1",
+      "pageId": "p19",
+      "priority": "P1",
+      "summary": "Counters show interim zerosPresent final verified numbers statically",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R2",
+      "pageId": "p19",
+      "priority": "P1",
+      "summary": "Founding and registration dates describe separate milestonesKeep exact years and use Founded versus Registered immediately beside the figures",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R3",
+      "pageId": "p19",
+      "priority": "P1",
+      "summary": "Company details far downMove existing details after introduction",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R4",
+      "pageId": "p19",
+      "priority": "P1",
+      "summary": "Grid behind small eyebrowUse plain navy behind location and year",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R5",
+      "pageId": "p19",
+      "priority": "P1",
+      "summary": "Vision and mission competePair as two short paragraphs under one heading",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R6",
+      "pageId": "p19",
+      "priority": "P1",
+      "summary": "Long timelineUse a single aligned year rail on mobile",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R7",
+      "pageId": "p19",
+      "priority": "P2",
+      "summary": "Values repeat ambition copyGive each value one concise supporting sentence",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R8",
+      "pageId": "p19",
+      "priority": "P2",
+      "summary": "Thank-you panel pushes linksUse compact contact and course actions after the story",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R9",
+      "pageId": "p19",
+      "priority": "P2",
+      "summary": "Founder portraitsKeep role captions outside image",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R10",
+      "pageId": "p19",
+      "priority": "P2",
+      "summary": "Long mission paragraphsLimit to 66 characters per line",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R11",
+      "pageId": "p19",
+      "priority": "P2",
+      "summary": "Mixed founding factsGive Kathmandu location the same prominence as year",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R12",
+      "pageId": "p19",
+      "priority": "P3",
+      "summary": "company history · reading densityUse 16/26 body with 24px paragraph-group rhythm",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R13",
+      "pageId": "p19",
+      "priority": "P3",
+      "summary": "company history · narrow text riskPermit word wrapping at long URLs and technical terms",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R14",
+      "pageId": "p19",
+      "priority": "P3",
+      "summary": "company history · context linksUnderline existing inline links and add a visible focus ring",
+      "status": "Verified"
+    },
+    {
+      "ref": "P19-R15",
+      "pageId": "p19",
+      "priority": "P3",
+      "summary": "company history · heading navigationKeep section titles at H2 and nested topics at H3",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R1",
+      "pageId": "p20",
+      "priority": "P1",
+      "summary": "First screen lacks direct office detailsMove actual phone and hours above promotional cards",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R2",
+      "pageId": "p20",
+      "priority": "P1",
+      "summary": "Two main landmarksKeep only the wrapper main",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R3",
+      "pageId": "p20",
+      "priority": "P2",
+      "summary": "Generic future sloganUse Contact GyanHub with a short response note",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R4",
+      "pageId": "p20",
+      "priority": "P1",
+      "summary": "Learner figures describe different populationsLabel scope beside each approved count or omit from contact",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R5",
+      "pageId": "p20",
+      "priority": "P1",
+      "summary": "Placeholder-led formKeep Name, Email, Phone and Message visible above controls",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R6",
+      "pageId": "p20",
+      "priority": "P1",
+      "summary": "Consultation and enquiry look alikeRetain selected purpose in the form heading",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R7",
+      "pageId": "p20",
+      "priority": "P2",
+      "summary": "Support login gateExplain sign-in beside chat and keep public channels nearby",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R8",
+      "pageId": "p20",
+      "priority": "P2",
+      "summary": "Map far from addressPlace the directions link directly beside office text",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R9",
+      "pageId": "p20",
+      "priority": "P1",
+      "summary": "Generic Copy to clipboard labelName the copied channel and announce its success nearby",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R10",
+      "pageId": "p20",
+      "priority": "P2",
+      "summary": "Form success panelKeep success heading and existing reset together",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R11",
+      "pageId": "p20",
+      "priority": "P2",
+      "summary": "Channel tilesUse distinct text for consultation and instant messaging",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R12",
+      "pageId": "p20",
+      "priority": "P3",
+      "summary": "consultation · field error contextUse text with an icon and link existing errors to controls",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R13",
+      "pageId": "p20",
+      "priority": "P3",
+      "summary": "consultation · mobile zoom riskSet editable text to at least 16px with 48px minimum controls",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R14",
+      "pageId": "p20",
+      "priority": "P3",
+      "summary": "consultation · busy control contrastKeep readable progress text on muted fills",
+      "status": "Verified"
+    },
+    {
+      "ref": "P20-R15",
+      "pageId": "p20",
+      "priority": "P3",
+      "summary": "consultation · keyboard traversalKeep focus outline outside input borders with 3px clearance",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R1",
+      "pageId": "p21",
+      "priority": "P1",
+      "summary": "Four intro tiles fill phoneMove topic explanations after answers",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R2",
+      "pageId": "p21",
+      "priority": "P1",
+      "summary": "Questions Answered titleUse Frequently asked questions",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R3",
+      "pageId": "p21",
+      "priority": "P3",
+      "summary": "Placeholder-only search riskGive the search a visible Search help label",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R4",
+      "pageId": "p21",
+      "priority": "P1",
+      "summary": "Shortcut symbol beside fieldShow its keyboard meaning in accessible help",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R5",
+      "pageId": "p21",
+      "priority": "P1",
+      "summary": "Small category targetsPad category navigation to 44px rows",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R6",
+      "pageId": "p21",
+      "priority": "P2",
+      "summary": "Popular grid already stacks below smKeep question order stable on transition to two columns and align wrapped questions at the top",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R7",
+      "pageId": "p21",
+      "priority": "P2",
+      "summary": "Feedback attached to answerInclude the question in feedback button names",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R8",
+      "pageId": "p21",
+      "priority": "P2",
+      "summary": "No answers foundPlace existing support paths immediately after empty copy",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R9",
+      "pageId": "p21",
+      "priority": "P2",
+      "summary": "Long open answersAlign answer text to question start",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R10",
+      "pageId": "p21",
+      "priority": "P1",
+      "summary": "Decorative plus may already be hiddenKeep state on the question button and suppress duplicate icon names",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R11",
+      "pageId": "p21",
+      "priority": "P2",
+      "summary": "Closing support panelPut help methods before promotional wording",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R12",
+      "pageId": "p21",
+      "priority": "P3",
+      "summary": "FAQ answers · reading densityUse 16/26 body with 24px paragraph-group rhythm",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R13",
+      "pageId": "p21",
+      "priority": "P3",
+      "summary": "FAQ answers · narrow text riskPermit word wrapping at long URLs and technical terms",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R14",
+      "pageId": "p21",
+      "priority": "P3",
+      "summary": "FAQ answers · context linksUnderline existing inline links and add a visible focus ring",
+      "status": "Verified"
+    },
+    {
+      "ref": "P21-R15",
+      "pageId": "p21",
+      "priority": "P3",
+      "summary": "FAQ answers · heading navigationKeep section titles at H2 and nested topics at H3",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R1",
+      "pageId": "p22",
+      "priority": "P1",
+      "summary": "Two main landmarksUse article inside shared main",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R2",
+      "pageId": "p22",
+      "priority": "P1",
+      "summary": "Version pill wraps unevenlyUse separate date and version lines below title",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R3",
+      "pageId": "p22",
+      "priority": "P1",
+      "summary": "Oversized shield panelUse a slim summary rule and keep the wording",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R4",
+      "pageId": "p22",
+      "priority": "P1",
+      "summary": "Contents list has no mobile counterpart in V1 inspectionExpose the same anchors as a short mobile index without inventing policy categories",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R5",
+      "pageId": "p22",
+      "priority": "P2",
+      "summary": "Repeated trust slogansReduce display weight of introductory assurances",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R6",
+      "pageId": "p22",
+      "priority": "P1",
+      "summary": "Data sharing and security overlap visuallyNumber headings consistently with index",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R7",
+      "pageId": "p22",
+      "priority": "P2",
+      "summary": "Complete Control calloutMatch its emphasis to the accompanying qualifications",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R8",
+      "pageId": "p22",
+      "priority": "P2",
+      "summary": "Help buried after FAQMake the existing contact reference prominent near rights",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R9",
+      "pageId": "p22",
+      "priority": "P2",
+      "summary": "FAQ blockUse consistent question heading levels",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R10",
+      "pageId": "p22",
+      "priority": "P2",
+      "summary": "Security statementsKeep all qualifiers in same font size",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R11",
+      "pageId": "p22",
+      "priority": "P2",
+      "summary": "Contents linksPad small desktop entries vertically",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R12",
+      "pageId": "p22",
+      "priority": "P3",
+      "summary": "data rights · reading densityUse 16/26 body with 24px paragraph-group rhythm",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R13",
+      "pageId": "p22",
+      "priority": "P3",
+      "summary": "data rights · narrow text riskPermit word wrapping at long URLs and technical terms",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R14",
+      "pageId": "p22",
+      "priority": "P3",
+      "summary": "data rights · context linksUnderline existing inline links and add a visible focus ring",
+      "status": "Verified"
+    },
+    {
+      "ref": "P22-R15",
+      "pageId": "p22",
+      "priority": "P3",
+      "summary": "data rights · heading navigationKeep section titles at H2 and nested topics at H3",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R1",
+      "pageId": "p23",
+      "priority": "P1",
+      "summary": "Four stacked summary cardsReplace with compact labelled lines",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R2",
+      "pageId": "p23",
+      "priority": "P1",
+      "summary": "Transfer Available headlineKeep conditions immediately beside availability",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R3",
+      "pageId": "p23",
+      "priority": "P1",
+      "summary": "Help summary appears actionable on a static pageRemove button-like elevation from summaries and highlight the published support method in text",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R4",
+      "pageId": "p23",
+      "priority": "P1",
+      "summary": "Five-step graphicUse a numbered vertical list on small screens",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R5",
+      "pageId": "p23",
+      "priority": "P1",
+      "summary": "Booking and fees separatedCross-reference the existing fee clause beside booking",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R6",
+      "pageId": "p23",
+      "priority": "P1",
+      "summary": "Emoji section labelsUse uniform heading numbers",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R7",
+      "pageId": "p23",
+      "priority": "P2",
+      "summary": "Failure and refund processingGive each a distinct heading and clear paragraph break",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R8",
+      "pageId": "p23",
+      "priority": "P2",
+      "summary": "Recorded course exceptionsPlace their heading in the initial summary",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R9",
+      "pageId": "p23",
+      "priority": "P2",
+      "summary": "Journey ends with helpIdentify support separately from required enrollment stages",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R10",
+      "pageId": "p23",
+      "priority": "P2",
+      "summary": "Eligibility noticeUse an icon and visible heading with restrained amber",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R11",
+      "pageId": "p23",
+      "priority": "P2",
+      "summary": "Failed transactionsKeep any time wording beside the associated process",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R12",
+      "pageId": "p23",
+      "priority": "P3",
+      "summary": "fee conditions · reading densityUse 16/26 body with 24px paragraph-group rhythm",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R13",
+      "pageId": "p23",
+      "priority": "P3",
+      "summary": "fee conditions · narrow text riskPermit word wrapping at long URLs and technical terms",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R14",
+      "pageId": "p23",
+      "priority": "P3",
+      "summary": "fee conditions · context linksUnderline existing inline links and add a visible focus ring",
+      "status": "Verified"
+    },
+    {
+      "ref": "P23-R15",
+      "pageId": "p23",
+      "priority": "P3",
+      "summary": "fee conditions · heading navigationKeep section titles at H2 and nested topics at H3",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R1",
+      "pageId": "p24",
+      "priority": "P1",
+      "summary": "Two main landmarksUse article as the inner element",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R2",
+      "pageId": "p24",
+      "priority": "P2",
+      "summary": "Sheet 01 decorationReplace with a quiet policy label",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R3",
+      "pageId": "p24",
+      "priority": "P1",
+      "summary": "Warm paper gridUse plain white with navy heading rules",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R4",
+      "pageId": "p24",
+      "priority": "P1",
+      "summary": "Show index control smallGive the toggle a 44px hit box",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R5",
+      "pageId": "p24",
+      "priority": "P1",
+      "summary": "Index and heading numerals differ in prominenceAlign both on a fixed numeric rail",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R6",
+      "pageId": "p24",
+      "priority": "P3",
+      "summary": "Definition pairs narrowPut terms above definitions below 640px",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R7",
+      "pageId": "p24",
+      "priority": "P2",
+      "summary": "Four course typesIndent alphabetic subheadings under the parent clause",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R8",
+      "pageId": "p24",
+      "priority": "P2",
+      "summary": "Revision date subduedUse 14px dark secondary text beneath title",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R9",
+      "pageId": "p24",
+      "priority": "P1",
+      "summary": "Toggle already declares expanded state and controlsKeep clause index in flow, set focus outline and label Close index in expanded state",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R10",
+      "pageId": "p24",
+      "priority": "P2",
+      "summary": "Long definitionsUse semantic term and description pairs",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R11",
+      "pageId": "p24",
+      "priority": "P2",
+      "summary": "Alphabetical course listGive each mode full line width on phones",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R12",
+      "pageId": "p24",
+      "priority": "P3",
+      "summary": "definitions · reading densityUse 16/26 body with 24px paragraph-group rhythm",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R13",
+      "pageId": "p24",
+      "priority": "P3",
+      "summary": "definitions · narrow text riskPermit word wrapping at long URLs and technical terms",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R14",
+      "pageId": "p24",
+      "priority": "P3",
+      "summary": "definitions · context linksUnderline existing inline links and add a visible focus ring",
+      "status": "Verified"
+    },
+    {
+      "ref": "P24-R15",
+      "pageId": "p24",
+      "priority": "P3",
+      "summary": "definitions · heading navigationKeep section titles at H2 and nested topics at H3",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R1",
+      "pageId": "p25",
+      "priority": "P1",
+      "summary": "Tonight can go staleUse undated maintenance wording unless a confirmed window is supplied",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R2",
+      "pageId": "p25",
+      "priority": "P1",
+      "summary": "Public chrome appears only on the route previewMatch the standalone route to the concise active outage notice and keep support nearby",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R3",
+      "pageId": "p25",
+      "priority": "P1",
+      "summary": "Middleware and route differMatch route wording and typography to the static notice",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R4",
+      "pageId": "p25",
+      "priority": "P1",
+      "summary": "Endless rotating gearUse a static maintenance glyph",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R5",
+      "pageId": "p25",
+      "priority": "P1",
+      "summary": "Pulsing markerUse a labelled static status line",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R6",
+      "pageId": "p25",
+      "priority": "P2",
+      "summary": "Large shadow panelReduce to one border and 24px inset",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R7",
+      "pageId": "p25",
+      "priority": "P2",
+      "summary": "Phone and email crowdedPut each contact method on a separate line",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R8",
+      "pageId": "p25",
+      "priority": "P2",
+      "summary": "Repeated status languageKeep one heading and a concise assistance sentence",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R9",
+      "pageId": "p25",
+      "priority": "P2",
+      "summary": "Support contrastUse dark navy labels on light inset",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R10",
+      "pageId": "p25",
+      "priority": "P2",
+      "summary": "System status dotHide decorative marker from speech",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R11",
+      "pageId": "p25",
+      "priority": "P2",
+      "summary": "English-only statusAllow a reviewed Nepali status line below English",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R12",
+      "pageId": "p25",
+      "priority": "P3",
+      "summary": "assistance · narrow status linesLimit explanations to 48ch with natural wrapping",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R13",
+      "pageId": "p25",
+      "priority": "P3",
+      "summary": "assistance · failure toneUse a warning icon plus plain language without color dependency",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R14",
+      "pageId": "p25",
+      "priority": "P3",
+      "summary": "assistance · focus visibilityUse a two-tone outline on recovery links",
+      "status": "Verified"
+    },
+    {
+      "ref": "P25-R15",
+      "pageId": "p25",
+      "priority": "P3",
+      "summary": "assistance · variable device heightKeep status content scrollable in landscape",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R1",
+      "pageId": "p26",
+      "priority": "P1",
+      "summary": "Editor calls lead to testingLabel existing links Editor feature preview",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R2",
+      "pageId": "p26",
+      "priority": "P1",
+      "summary": "Six-xl italic mastheadScale to 32px on phones and use the brand sans",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R3",
+      "pageId": "p26",
+      "priority": "P1",
+      "summary": "Five-xl feature headingUse 26px on narrow devices with natural wrapping",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R4",
+      "pageId": "p26",
+      "priority": "P1",
+      "summary": "Orange uppercase CTAUse a sentence-case Read story link",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R5",
+      "pageId": "p26",
+      "priority": "P1",
+      "summary": "Dispatches terminologyUse Latest stories for the feed",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R6",
+      "pageId": "p26",
+      "priority": "P1",
+      "summary": "Rank and article metrics competeKeep ranking number bold and reading time quiet",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R7",
+      "pageId": "p26",
+      "priority": "P2",
+      "summary": "Linked image and heading repeatUse one accessible story link per card",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R8",
+      "pageId": "p26",
+      "priority": "P1",
+      "summary": "Preview notice opens over feedUse a labelled dialog with return focus and the same existing Close destination",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R9",
+      "pageId": "p26",
+      "priority": "P2",
+      "summary": "Feature imageReserve a consistent media ratio before loading",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R10",
+      "pageId": "p26",
+      "priority": "P2",
+      "summary": "Latest excerptsKeep similar line budgets across desktop columns",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R11",
+      "pageId": "p26",
+      "priority": "P2",
+      "summary": "Top Stories numbersUse tabular digits aligned with title baseline",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R12",
+      "pageId": "p26",
+      "priority": "P3",
+      "summary": "latest articles · reading densityUse 16/26 body with 24px paragraph-group rhythm",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R13",
+      "pageId": "p26",
+      "priority": "P3",
+      "summary": "latest articles · narrow text riskPermit word wrapping at long URLs and technical terms",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R14",
+      "pageId": "p26",
+      "priority": "P3",
+      "summary": "latest articles · context linksUnderline existing inline links and add a visible focus ring",
+      "status": "Verified"
+    },
+    {
+      "ref": "P26-R15",
+      "pageId": "p26",
+      "priority": "P3",
+      "summary": "latest articles · heading navigationKeep section titles at H2 and nested topics at H3",
+      "status": "Verified"
+    },
+    {
+      "ref": "P27-R1",
+      "pageId": "p27",
+      "priority": "P1",
+      "summary": "Large tight headlineUse 1.2 leading for long titles",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R2",
+      "pageId": "p27",
+      "priority": "P1",
+      "summary": "Multiple reaction surfacesUse consistent pressed text and state names without changing how reactions are stored",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R3",
+      "pageId": "p27",
+      "priority": "P1",
+      "summary": "Heavy header ruleUse a thin quiet divider",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R4",
+      "pageId": "p27",
+      "priority": "P1",
+      "summary": "About author H4Place author at the correct next section level",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R5",
+      "pageId": "p27",
+      "priority": "P1",
+      "summary": "Related Dispatches labelUse Related stories in sentence case",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R6",
+      "pageId": "p27",
+      "priority": "P1",
+      "summary": "Article metadata crowdedWrap author and reading facts into separate groups",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R7",
+      "pageId": "p27",
+      "priority": "P2",
+      "summary": "Missing storyKeep the existing return link immediately under the reason",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R8",
+      "pageId": "p27",
+      "priority": "P2",
+      "summary": "Related thumbnailsKeep a consistent crop and visible title when media fails",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R9",
+      "pageId": "p27",
+      "priority": "P2",
+      "summary": "Author noteKeep author name beside biography at phone widths",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R10",
+      "pageId": "p27",
+      "priority": "P2",
+      "summary": "Like countUse tabular digits and stable icon box",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R11",
+      "pageId": "p27",
+      "priority": "P2",
+      "summary": "Article mediaConstrain wide images to the reading column",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R12",
+      "pageId": "p27",
+      "priority": "P3",
+      "summary": "story text · reading densityUse 16/26 body with 24px paragraph-group rhythm",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R13",
+      "pageId": "p27",
+      "priority": "P3",
+      "summary": "story text · narrow text riskPermit word wrapping at long URLs and technical terms",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R14",
+      "pageId": "p27",
+      "priority": "P3",
+      "summary": "story text · context linksUnderline existing inline links and add a visible focus ring",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P27-R15",
+      "pageId": "p27",
+      "priority": "P3",
+      "summary": "story text · heading navigationKeep section titles at H2 and nested topics at H3",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R1",
+      "pageId": "p28",
+      "priority": "P1",
+      "summary": "Hidden icon rail on mobileKeep profile and logout accessible in a labelled header",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R2",
+      "pageId": "p28",
+      "priority": "P1",
+      "summary": "Screen-height inner mainPrefer one scrolling surface below navigation",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R3",
+      "pageId": "p28",
+      "priority": "P1",
+      "summary": "Greeting before purposeUse My stories as H1 with greeting secondary",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R4",
+      "pageId": "p28",
+      "priority": "P1",
+      "summary": "Three large stat cardsUse inline counts above the list",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R5",
+      "pageId": "p28",
+      "priority": "P1",
+      "summary": "Published stories already show a lockName the reason beside the story title before the editor opens",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R6",
+      "pageId": "p28",
+      "priority": "P1",
+      "summary": "Story title placeholderKeep a visible Title label in NewStoryModal",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R7",
+      "pageId": "p28",
+      "priority": "P2",
+      "summary": "Excerpt and content competeGive body textarea most of the editor height",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R8",
+      "pageId": "p28",
+      "priority": "P2",
+      "summary": "Emoji new-story actionUse a consistent compose icon and Write new story",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R9",
+      "pageId": "p28",
+      "priority": "P2",
+      "summary": "Empty writer listPlace existing compose action near empty prompt",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R10",
+      "pageId": "p28",
+      "priority": "P2",
+      "summary": "Read countersPair compact values with full labels",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R11",
+      "pageId": "p28",
+      "priority": "P2",
+      "summary": "Published linkDistinguish View from editing controls",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R12",
+      "pageId": "p28",
+      "priority": "P3",
+      "summary": "draft list · selected navigationPair active color with an edge marker and current state",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R13",
+      "pageId": "p28",
+      "priority": "P3",
+      "summary": "draft list · long record titlesWrap titles before toolbar controls",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R14",
+      "pageId": "p28",
+      "priority": "P3",
+      "summary": "draft list · empty metricsVisually separate unavailable counts from actual zeros when distinguished",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P28-R15",
+      "pageId": "p28",
+      "priority": "P3",
+      "summary": "draft list · modal body heightConstrain body to visible viewport with header and Close reachable",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P29-R1",
+      "pageId": "p29",
+      "priority": "P0",
+      "summary": "Mock records look realPut Sample data above the table and counts",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R2",
+      "pageId": "p29",
+      "priority": "P1",
+      "summary": "Static KPIsMark figures as illustrative in the heading",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R3",
+      "pageId": "p29",
+      "priority": "P1",
+      "summary": "New Post appears livePresent it as unavailable with visible explanation",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R4",
+      "pageId": "p29",
+      "priority": "P1",
+      "summary": "Approve icon suggests publicationUse disabled preview treatment with text label",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R5",
+      "pageId": "p29",
+      "priority": "P1",
+      "summary": "Delete looks actionableSeparate inactive destructive example from real filters",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R6",
+      "pageId": "p29",
+      "priority": "P1",
+      "summary": "Featured star looks mutableDisplay its sample status as a labelled icon",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R7",
+      "pageId": "p29",
+      "priority": "P2",
+      "summary": "Next suggests another data pageVisually identify demonstration pagination",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R8",
+      "pageId": "p29",
+      "priority": "P1",
+      "summary": "Filtering already changes tab stylingRetain local filtering and add pressed semantics plus a visible count for the filtered examples",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R9",
+      "pageId": "p29",
+      "priority": "P2",
+      "summary": "Status badgeSpell out pending review",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R10",
+      "pageId": "p29",
+      "priority": "P2",
+      "summary": "Mock metricsUse tabular digits with unit headers",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R11",
+      "pageId": "p29",
+      "priority": "P2",
+      "summary": "Article detailWrap example titles without hiding sample status",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R12",
+      "pageId": "p29",
+      "priority": "P3",
+      "summary": "sample rows · wide row contextUse a named keyboard-scrollable region for wide comparisons",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R13",
+      "pageId": "p29",
+      "priority": "P3",
+      "summary": "sample rows · header associationUse scoped table headings or labelled pairs in stacked views",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R14",
+      "pageId": "p29",
+      "priority": "P3",
+      "summary": "sample rows · dense row actionsUse 44px touch targets with non-overlapping focus outlines",
+      "status": "Verified"
+    },
+    {
+      "ref": "P29-R15",
+      "pageId": "p29",
+      "priority": "P3",
+      "summary": "sample rows · sparse statesKeep section heading and column context visible when a list is empty",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R1",
+      "pageId": "p30",
+      "priority": "P1",
+      "summary": "Wrapper and page both expose mainRetain one main and a labelled staff form section",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R2",
+      "pageId": "p30",
+      "priority": "P1",
+      "summary": "Generic shieldUse GyanHub wordmark with Staff label",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R3",
+      "pageId": "p30",
+      "priority": "P1",
+      "summary": "Violet submitUse primary navy from learning UI",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R4",
+      "pageId": "p30",
+      "priority": "P1",
+      "summary": "Small restricted-access noteIncrease to 14px secondary text",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R5",
+      "pageId": "p30",
+      "priority": "P1",
+      "summary": "Near-black surroundUse a quiet navy-tinted background",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R6",
+      "pageId": "p30",
+      "priority": "P1",
+      "summary": "Focus border aloneAdd a 3px offset outline",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R7",
+      "pageId": "p30",
+      "priority": "P2",
+      "summary": "Loader inside buttonKeep the button width and Sign in progress text stable",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R8",
+      "pageId": "p30",
+      "priority": "P2",
+      "summary": "Central vertical alignmentAllow natural scroll with short viewport padding",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R9",
+      "pageId": "p30",
+      "priority": "P2",
+      "summary": "Username fieldKeep the example subordinate to visible label",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R10",
+      "pageId": "p30",
+      "priority": "P2",
+      "summary": "Alert above actionKeep sign-in button position stable as errors appear",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R11",
+      "pageId": "p30",
+      "priority": "P2",
+      "summary": "Portal titleUse Staff sign-in as supporting text",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R12",
+      "pageId": "p30",
+      "priority": "P3",
+      "summary": "staff credentials · field error contextUse text with an icon and link existing errors to controls",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R13",
+      "pageId": "p30",
+      "priority": "P3",
+      "summary": "staff credentials · mobile zoom riskSet editable text to at least 16px with 48px minimum controls",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R14",
+      "pageId": "p30",
+      "priority": "P3",
+      "summary": "staff credentials · busy control contrastKeep readable progress text on muted fills",
+      "status": "Verified"
+    },
+    {
+      "ref": "P30-R15",
+      "pageId": "p30",
+      "priority": "P3",
+      "summary": "staff credentials · keyboard traversalKeep focus outline outside input borders with 3px clearance",
+      "status": "Verified"
+    },
+    {
+      "ref": "P31-R1",
+      "pageId": "p31",
+      "priority": "P1",
+      "summary": "Manual ledger figures can be read as booking receiptsPlace Manual accounts · all time beside Course Analytics and retain the direct-cost definition",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R2",
+      "pageId": "p31",
+      "priority": "P0",
+      "summary": "Six-column grid truncates NPR 258,000 at 390pxAt narrow widths make each course a two-column metric list with full tabular amounts",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R3",
+      "pageId": "p31",
+      "priority": "P1",
+      "summary": "Health cards already say all-timePut date range beside each filtered report and preserve all-time badges on unaffected panels",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R4",
+      "pageId": "p31",
+      "priority": "P1",
+      "summary": "Rev and Mktg at 8px replace old pending columnUse Revenue and Marketing at 13px minimum in stacked view and spell out ROI once",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R5",
+      "pageId": "p31",
+      "priority": "P1",
+      "summary": "Monthly chart distinguishes series by colorAdd text labels and distinct dash patterns to the existing series",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R6",
+      "pageId": "p31",
+      "priority": "P1",
+      "summary": "Charts now compute contribution textKeep category and exact amount readable outside tooltip-only interactions",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R7",
+      "pageId": "p31",
+      "priority": "P2",
+      "summary": "Batch account dialogKeep batch and period in a sticky title",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R8",
+      "pageId": "p31",
+      "priority": "P2",
+      "summary": "Monthly report choicesShow existing question under each report name",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R9",
+      "pageId": "p31",
+      "priority": "P1",
+      "summary": "Health cards already form a coherent groupKeep full NPR amounts at 16px and align sign and number before status icons",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R10",
+      "pageId": "p31",
+      "priority": "P2",
+      "summary": "Owner withdrawal recordsSet amount apart from remarks",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R11",
+      "pageId": "p31",
+      "priority": "P2",
+      "summary": "Trend chartLabel monthly series directly below plot",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R12",
+      "pageId": "p31",
+      "priority": "P3",
+      "summary": "accounting rows · wide row contextUse a named keyboard-scrollable region for wide comparisons",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R13",
+      "pageId": "p31",
+      "priority": "P3",
+      "summary": "accounting rows · header associationUse scoped table headings or labelled pairs in stacked views",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R14",
+      "pageId": "p31",
+      "priority": "P1",
+      "summary": "Eight icon-only button candidates in populated ERPName each action with its metric or batch, place it inside a 44px hit area",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P31-R15",
+      "pageId": "p31",
+      "priority": "P3",
+      "summary": "accounting rows · sparse statesKeep section heading and column context visible when a list is empty",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R1",
+      "pageId": "p32",
+      "priority": "P1",
+      "summary": "Save batch exists, config still says SaveUse Save course settings for the pricing editor and retain Save batch",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R2",
+      "pageId": "p32",
+      "priority": "P1",
+      "summary": "BS start timeKeep BS and Kathmandu time beside date controls",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R3",
+      "pageId": "p32",
+      "priority": "P1",
+      "summary": "Three URL fieldsGroup under Class access with persistent service names",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R4",
+      "pageId": "p32",
+      "priority": "P1",
+      "summary": "Timing description beside timestampLabel as display text with an example",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R5",
+      "pageId": "p32",
+      "priority": "P1",
+      "summary": "Active number buriedAlign active batch beside course title",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R6",
+      "pageId": "p32",
+      "priority": "P1",
+      "summary": "Price and percentKeep NPR and percent suffixes inside field groups",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R7",
+      "pageId": "p32",
+      "priority": "P2",
+      "summary": "Physical capacity fieldsAlign maximum and enrolled with explicit labels",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R8",
+      "pageId": "p32",
+      "priority": "P2",
+      "summary": "Search mode changesShow scope beside the search box",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R9",
+      "pageId": "p32",
+      "priority": "P2",
+      "summary": "Long meeting linksUse single-line editable values with full keyboard selection",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R10",
+      "pageId": "p32",
+      "priority": "P2",
+      "summary": "Toggle stateUse Active and Inactive words",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R11",
+      "pageId": "p32",
+      "priority": "P2",
+      "summary": "Course codeKeep visible beside physical course name",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R12",
+      "pageId": "p32",
+      "priority": "P3",
+      "summary": "batch schedules · wide row contextUse a named keyboard-scrollable region for wide comparisons",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R13",
+      "pageId": "p32",
+      "priority": "P3",
+      "summary": "batch schedules · header associationUse scoped table headings or labelled pairs in stacked views",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R14",
+      "pageId": "p32",
+      "priority": "P3",
+      "summary": "batch schedules · dense row actionsUse 44px touch targets with non-overlapping focus outlines",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P32-R15",
+      "pageId": "p32",
+      "priority": "P3",
+      "summary": "batch schedules · sparse statesKeep section heading and column context visible when a list is empty",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R1",
+      "pageId": "p33",
+      "priority": "P1",
+      "summary": "Full table already spells out ConfirmedCarry confirmation text into compact rows, separate from the review amount",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R2",
+      "pageId": "p33",
+      "priority": "P0",
+      "summary": "Outstanding and pending review both use pending languageCall the aggregate Remaining balance and keep Awaiting review for proof amounts",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R3",
+      "pageId": "p33",
+      "priority": "P1",
+      "summary": "Unassigned batchDisplay a neutral text badge near student",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R4",
+      "pageId": "p33",
+      "priority": "P1",
+      "summary": "Export choices lack evident scopeAttach current course, filter and record count to the export group without changing CSV content",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R5",
+      "pageId": "p33",
+      "priority": "P1",
+      "summary": "Due bannerInclude current mode and batch beside the displayed amount",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R6",
+      "pageId": "p33",
+      "priority": "P1",
+      "summary": "Online and physical editsRepeat record type and batch in dialog heading",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R7",
+      "pageId": "p33",
+      "priority": "P1",
+      "summary": "Notes now separate editable and protected textKeep editable notes and read-only history under separate labels with a divider",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R8",
+      "pageId": "p33",
+      "priority": "P0",
+      "summary": "Course and batch divs require pointer inputUse native buttons with current handlers, names and focus outlines",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R9",
+      "pageId": "p33",
+      "priority": "P2",
+      "summary": "Batch number entryShow Batch number as a permanent label",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R10",
+      "pageId": "p33",
+      "priority": "P3",
+      "summary": "Due breakdownPut total above breakdown rows",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R11",
+      "pageId": "p33",
+      "priority": "P2",
+      "summary": "Phone and email searchState searchable fields outside placeholder",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R12",
+      "pageId": "p33",
+      "priority": "P1",
+      "summary": "1,128px table hides decisions at 390pxUse a compact labelled row below 768 with status and amount followed by allowed actions",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R13",
+      "pageId": "p33",
+      "priority": "P3",
+      "summary": "booking list · header associationUse scoped table headings or labelled pairs in stacked views",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R14",
+      "pageId": "p33",
+      "priority": "P0",
+      "summary": "New Reject Pending uses 10px text near adjacent actionsIsolate Reject pending with its unverified amount and 44px target, keep the existing confirm and eligibility",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P33-R15",
+      "pageId": "p33",
+      "priority": "P3",
+      "summary": "booking list · sparse statesKeep section heading and column context visible when a list is empty",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R1",
+      "pageId": "p34",
+      "priority": "P1",
+      "summary": "Ledger Locked messageDistinguish workspace access from order approval using a heading",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R2",
+      "pageId": "p34",
+      "priority": "P1",
+      "summary": "Date range lacks explicit target in short labelsGroup From and To under order date with the display calendar",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R3",
+      "pageId": "p34",
+      "priority": "P1",
+      "summary": "Last Updated subduedKeep time beside Refresh with visible busy state",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R4",
+      "pageId": "p34",
+      "priority": "P1",
+      "summary": "Approval columnUse icon plus status text at row start on mobile",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R5",
+      "pageId": "p34",
+      "priority": "P1",
+      "summary": "Customer and order dataUse separate labelled subrows",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R6",
+      "pageId": "p34",
+      "priority": "P1",
+      "summary": "Financial details secondaryPresent payable and existing payment state before approval controls",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R7",
+      "pageId": "p34",
+      "priority": "P1",
+      "summary": "Archive uses blocking confirmation and error alertsKeep confirmation, surface the same failure message beside the affected order with accessible emphasis",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R8",
+      "pageId": "p34",
+      "priority": "P2",
+      "summary": "Detail panel identityKeep order reference in its header while scrolling",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R9",
+      "pageId": "p34",
+      "priority": "P2",
+      "summary": "Order range controlsAlign From and To values on one desktop baseline",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R10",
+      "pageId": "p34",
+      "priority": "P1",
+      "summary": "Verification controls carry decision stateShow processing on the active row without changing enablement rules",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R11",
+      "pageId": "p34",
+      "priority": "P2",
+      "summary": "Financial valuesPlace currency in the panel heading",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R12",
+      "pageId": "p34",
+      "priority": "P3",
+      "summary": "order queue · wide row contextUse a named keyboard-scrollable region for wide comparisons",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R13",
+      "pageId": "p34",
+      "priority": "P3",
+      "summary": "order queue · header associationUse scoped table headings or labelled pairs in stacked views",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R14",
+      "pageId": "p34",
+      "priority": "P3",
+      "summary": "order queue · dense row actionsUse 44px touch targets with non-overlapping focus outlines",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P34-R15",
+      "pageId": "p34",
+      "priority": "P3",
+      "summary": "order queue · sparse statesKeep section heading and column context visible when a list is empty",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R1",
+      "pageId": "p35",
+      "priority": "P1",
+      "summary": "Delete All near reviewIsolate in a danger region with affected count and scope",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R2",
+      "pageId": "p35",
+      "priority": "P0",
+      "summary": "Decline warning appears only at confirmationShow a short consequence beneath Keep pending when declining details, retaining confirmation",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R3",
+      "pageId": "p35",
+      "priority": "P1",
+      "summary": "Status and priority combinedGive each a consistent labelled position",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R4",
+      "pageId": "p35",
+      "priority": "P1",
+      "summary": "Original invoice and booking now appear togetherStack labelled source values and highlight changed fields beside the request with a non-color cue",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R5",
+      "pageId": "p35",
+      "priority": "P1",
+      "summary": "Calls by hourKeep Kathmandu timezone visible at narrow widths",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R6",
+      "pageId": "p35",
+      "priority": "P1",
+      "summary": "Seven KPI cards push decisions below the foldPlace request count and existing queue tabs before large chart panels",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R7",
+      "pageId": "p35",
+      "priority": "P1",
+      "summary": "Search label switches to All History while dates remain visiblePlace All history near the query and distinguish search scope from dated activity measures",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R8",
+      "pageId": "p35",
+      "priority": "P0",
+      "summary": "Commission surface spills 65px at 390Stack filters and contain the 1,016px table in its own named region with selection scope above",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R9",
+      "pageId": "p35",
+      "priority": "P0",
+      "summary": "Long course pushes selector to x419 at 390Constrain selects to 100%, use min-width zero, put long selected course text on a wrapping line",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R10",
+      "pageId": "p35",
+      "priority": "P2",
+      "summary": "History notesPreserve line breaks and wrap long entries",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R11",
+      "pageId": "p35",
+      "priority": "P2",
+      "summary": "Priority labelsUse text plus restrained color",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R12",
+      "pageId": "p35",
+      "priority": "P1",
+      "summary": "Duplicates tab reaches x415 in the 390px fixtureWrap tabs or use an independently scrolling labelled strip and scroll focused tab into view",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R13",
+      "pageId": "p35",
+      "priority": "P3",
+      "summary": "decision queue · header associationUse scoped table headings or labelled pairs in stacked views",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R14",
+      "pageId": "p35",
+      "priority": "P3",
+      "summary": "decision queue · dense row actionsUse 44px touch targets with non-overlapping focus outlines",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P35-R15",
+      "pageId": "p35",
+      "priority": "P3",
+      "summary": "decision queue · sparse statesKeep section heading and column context visible when a list is empty",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R1",
+      "pageId": "p36",
+      "priority": "P1",
+      "summary": "Dimension averagesPrint scale next to each value",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R2",
+      "pageId": "p36",
+      "priority": "P1",
+      "summary": "Overall distributionLabel bars with counts",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R3",
+      "pageId": "p36",
+      "priority": "P1",
+      "summary": "Would recommendUse text keys for each response",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R4",
+      "pageId": "p36",
+      "priority": "P1",
+      "summary": "Two top lists already have titlesShow the rated dimension and supplied sample size alongside each existing rank when available",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R5",
+      "pageId": "p36",
+      "priority": "P1",
+      "summary": "Private feedback and testimonialPlace in clearly named separate fieldsets",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R6",
+      "pageId": "p36",
+      "priority": "P1",
+      "summary": "Student identifiersReduce emphasis in list, preserve in details",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R7",
+      "pageId": "p36",
+      "priority": "P2",
+      "summary": "Edit versus createRepeat mode in title and save action",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R8",
+      "pageId": "p36",
+      "priority": "P2",
+      "summary": "Delete near savePlace in separate danger area",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R9",
+      "pageId": "p36",
+      "priority": "P2",
+      "summary": "Monthly trendKeep month labels horizontal where possible",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R10",
+      "pageId": "p36",
+      "priority": "P2",
+      "summary": "Status selectShow current status beside dialog heading",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R11",
+      "pageId": "p36",
+      "priority": "P2",
+      "summary": "Long testimonialWrap at paragraph boundaries in details",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R12",
+      "pageId": "p36",
+      "priority": "P3",
+      "summary": "feedback records · wide row contextUse a named keyboard-scrollable region for wide comparisons",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R13",
+      "pageId": "p36",
+      "priority": "P3",
+      "summary": "feedback records · header associationUse scoped table headings or labelled pairs in stacked views",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R14",
+      "pageId": "p36",
+      "priority": "P3",
+      "summary": "feedback records · dense row actionsUse 44px touch targets with non-overlapping focus outlines",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P36-R15",
+      "pageId": "p36",
+      "priority": "P3",
+      "summary": "feedback records · sparse statesKeep section heading and column context visible when a list is empty",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R1",
+      "pageId": "p37",
+      "priority": "P1",
+      "summary": "Vendor and customer forms similarRepeat purchase or sale in title and submit label",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R2",
+      "pageId": "p37",
+      "priority": "P1",
+      "summary": "PAN and phone closeUse separate identifier and contact groups",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R3",
+      "pageId": "p37",
+      "priority": "P1",
+      "summary": "Total already indicates inclusionKeep tax basis text beside the amount at 360 and distinguish unit rate from final billed total",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R4",
+      "pageId": "p37",
+      "priority": "P1",
+      "summary": "Min and max placeholdersUse permanent NPR range labels",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R5",
+      "pageId": "p37",
+      "priority": "P1",
+      "summary": "Payment verification noticePair status with bill reference above existing choices",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R6",
+      "pageId": "p37",
+      "priority": "P1",
+      "summary": "Proof by upload or linkLabel the alternatives with a visible or divider",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R7",
+      "pageId": "p37",
+      "priority": "P2",
+      "summary": "Date conversionShow calendar label beside each date value",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R8",
+      "pageId": "p37",
+      "priority": "P2",
+      "summary": "Condensed financial figuresKeep exact displayed amounts in detail with tabular numerals",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R9",
+      "pageId": "p37",
+      "priority": "P2",
+      "summary": "Voucher fieldMark optional in persistent label",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R10",
+      "pageId": "p37",
+      "priority": "P2",
+      "summary": "Proof thumbnailKeep caption identifying purchase or payment",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R11",
+      "pageId": "p37",
+      "priority": "P2",
+      "summary": "Bill number searchList PAN and party as alternate keys below field",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R12",
+      "pageId": "p37",
+      "priority": "P3",
+      "summary": "VAT ledger · wide row contextUse a named keyboard-scrollable region for wide comparisons",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R13",
+      "pageId": "p37",
+      "priority": "P3",
+      "summary": "VAT ledger · header associationUse scoped table headings or labelled pairs in stacked views",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R14",
+      "pageId": "p37",
+      "priority": "P3",
+      "summary": "VAT ledger · dense row actionsUse 44px touch targets with non-overlapping focus outlines",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P37-R15",
+      "pageId": "p37",
+      "priority": "P3",
+      "summary": "VAT ledger · sparse statesKeep section heading and column context visible when a list is empty",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R1",
+      "pageId": "p38",
+      "priority": "P1",
+      "summary": "Separate headings exist for preview and creationShow distinct validation and issuance status lines that persist above each table",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R2",
+      "pageId": "p38",
+      "priority": "P1",
+      "summary": "Clear All near production workIsolate reset next to the draft input",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R3",
+      "pageId": "p38",
+      "priority": "P1",
+      "summary": "CSV errors spread across columnsAnchor message to source row and field",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R4",
+      "pageId": "p38",
+      "priority": "P1",
+      "summary": "Syllabus ID technical textShow monospaced full identifier with wrap",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R5",
+      "pageId": "p38",
+      "priority": "P1",
+      "summary": "Verify and previewLabel link destination as credential preview",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R6",
+      "pageId": "p38",
+      "priority": "P1",
+      "summary": "Edit record contextKeep certificate code above editable name and course",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R7",
+      "pageId": "p38",
+      "priority": "P2",
+      "summary": "Action log denseAlign timestamp, action and target in fixed order",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R8",
+      "pageId": "p38",
+      "priority": "P2",
+      "summary": "Two bulk experiencesMatch preview legends with bulk-upload route",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R9",
+      "pageId": "p38",
+      "priority": "P2",
+      "summary": "Issue dateIndicate accepted date format adjacent to entry",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R10",
+      "pageId": "p38",
+      "priority": "P2",
+      "summary": "Created recordsMake codes selectable",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R11",
+      "pageId": "p38",
+      "priority": "P2",
+      "summary": "Error countsAlign count and export label in same row",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R12",
+      "pageId": "p38",
+      "priority": "P3",
+      "summary": "issue list · wide row contextUse a named keyboard-scrollable region for wide comparisons",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R13",
+      "pageId": "p38",
+      "priority": "P3",
+      "summary": "issue list · header associationUse scoped table headings or labelled pairs in stacked views",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R14",
+      "pageId": "p38",
+      "priority": "P3",
+      "summary": "issue list · dense row actionsUse 44px touch targets with non-overlapping focus outlines",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P38-R15",
+      "pageId": "p38",
+      "priority": "P3",
+      "summary": "issue list · sparse statesKeep section heading and column context visible when a list is empty",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R1",
+      "pageId": "p39",
+      "priority": "P1",
+      "summary": "Generate already counts valid rowsUse Generate for 1 valid row and show excluded count directly beneath",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R2",
+      "pageId": "p39",
+      "priority": "P1",
+      "summary": "Uploading message genericDescribe issuance in progress without a guessed percent",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R3",
+      "pageId": "p39",
+      "priority": "P1",
+      "summary": "Expected headers shown above file area, placeholder disappearsKeep sample header row above paste field with persistent CSV text label",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R4",
+      "pageId": "p39",
+      "priority": "P2",
+      "summary": "Text totals already distinguish errorsMake error total stand beside Export errors and add a non-color invalid marker to affected cells",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R5",
+      "pageId": "p39",
+      "priority": "P1",
+      "summary": "Clear AllMove away from Generate with quiet destructive styling",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R6",
+      "pageId": "p39",
+      "priority": "P1",
+      "summary": "Export errors already presentKeep failed count on the export control and put it beside the preview heading",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R7",
+      "pageId": "p39",
+      "priority": "P2",
+      "summary": "Preview row actionInclude row identity in accessible name",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R8",
+      "pageId": "p39",
+      "priority": "P2",
+      "summary": "Created linksDisplay code with preview action and separate from input",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R9",
+      "pageId": "p39",
+      "priority": "P2",
+      "summary": "Long CSV linesUse monospace with contained horizontal scroll",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R10",
+      "pageId": "p39",
+      "priority": "P2",
+      "summary": "Syllabus codesKeep row number visible during lateral scroll",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R11",
+      "pageId": "p39",
+      "priority": "P2",
+      "summary": "Date columnShow expected date pattern beside header",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R12",
+      "pageId": "p39",
+      "priority": "P1",
+      "summary": "File selection uses hidden input in a labelUse a focusable visually hidden input and visible focus-within style on the upload surface",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R13",
+      "pageId": "p39",
+      "priority": "P3",
+      "summary": "validation matrix · header associationUse scoped table headings or labelled pairs in stacked views",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R14",
+      "pageId": "p39",
+      "priority": "P3",
+      "summary": "validation matrix · dense row actionsUse 44px touch targets with non-overlapping focus outlines",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P39-R15",
+      "pageId": "p39",
+      "priority": "P3",
+      "summary": "validation matrix · sparse statesKeep section heading and column context visible when a list is empty",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R1",
+      "pageId": "p40",
+      "priority": "P1",
+      "summary": "PIN failures already have distinct alertsKeep the existing messages next to the PIN area with an announced retry state and no color-only signal",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R2",
+      "pageId": "p40",
+      "priority": "P2",
+      "summary": "Separate local-lock wording and Retry logout already existPreserve retry and keep alert visible at 200 percent with no action clipping",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R3",
+      "pageId": "p40",
+      "priority": "P1",
+      "summary": "Desk mode appears in the headerExpose selected mode semantically as well as the current visual treatment",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R4",
+      "pageId": "p40",
+      "priority": "P1",
+      "summary": "Latest three batch numbers are offered without clear historical scopeLabel the group Latest 3 batch numbers and retain the existing limits",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R5",
+      "pageId": "p40",
+      "priority": "P1",
+      "summary": "Verified and review state are distinct in dataUse Verified paid, Pending review and Remaining on separate lines with a shared NPR header",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R6",
+      "pageId": "p40",
+      "priority": "P1",
+      "summary": "Optional email now supported on entryRetain optional label and show a neutral No email supplied in the record view",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R7",
+      "pageId": "p40",
+      "priority": "P1",
+      "summary": "Invoice action already existsInclude booking identity in the link name and indicate opening behavior",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R8",
+      "pageId": "p40",
+      "priority": "P1",
+      "summary": "Commission has its own dialogKeep summary with settlement state and make the close target keyboard reachable",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R9",
+      "pageId": "p40",
+      "priority": "P2",
+      "summary": "Follow-up due datesPair overdue cue with written date",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R10",
+      "pageId": "p40",
+      "priority": "P1",
+      "summary": "Active courses and Others now share selectorShow selected count across both groups and expose the Others expanded state",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R11",
+      "pageId": "p40",
+      "priority": "P1",
+      "summary": "Show All Leads can hide initial cap contextShow loaded versus total beside toggle and retain existing Retry near results",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R12",
+      "pageId": "p40",
+      "priority": "P3",
+      "summary": "admission rows · wide row contextUse a named keyboard-scrollable region for wide comparisons",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R13",
+      "pageId": "p40",
+      "priority": "P3",
+      "summary": "admission rows · header associationUse scoped table headings or labelled pairs in stacked views",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R14",
+      "pageId": "p40",
+      "priority": "P3",
+      "summary": "admission rows · dense row actionsUse 44px touch targets with non-overlapping focus outlines",
+      "status": "Implemented"
+    },
+    {
+      "ref": "P40-R15",
+      "pageId": "p40",
+      "priority": "P3",
+      "summary": "admission rows · sparse statesKeep section heading and column context visible when a list is empty",
+      "status": "Implemented"
+    }
+  ]
+}
