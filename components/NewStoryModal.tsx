@@ -26,7 +26,7 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
     content: '',
   });
 
-  const isFirstRender = useRef(true);
+  const [dirty, setDirty] = useState(false);
 
   const handleClose = useCallback(() => {
     router.push('/stories/dashboard');
@@ -58,8 +58,9 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
       if (storyId) {
         const { data } = await supabase
           .from('gyanhub_stories')
-          .select('*')
+          .select('id,title,category,excerpt,content,status,is_approved,featured')
           .eq('id', storyId)
+          .eq('author_id', userId)
           .single();
 
         if (data && isMounted) {
@@ -69,7 +70,10 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
             excerpt: data.excerpt || '',
             content: data.content || '',
           });
-          if (data.status === 'published') setIsLocked(true);
+          setIsLocked(data.status !== 'draft' || data.is_approved !== false || data.featured !== false);
+        } else if (isMounted) {
+          setIsLocked(true);
+          setSaveStatus('Error');
         }
       } else {
         setSaveStatus('Saving...');
@@ -88,6 +92,9 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
           setCurrentStoryId(data.id);
           setSaveStatus('Saved to Drafts');
           window.history.replaceState(null, '', `?action=edit&storyId=${data.id}`);
+        } else if (isMounted) {
+          setIsLocked(true);
+          setSaveStatus('Error');
         }
       }
       if (isMounted) setIsLoading(false);
@@ -102,15 +109,11 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
 
   // 2. Auto-Save Logic (Debounced)
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-
-    if (isLocked || !currentStoryId || isLoading) return;
+    if (!dirty || isLocked || !currentStoryId || isLoading) return;
 
     setSaveStatus('Saving...');
 
+    let active = true;
     const timer = setTimeout(async () => {
       const { error } = await supabase
         .from('gyanhub_stories')
@@ -121,20 +124,30 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
           content: formData.content,
           updated_at: new Date().toISOString(),
         })
-        .eq('id', currentStoryId);
+        .eq('id', currentStoryId)
+        .eq('author_id', userId)
+        .eq('status', 'draft')
+        .select('id')
+        .single();
 
+      if (!active) return;
       if (error) {
         setSaveStatus('Error');
         console.error('Auto-save error:', error);
       } else {
+        setDirty(false);
         setSaveStatus('Saved to Drafts');
       }
     }, 1500);
 
-    return () => clearTimeout(timer);
-  }, [formData, currentStoryId, isLocked, isLoading]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [dirty, formData, currentStoryId, isLocked, isLoading, userId]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    setDirty(true);
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
@@ -154,7 +167,7 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
             </div>
             <div className="min-w-0">
               <h2 id="story-editor-heading" className="truncate text-base font-bold text-[#111827]">
-                {isLocked ? 'Published story (read-only)' : 'Story draft editor'}
+                {isLocked ? 'Story (read-only)' : 'Story draft editor'}
               </h2>
               <div role="status" aria-live="polite" className="mt-0.5 flex items-center gap-1.5">
                 {saveStatus === 'Saving...' && (
@@ -171,7 +184,7 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
                     saveStatus === 'Error' ? 'text-[#B91C1C]' : 'text-[#5B6472]'
                   }`}
                 >
-                  {isLocked ? 'Read-only · edits disabled' : saveStatus}
+                  {saveStatus === 'Error' ? 'Draft unavailable or unsaved' : isLocked ? 'Read-only · edits disabled' : saveStatus}
                 </span>
               </div>
             </div>
@@ -207,9 +220,9 @@ export default function NewStoryModal({ userId, storyId }: NewStoryModalProps) {
                 >
                   <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                   <div>
-                    <h3 className="text-sm font-bold">This story is published and read-only</h3>
+                    <h3 className="text-sm font-bold">This story cannot be edited here</h3>
                     <p className="mt-1 text-sm leading-relaxed">
-                      Published articles cannot be modified directly here. Contact the editorial team if a correction is required.
+                      Only your own unapproved drafts can be edited. Return to your stories or contact the editorial team.
                     </p>
                   </div>
                 </div>
