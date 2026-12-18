@@ -4899,7 +4899,7 @@ export default function CrmLeadsDashboard() {
                         <th scope="col" className="w-[18%] px-2 py-2.5">Lead</th>
                         <th scope="col" className="w-[180px] px-2 py-2.5">Courses</th>
                         <th scope="col" className="px-2 py-2.5">Notes</th>
-                        <th scope="col" className="w-[120px] px-2 py-2.5">Status</th>
+                        <th scope="col" className="w-[140px] px-2 py-2.5">Status</th>
                         <th scope="col" className="w-[110px] px-2 py-2.5">Priority</th>
                         <th scope="col" className="w-[100px] px-2 py-2.5">Mode</th>
                         <th scope="col" className="w-[145px] px-2 py-2.5">Follow-up</th>
@@ -5321,7 +5321,7 @@ export default function CrmLeadsDashboard() {
         >
           <span className="flex items-center gap-1.5">
             <BookOpen size={ICON.sm} className="text-violet-300" />{" "}
-            {courses.length} courses
+            {courses.filter(c => activeCourseIds.has(c.id)).length} active courses
           </span>
           <span className="hidden h-3.5 w-px bg-white/15 sm:block" />
           <span className="flex items-center gap-1.5">
