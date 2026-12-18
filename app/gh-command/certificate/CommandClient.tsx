@@ -9,6 +9,7 @@ import { verificationUrl, certificatePath } from '@/lib/certificate';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import ZipDownload from "./ZipDownload";
 import Papa from "papaparse";
 import {
   AlertCircle,
@@ -275,27 +276,18 @@ function useCertificates(supabase: any, enabled: boolean) {
     setErrorMsg(null);
     try {
       const allCerts: Certificate[] = [];
-      const PAGE = 1000;
       let from = 0;
 
       while (true) {
         const { data: chunk, error: chunkErr } = await commandRegistry('list', { from });
 
-        if (chunkErr) {
-          console.error("Certificates Fetch Error:", chunkErr);
-          setErrorMsg(chunkErr.message || "Failed to load certificates.");
-          break;
-        }
-
+        if (chunkErr) throw new Error("Certificate list unavailable.");
         const list = (chunk || []) as Certificate[];
+        if (!list.length) break;
         allCerts.push(...list);
-        if (list.length < PAGE) break;
-        from += PAGE;
+        from += list.length;
       }
-
-      if (!errorMsg) {
-        setCertificates(allCerts);
-      }
+      setCertificates(allCerts);
 
       const { data: sylData, error: sylErr } = await supabase
         .from("syllabi_v2")
@@ -1575,6 +1567,7 @@ function CertificatesManager({
               <FileText size={14} className="text-[#F37021]" />
               <span>Audit Log</span>
             </button>
+            <ZipDownload records={filteredSorted} disabled={loading || !!errorMsg || searchInput.trim().toLowerCase() !== debouncedSearch}/>
             <button
               type="button"
               onClick={() => handleExportSelected(filteredSorted)}

@@ -66,7 +66,6 @@ interface ReviewWithProfile {
   overall_rating: number;
   testimonial: string;
   name: string;
-  email: string | null;
   avatar_url: string | null;
   course: string;
 }
@@ -419,7 +418,7 @@ export default function OfflineCourseDetailPage() {
         try {
           const { data: revsData } = await supabase
             .from("reviews")
-            .select("id, overall_rating, testimonial, name, email")
+            .select("id, overall_rating, testimonial, name")
             .eq("syllabus_id", syllabusId)
             .eq("status", "approved")
             .order("overall_rating", { ascending: false })
@@ -441,7 +440,6 @@ export default function OfflineCourseDetailPage() {
                 overall_rating: r.overall_rating || 5,
                 testimonial: r.testimonial || "Great course!",
                 name: profile?.full_name || r.name || "Verified Student",
-                email: r.email,
                 avatar_url: profile?.avatar_url || null,
                 course: courseData.title,
               };

@@ -275,7 +275,6 @@ type QuickFilter =
   | null;
 
 interface DashboardStats {
-  totalLeads: number;
   newLeads: number;
   contactedToday: number;
   followupsToday: number;
@@ -701,6 +700,7 @@ function CourseMultiSelect({
   onChange,
   placeholder,
   addNewToFront = false,
+  disabled = false,
 }: {
   courses: SyllabusRef[];
   activeCourseIds?: Set<number>;
@@ -708,6 +708,7 @@ function CourseMultiSelect({
   onChange: (ids: number[]) => void;
   placeholder: string;
   addNewToFront?: boolean;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [showOthers, setShowOthers] = useState(false);
@@ -723,7 +724,7 @@ function CourseMultiSelect({
       const menuWidth = Math.min(288, window.innerWidth - 24);
       const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
       const spaceBelow = window.innerHeight - rect.bottom;
-      const top = spaceBelow < 240 && rect.top > 240 ? Math.max(12, rect.top - 294) : rect.bottom + 6;
+      const top = Math.max(8, Math.min(window.innerHeight - 300, spaceBelow < 288 && rect.top > 300 ? rect.top - 294 : rect.bottom + 6));
       setMenuPos({ top, left, width: menuWidth });
     };
     syncPos();
@@ -755,6 +756,15 @@ function CourseMultiSelect({
       window.removeEventListener("resize", syncPos);
     };
   }, [open]);
+  const placed = open && menuPos !== null;
+  useEffect(() => {
+    const panel = menuRef.current;
+    if (!placed || !panel) return;
+    panel.showPopover?.();
+    panel.querySelector("button")?.focus({ preventScroll: true });
+    return () => panel.hidePopover?.();
+  }, [placed]);
+
   const toggle = (id: number) => {
     onChange(
       selected.includes(id)
@@ -764,7 +774,7 @@ function CourseMultiSelect({
         : [...selected, id]
     );
   };
-  const hasActiveFilter = activeCourseIds && activeCourseIds.size > 0;
+  const hasActiveFilter = activeCourseIds !== undefined;
   const primaryCourses = hasActiveFilter
     ? courses.filter((c) => activeCourseIds.has(c.id))
     : courses;
@@ -784,6 +794,7 @@ function CourseMultiSelect({
         key={c.id}
         type="button"
         aria-pressed={active}
+        disabled={disabled}
         onClick={() => toggle(c.id)}
         className={cn(
           "flex w-full min-h-[38px] items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-slate-50",
@@ -850,7 +861,9 @@ function CourseMultiSelect({
         createPortal(
           <div
             ref={menuRef}
+            popover="manual"
             style={{
+              inset: "auto", margin: 0, maxHeight: "min(288px, 95dvh)",
               position: "fixed",
               top: menuPos.top,
               left: menuPos.left,
@@ -859,6 +872,11 @@ function CourseMultiSelect({
             }}
             className="max-h-72 overflow-y-auto rounded-[var(--radius-control,10px)] border border-slate-200 bg-white p-1.5 shadow-lg"
           >
+            {!addNewToFront && (
+              <button type="button" aria-pressed={!selected.length}
+                className="w-full rounded px-2 py-2 text-left text-sm font-semibold text-[#12326B] hover:bg-blue-50"
+                onClick={() => { onChange([]); setOpen(false); }}>All Courses</button>
+            )}
             {selected.length > 0 && (
               <p className="px-2 py-1 text-[11px] font-semibold text-[#12326B] bg-[#EEF4FD] rounded mb-1">
                 Selected: {selected.length} total
@@ -966,117 +984,20 @@ function PillSelect<T extends string>({
   );
 }
 
-function ChipSelect<T extends string>({
-  value,
-  options,
-  onChange,
-  disabled,
-}: {
+function ChipSelect<T extends string>({ label, value, options, onChange, disabled }: {
+  label: string;
   value: T;
   options: ChipOption<T>[];
   onChange: (v: T) => void;
   disabled?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const current = options.find((o) => o.value === value) ?? options[0];
-  useEffect(() => {
-    if (!open) return;
-    const syncPos = () => {
-      const rect = ref.current?.getBoundingClientRect();
-      if (!rect) return;
-      const menuWidth = 176;
-      const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const top = spaceBelow < 180 && rect.top > 180 ? Math.max(12, rect.top - 168) : rect.bottom + 6;
-      setMenuPos({ top, left });
-    };
-    syncPos();
-    const onClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (
-        ref.current &&
-        !ref.current.contains(target) &&
-        (!menuRef.current || !menuRef.current.contains(target))
-      ) {
-        setOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onClick);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", syncPos, true);
-    window.addEventListener("resize", syncPos);
-    return () => {
-      document.removeEventListener("mousedown", onClick);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", syncPos, true);
-      window.removeEventListener("resize", syncPos);
-    };
-  }, [open]);
   return (
-    <div className="relative w-full" ref={ref}>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        onClick={() => !disabled && setOpen(!open)}
-        disabled={disabled}
-        className={cn(
-          "flex h-8 w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 font-medium transition-opacity duration-150 disabled:opacity-50",
-          TX.dense,
-          current.tone
-        )}
-      >
-        <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", current.dot)} />
-        <span className="truncate">{current.label}</span>
-        <ChevronDown size={ICON.sm} className="ml-auto shrink-0 opacity-60" />
-      </button>
-      {open &&
-        menuPos &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            ref={menuRef}
-            style={{
-              position: "fixed",
-              top: menuPos.top,
-              left: menuPos.left,
-              zIndex: 80,
-            }}
-            className="w-44 overflow-hidden rounded-[var(--radius-control,10px)] border border-slate-200 bg-white p-1 shadow-lg"
-          >
-            {options.map((o) => (
-              <button
-                type="button"
-                key={o.value}
-                onClick={() => {
-                  onChange(o.value);
-                  setOpen(false);
-                }}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded px-2 py-1.5 text-left font-medium hover:bg-slate-50",
-                  TX.dense,
-                  o.value === value ? "text-slate-900" : "text-slate-600"
-                )}
-              >
-                <span
-                  className={cn("h-1.5 w-1.5 shrink-0 rounded-full", o.dot)}
-                />
-                {o.label}
-                {o.value === value && (
-                  <Check size={ICON.sm} className="ml-auto text-slate-400" />
-                )}
-              </button>
-            ))}
-          </div>,
-          document.body
-        )}
-    </div>
+    <select aria-label={label} value={value} disabled={disabled}
+      onChange={event => onChange(event.target.value as T)}
+      className={cn("h-9 w-full min-w-0 rounded-[var(--radius-control)] px-1 font-medium focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50",
+        TX.dense, options.find(o => o.value === value)?.tone)}>
+      {options.map(o => <option className="bg-white text-slate-900" key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
   );
 }
 
@@ -1173,7 +1094,7 @@ function LeadDrawer({
 }: {
   lead: CrmLead;
   onClose: () => void;
-  onAddNote: (leadId: number, note: string) => Promise<void>;
+  onAddNote: (leadId: number, note: string) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1298,8 +1219,8 @@ function LeadDrawer({
             onClick={async () => {
               if (!draft.trim()) return;
               setSaving(true);
-              await onAddNote(lead.id, draft.trim());
-              setDraft("");
+              if (await onAddNote(lead.id, draft.trim())) setDraft("");
+              else window.alert("Could not save. Your draft has been kept.");
               setSaving(false);
             }}
             disabled={!draft.trim() || saving}
@@ -3863,7 +3784,6 @@ export default function CrmLeadsDashboard() {
   const [error, setError] = useState<string | null>(null);
 
   const [stats, setStats] = useState<DashboardStats>({
-    totalLeads: 0,
     newLeads: 0,
     contactedToday: 0,
     followupsToday: 0,
@@ -3944,7 +3864,7 @@ export default function CrmLeadsDashboard() {
     }
   }, []);
 
-  // Auto-remove duplicate CRM leads already present in enrollments_v2 or physical_leads for the same syllabus/course
+  // Apply identical restrictions to page rows and each KPI count.
   const applySharedFilters = useCallback(
     <
       T extends {
@@ -4044,8 +3964,9 @@ export default function CrmLeadsDashboard() {
       .select(deskFields.crm_leads, {
         count: "exact",
       })
-      .order("created_at", {
+      .order("last_contacted_at", {
         ascending: sortDir === "asc",
+        nullsFirst: sortDir === "asc",
       })
       .range(from, to)
       .abortSignal(controller.signal);
@@ -4105,7 +4026,6 @@ export default function CrmLeadsDashboard() {
     const todayStr = todayInputValue();
     try {
       const [
-        totalRes,
         newLeadsRes,
         contactedRes,
         followupsRes,
@@ -4113,7 +4033,6 @@ export default function CrmLeadsDashboard() {
         enrolledRes,
         highPriorityRes,
       ] = await Promise.all([
-        buildFilteredCountQuery(false, controller.signal),
         buildFilteredCountQuery(true, controller.signal).eq("lead_status", "new"),
         buildFilteredCountQuery(true, controller.signal).gte("last_contacted_at", startToday),
         buildFilteredCountQuery(true, controller.signal).eq("follow_up_date", todayStr),
@@ -4125,7 +4044,6 @@ export default function CrmLeadsDashboard() {
       ]);
       if (controller.signal.aborted || seq !== statsSeqRef.current) return;
       setStats({
-        totalLeads: totalRes.count ?? 0,
         newLeads: newLeadsRes.count ?? 0,
         contactedToday: contactedRes.count ?? 0,
         followupsToday: followupsRes.count ?? 0,
@@ -4217,168 +4135,50 @@ export default function CrmLeadsDashboard() {
   }, [courses]);
 
   // Mutations
-  const updateLeadStatus = async (id: number, lead_status: LeadStatus) => {
-    const prev = leads;
-    setLeads((cur) =>
-      cur.map((l) => (l.id === id ? { ...l, lead_status } : l))
-    );
+  const [saveError, setSaveError] = useState("");
+  const savingRows = useRef(new Set<number>());
+  // Commit only the changed row after acknowledgement. A failure must never
+  // roll back a successful edit made on another row while this was in flight.
+  const saveLead = async (id: number, change: Partial<CrmLead>, payload: object = change) => {
+    if (savingRows.current.has(id)) return false;
+    savingRows.current.add(id);
     markPending(id, true);
-    const { error } = await supabase
-      .from("crm_leads")
-      .update({ lead_status })
-      .eq("id", id);
-    markPending(id, false);
-    if (error) {
-      setLeads(prev);
-      return;
+    setSaveError("");
+    try {
+      const { error } = await supabase.from("crm_leads").update(payload).eq("id", id);
+      if (error) throw error;
+      setLeads(cur => cur.map(row => row.id === id ? { ...row, ...change } : row));
+      flash(id);
+      void fetchStats();
+      return true;
+    } catch {
+      setSaveError("Could not save the change. The previous value was kept. Check for a duplicate course assignment or retry.");
+      return false;
+    } finally {
+      savingRows.current.delete(id);
+      markPending(id, false);
     }
-    flash(id);
-    fetchStats();
   };
 
-  const updateLeadPriority = async (id: number, priority: Priority) => {
-    const prev = leads;
-    setLeads((cur) => cur.map((l) => (l.id === id ? { ...l, priority } : l)));
-    markPending(id, true);
-    const { error } = await supabase
-      .from("crm_leads")
-      .update({ priority })
-      .eq("id", id);
-    markPending(id, false);
-    if (error) {
-      setLeads(prev);
-      return;
-    }
-    flash(id);
-  };
-
-  const updateLearningMode = async (
-    id: number,
-    learning_mode: LearningMode
-  ) => {
-    const prev = leads;
-    setLeads((cur) =>
-      cur.map((l) => (l.id === id ? { ...l, learning_mode } : l))
-    );
-    markPending(id, true);
-    const { error } = await supabase
-      .from("crm_leads")
-      .update({ learning_mode })
-      .eq("id", id);
-    markPending(id, false);
-    if (error) {
-      setLeads(prev);
-      return;
-    }
-    flash(id);
-  };
-
-  const updateFollowUpDate = async (id: number, dateValue: string) => {
-    const follow_up_date = dateValue === "" ? null : dateValue;
-    const prev = leads;
-    setLeads((cur) =>
-      cur.map((l) => (l.id === id ? { ...l, follow_up_date } : l))
-    );
-    markPending(id, true);
-    const { error } = await supabase
-      .from("crm_leads")
-      .update({ follow_up_date })
-      .eq("id", id);
-    markPending(id, false);
-    if (error) {
-      setLeads(prev);
-      return;
-    }
-    flash(id);
-    fetchStats();
-  };
-
-  const updateInterestedCourses = async (id: number, ids: number[]) => {
-    const prev = leads;
-    setLeads((cur) =>
-      cur.map((l) =>
-        l.id === id ? { ...l, interested_course_ids: ids } : l
-      )
-    );
-    markPending(id, true);
-    const { error } = await supabase
-      .from("crm_leads")
-      .update({ interested_course_ids: ids })
-      .eq("id", id);
-    markPending(id, false);
-    if (error) {
-      setLeads(prev);
-      return;
-    }
-    flash(id);
-  };
-
-  const addCallNote = async (id: number, note: string) => {
-    const lead = leads.find((l) => l.id === id);
-    if (!lead) return;
-    const newNote: CallNote = {
-      id: crypto.randomUUID(),
-      note,
-      created_at: new Date().toISOString(),
-    };
-    const nextNotes = [...(lead.call_notes ?? []), newNote];
-    const prev = leads;
-    setLeads((cur) =>
-      cur.map((l) => (l.id === id ? { ...l, call_notes: nextNotes } : l))
-    );
-    const { error } = await supabase
-      .from("crm_leads")
-      .update({ call_note: newNote, contacted: false })
-      .eq("id", id);
-    if (error) setLeads(prev);
+  const addCallNote = async (id: number, note: string, contacted = false) => {
+    const lead = leads.find(row => row.id === id);
+    if (!lead) return false;
+    const addition = { id: crypto.randomUUID(), note, created_at: new Date().toISOString() };
+    return saveLead(id, {
+      call_notes: [...(lead.call_notes ?? []), addition],
+      ...(contacted ? {
+        last_contacted_at: addition.created_at,
+        lead_status: lead.lead_status === "new" ? "contacted" as const : lead.lead_status,
+      } : {}),
+    }, { call_note: addition, contacted });
   };
 
   const updateCallDraft = (id: number, value: string) =>
-    setCallDrafts((prev) => ({ ...prev, [id]: value }));
+    setCallDrafts(prev => ({ ...prev, [id]: value }));
 
   const submitCallLog = async (id: number) => {
-    const note = (callDrafts[id] ?? "").trim();
-    if (!note) return;
-    const lead = leads.find((l) => l.id === id);
-    if (!lead) return;
-    const newNote: CallNote = {
-      id: crypto.randomUUID(),
-      note,
-      created_at: new Date().toISOString(),
-    };
-    const nextNotes = [...(lead.call_notes ?? []), newNote];
-    const now = new Date().toISOString();
-    const shouldMarkContacted = (lead.lead_status ?? "new") === "new";
-    const nextStatus: LeadStatus = shouldMarkContacted
-      ? "contacted"
-      : lead.lead_status ?? "new";
-    const prev = leads;
-    setLeads((cur) =>
-      cur.map((l) =>
-        l.id === id
-          ? {
-              ...l,
-              call_notes: nextNotes,
-              last_contacted_at: now,
-              lead_status: nextStatus,
-            }
-          : l
-      )
-    );
-    setCallDrafts((d) => ({ ...d, [id]: "" }));
-    markPending(id, true);
-    const updatePayload = { call_note: newNote, contacted: true };
-    const { error } = await supabase
-      .from("crm_leads")
-      .update(updatePayload)
-      .eq("id", id);
-    markPending(id, false);
-    if (error) {
-      setLeads(prev);
-      return;
-    }
-    flash(id);
-    fetchStats();
+    const note = callDrafts[id]?.trim();
+    if (note && await addCallNote(id, note, true)) updateCallDraft(id, "");
   };
 
   const handleCopyPhone = (e: React.MouseEvent, raw: string | null) => {
@@ -4672,20 +4472,6 @@ export default function CrmLeadsDashboard() {
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
             <KpiCard
-              label={activeFilterCount > 0 ? "Matching filters" : "Total leads"}
-              value={stats.totalLeads}
-              icon={<Users size={ICON.md} />}
-              accent="#93C5FD"
-              onClick={
-                activeView === "admissions"
-                  ? () => setActiveView("crm")
-                  : quickFilter
-                  ? () => setQuickFilter(null)
-                  : undefined
-              }
-              active={activeView === "crm" && !quickFilter}
-            />
-            <KpiCard
               label="New Leads"
               value={stats.newLeads}
               icon={<UserPlus size={ICON.md} />}
@@ -4698,7 +4484,7 @@ export default function CrmLeadsDashboard() {
             />
             <KpiCard
               label="Courses"
-              value={courses.length}
+              value={courses.filter(c => activeCourseIds.has(c.id)).length}
               icon={<BookOpen size={ICON.md} />}
               accent="#A78BFA"
               onClick={() => setShowCoursesModal(true)}
@@ -4876,8 +4662,8 @@ export default function CrmLeadsDashboard() {
                       courses={courses}
                       activeCourseIds={activeCourseIds}
                       selected={courseFilter}
-                      onChange={setCourseFilter}
-                      placeholder="All courses"
+                      onChange={ids => { setCourseFilter(ids); setPage(1); }}
+                      placeholder="All Courses"
                     />
                   </div>
                   <PillSelect
@@ -4985,6 +4771,7 @@ export default function CrmLeadsDashboard() {
                   </button>
 
                   <button
+                    title={sortDir === "asc" ? "Oldest first, never contacted first" : "Newest first, never contacted last"}
                     onClick={() =>
                       setSortDir((d) => (d === "asc" ? "desc" : "asc"))
                     }
@@ -4995,7 +4782,7 @@ export default function CrmLeadsDashboard() {
                     ) : (
                       <ArrowUp size={ICON.sm} />
                     )}{" "}
-                    Created date
+                    Last Contacted
                   </button>
 
                   {quickFilter && (
@@ -5071,6 +4858,7 @@ export default function CrmLeadsDashboard() {
 
             <div className="mx-auto w-full max-w-[1500px] px-4 sm:px-6 py-5 sm:py-6">
               <div className="overflow-hidden rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_28px_-16px_rgba(15,23,42,0.15)]">
+                {saveError && <p role="alert" className="bg-rose-50 p-3 text-sm text-rose-800">{saveError}</p>}
                 {error && (
                   <div
                     role="alert"
@@ -5239,20 +5027,20 @@ export default function CrmLeadsDashboard() {
                                       </button>
                                     </div>
                                     <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
-                                      {lead.name && (
-                                        <button
-                                          onClick={() =>
-                                            setDrawerLeadId(lead.id)
-                                          }
-                                          title="Open lead timeline"
-                                          className={cn(
-                                            TX.micro,
-                                            "truncate italic text-slate-400 transition-colors duration-150 hover:text-slate-600"
-                                          )}
-                                        >
-                                          {lead.name}
-                                        </button>
-                                      )}
+                                      <input key={lead.name ?? ""} aria-label="Lead name" placeholder="Add name"
+                                        type="text" maxLength={150} defaultValue={lead.name ?? ""} disabled={isPending}
+                                        className="w-full min-w-0 rounded border border-slate-200 px-2 py-1 text-xs focus-visible:ring-2 focus-visible:ring-blue-600"
+                                        onKeyDown={e => {
+                                          if (e.key === "Escape") e.currentTarget.value = lead.name ?? "";
+                                          if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+                                        }}
+                                        onBlur={async e => {
+                                          const input = e.currentTarget;
+                                          const name = input.value.trim() || null;
+                                          input.value = name ?? "";
+                                          if (name !== lead.name && !await saveLead(lead.id, { name })) input.value = lead.name ?? "";
+                                        }} />
+                                      <span role="status" className="text-[11px] text-slate-600">{isPending ? "Saving…" : isFlashed ? "Saved" : ""}</span>
                                       {lead.payment_status && (
                                         <span
                                           className={cn(
@@ -5268,12 +5056,18 @@ export default function CrmLeadsDashboard() {
                                   </div>
                                 </td>
                                 <td className="px-2 py-2.5 align-middle">
+                                  <select aria-label="Primary course" value={lead.course_id ?? ""} disabled={isPending}
+                                    className="mb-1 h-8 w-full rounded border border-slate-200 bg-white px-1 text-xs focus-visible:ring-2 focus-visible:ring-blue-600"
+                                    onChange={e => saveLead(lead.id, { course_id: Number(e.target.value) })}>
+                                    {courses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                                  </select>
                                   <CourseMultiSelect
+                                    disabled={isPending}
                                     courses={courses}
                                     activeCourseIds={activeCourseIds}
                                     selected={interestedIds}
                                     onChange={(ids) =>
-                                      updateInterestedCourses(lead.id, ids)
+                                      saveLead(lead.id, { interested_course_ids: ids })
                                     }
                                     placeholder="Select courses…"
                                     addNewToFront
@@ -5349,29 +5143,29 @@ export default function CrmLeadsDashboard() {
                                   </button>
                                 </td>
                                 <td className="px-2 py-2.5 align-middle">
-                                  <ChipSelect
+                                  <ChipSelect label="Lead status"
                                     value={safeStatus}
                                     options={STATUS_META}
-                                    onChange={(v) => updateLeadStatus(lead.id, v)}
+                                    onChange={(v) => saveLead(lead.id, { lead_status: v })}
                                     disabled={isPending}
                                   />
                                 </td>
                                 <td className="px-2 py-2.5 align-middle">
-                                  <ChipSelect
+                                  <ChipSelect label="Lead priority"
                                     value={safePriority}
                                     options={PRIORITY_META}
                                     onChange={(v) =>
-                                      updateLeadPriority(lead.id, v)
+                                      saveLead(lead.id, { priority: v })
                                     }
                                     disabled={isPending}
                                   />
                                 </td>
                                 <td className="px-2 py-2.5 align-middle">
-                                  <ChipSelect
+                                  <ChipSelect label="Learning mode"
                                     value={lead.learning_mode ?? "online"}
                                     options={MODE_META}
                                     onChange={(v) =>
-                                      updateLearningMode(lead.id, v)
+                                      saveLead(lead.id, { learning_mode: v })
                                     }
                                     disabled={isPending}
                                   />
@@ -5384,10 +5178,7 @@ export default function CrmLeadsDashboard() {
                                         lead.follow_up_date
                                       )}
                                       onChange={(e) =>
-                                        updateFollowUpDate(
-                                          lead.id,
-                                          e.target.value
-                                        )
+                                        saveLead(lead.id, { follow_up_date: e.target.value || null })
                                       }
                                       disabled={isPending}
                                       className={cn(
@@ -5402,7 +5193,7 @@ export default function CrmLeadsDashboard() {
                                       <button
                                         type="button"
                                         onClick={() =>
-                                          updateFollowUpDate(lead.id, "")
+                                          saveLead(lead.id, { follow_up_date: null })
                                         }
                                         disabled={isPending}
                                         title="Clear follow-up date"
@@ -5591,7 +5382,7 @@ export default function CrmLeadsDashboard() {
       <AnimatePresence>
         {showCoursesModal && (
           <CoursesModal
-            courses={courses}
+            courses={courses.filter(c => activeCourseIds.has(c.id))}
             onClose={() => setShowCoursesModal(false)}
           />
         )}

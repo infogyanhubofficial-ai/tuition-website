@@ -88,6 +88,7 @@ interface Review {
   testimonial: string | null;
   would_recommend: string | null;
   status: ReviewStatus | null;
+  private_feedback?: boolean;
   syllabus_id: number | null;
   tutor_id: number | null;
   syllabus: JoinedRef | null;
@@ -1055,6 +1056,7 @@ function ReviewFormModal({
                   <button
                     key={s}
                     type="button"
+                    disabled={!!initialReview?.private_feedback && s === "approved"}
                     onClick={() => set("status", s)}
                     className={`flex-1 rounded-xl border px-2 py-2.5 text-xs font-bold capitalize transition-colors ${
                       form.status === s
@@ -1269,6 +1271,7 @@ function ReviewsManager({
   };
 
   async function updateStatus(id: string, status: ReviewStatus) {
+    if (status === "approved" && reviews.find(r => r.id === id)?.private_feedback) return;
     setUpdatingId(id);
     const previous = reviews;
 
@@ -1328,6 +1331,10 @@ function ReviewsManager({
   }
 
   async function bulkUpdateStatus(status: ReviewStatus) {
+    if (status === "approved" && reviews.some(r => selectedIds.has(r.id) && r.private_feedback)) {
+      setError("Deselect private feedback before approving public reviews.");
+      return;
+    }
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
     const previous = reviews;
@@ -1881,7 +1888,8 @@ function ReviewsManager({
                           className="flex items-center gap-1.5"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {status !== "approved" && (
+                          {r.private_feedback && <span className="rounded bg-slate-100 p-1 text-xs font-bold text-[#12326B]">Private</span>}
+                          {!r.private_feedback && status !== "approved" && (
                             <button
                               type="button"
                               disabled={updatingId === r.id}
@@ -2067,7 +2075,7 @@ function ReviewsManager({
                           <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
-                              disabled={updatingId === r.id || status === "approved"}
+                              disabled={r.private_feedback || updatingId === r.id || status === "approved"}
                               onClick={() => updateStatus(r.id, "approved")}
                               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#047857] px-4 py-2 text-xs font-bold text-white shadow-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
                             >

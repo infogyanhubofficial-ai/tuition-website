@@ -1,4 +1,5 @@
 "use client";
+import NumberTools from "./NumberTools";
 import CommissionDashboard from "@/components/CommissionDashboard";
 import { deskSummary } from "@/lib/desk-notes";
 
@@ -17,7 +18,6 @@ import {
   CalendarDays,
   Check,
   Copy,
-  Download,
   FileText,
   Flame,
   GraduationCap,
@@ -384,10 +384,10 @@ function getRangeBounds(preset: RangePreset) {
   }
 
   const startMs = new Date(`${start}T00:00:00+05:45`).getTime();
-  const endMs = new Date(`${end}T23:59:59+05:45`).getTime();
-  const span = Math.max(86400000, endMs - startMs + 1000);
-  const prevEndMs = startMs - 1000;
-  const prevStartMs = prevEndMs - span + 1000;
+  const endMs = new Date(`${end}T23:59:59.999+05:45`).getTime();
+  const span = Math.max(86400000, endMs - startMs + 1);
+  const prevEndMs = startMs - 1;
+  const prevStartMs = prevEndMs - span + 1;
 
   return { isAll: false, start, end, startMs, endMs, prevStartMs, prevEndMs };
 }
@@ -1360,20 +1360,18 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
 
   const fetchCourses = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from("syllabi_v2")
-        .select("id, name")
-        .order("name", { ascending: true })
-        .order("id");
-      if (!error && Array.isArray(data)) {
-        setCourses(data as SyllabusRef[]);
-      }
+      const { data } = await fetchPages(() => supabase.from("syllabi_v2")
+        .select("id, name").order("name", { ascending: true }).order("id"));
+      setCourses(data as SyllabusRef[]);
     } catch {
-      // Non-fatal; retried on manual refresh
+      pushToast("error", "Could not load courses", "Refresh the CRM to try again.");
     }
-  }, [supabase]);
+  }, [supabase, fetchPages, pushToast]);
 
+  const queryVersion = useRef(0);
+  const [moderationRows, setModerationRows] = useState<CrmLead[]>([]);
   const fetchLeads = useCallback(async () => {
+    const version = ++queryVersion.current;
     setLoading(true);
     try {
       const activeBounds = getRangeBounds(rangePreset);
@@ -1382,33 +1380,36 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         let q = supabase
           .from("crm_leads")
           .select(CRM_SELECT_FIELDS)
+          .is("deleted_at", null)
           .order("created_at", { ascending: false })
           .order("id", { ascending: false });
 
         if (safeTerm) {
-          // Historical search across all records when user explicitly searches
           q = q.or(`name.ilike.*${safeTerm}*,phone_number.ilike.*${safeTerm}*`);
-        } else if (!activeBounds.isAll) {
-          // Exact Asia/Kathmandu day boundaries on created_at
-          const startIso = new Date(activeBounds.startMs).toISOString();
-          const endIso = new Date(activeBounds.endMs + 999).toISOString();
-          q = q.gte("created_at", startIso).lte("created_at", endIso);
+        }
+        if (!activeBounds.isAll) {
+          // Include older leads with calls, edits or follow-ups in the selected
+          // period and retain the previous period for the comparison cards.
+          const since = new Date(activeBounds.prevStartMs).toISOString();
+          q = q.or(`created_at.gte.${since},updated_at.gte.${since},last_contacted_at.gte.${since},follow_up_date.gte.${activeBounds.start}`);
         }
         return q;
       });
-      setLeads(result.data as CrmLead[]);
+      if (version === queryVersion.current) setLeads(result.data as CrmLead[]);
     } catch (err: any) {
       pushToast("error", "Lead load failed", err?.message);
     } finally {
-      setLoading(false);
+      if (version === queryVersion.current) setLoading(false);
     }
   }, [supabase, fetchPages, rangePreset, debouncedSearch, pushToast]);
 
   const fetchModeration = useCallback(async () => {
     setModerationLoading(true);
     try {
-      const ordRes = await fetchPages(() =>
-        supabase
+      const [allRows, ordRes] = await Promise.all([
+        fetchPages(() => supabase.from("crm_leads").select(CRM_SELECT_FIELDS).is("deleted_at", null).order("id")),
+        fetchPages(() =>
+          supabase
           .from("orders_v2")
           .select(
             "id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, pending_amount, notes, created_at, updated_at, enrollment_id, leads_id, desk_review_events(id,activity,changes)"
@@ -1420,7 +1421,9 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           )
           .order("created_at", { ascending: false })
           .order("id")
-      );
+        ),
+      ]);
+      setModerationRows(allRows.data as CrmLead[]);
 
       // Keep ALL unresolved moderation requests regardless of age; fetch ONLY their linked bookings
       const candidateOrders = ((ordRes.data || []) as OrderRow[]).filter(
@@ -1442,30 +1445,26 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         )
       );
 
+      // Bound the number of UUIDs in each request to avoid URL and row limits.
+      async function linkedRows(ids: string[], table: string, fields: string) {
+        const rows = [];
+        for (let i = 0; i < ids.length; i += 80) {
+          const { data, error } = await supabase.from(table).select(fields)
+            .eq("deleted", false).in("id", ids.slice(i, i + 80));
+          if (error) throw error;
+          rows.push(...data);
+        }
+        return { data: rows };
+      }
       const [enrRes, physRes, batchesRes, physicalCoursesRes] = await Promise.all([
-        enrIds.length > 0
-          ? supabase
-              .from("enrollments_v2")
-              .select("id, full_name, email, whatsapp_number, is_confirmed, batch_id, course_batches_v2(id, syllabus_id, batch_no)")
-              .eq("deleted", false)
-              .in("id", enrIds)
-          : Promise.resolve({ data: [], error: null }),
-        physIds.length > 0
-          ? supabase
-              .from("physical_leads")
-              .select("id, full_name, email, phone, batch_no, course_id, is_confirmed, status, discount_price, booking_amount")
-              .eq("deleted", false)
-              .in("id", physIds)
-          : Promise.resolve({ data: [], error: null }),
-        enrIds.length > 0
-          ? supabase
-              .from("course_batches_v2")
-              .select("id, syllabus_id, batch_no")
-              .order("id")
-          : Promise.resolve({ data: [], error: null }),
-        physIds.length > 0
-          ? supabase.from("physicalcourses").select("id,batch_no").order("id")
-          : Promise.resolve({ data: [], error: null }),
+        linkedRows(enrIds, "enrollments_v2",
+          "id, full_name, email, whatsapp_number, is_confirmed, batch_id, course_batches_v2(id, syllabus_id, batch_no)"),
+        linkedRows(physIds, "physical_leads",
+          "id, full_name, email, phone, batch_no, course_id, course_code, is_confirmed, status, discount_price, booking_amount"),
+        enrIds.length ? fetchPages(() => supabase.from("course_batches_v2")
+          .select("id, syllabus_id, batch_no").order("id")) : { data: [] },
+        physIds.length ? fetchPages(() => supabase.from("physicalcourses")
+          .select("id,batch_no").order("id")) : { data: [] },
       ]);
 
       const enrById = new Map<
@@ -1587,6 +1586,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           supabase
             .from("crm_leads")
             .select("id,name,phone_number,course_id,interested_course_ids,lead_status,created_at")
+            .is("deleted_at", null)
             .order("id", { ascending: false })
         ),
         fetchPages(() =>
@@ -1677,6 +1677,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   }, [supabase, fetchPages, courses, pushToast]);
 
   const fetchAll = useCallback(async () => {
+    void fetchCourses();
     if (activeTab === "moderation") {
       await fetchModeration();
     } else if (activeTab === "duplicates") {
@@ -1684,14 +1685,14 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     } else {
       await fetchLeads();
     }
-  }, [activeTab, fetchLeads, fetchModeration, fetchDuplicates]);
+  }, [activeTab, fetchCourses, fetchLeads, fetchModeration, fetchDuplicates]);
 
   // 1. Load courses once on mount
   useEffect(() => {
     void fetchCourses();
   }, [fetchCourses]);
 
-  // 2. Load leads for active date range (defaults to today in Nepal time) or explicit historical search
+  // 2. Search within the activity window, including All Time.
   useEffect(() => {
     void fetchLeads();
   }, [fetchLeads]);
@@ -1750,7 +1751,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   }, [leads, courseFilter, statusFilter]);
 
   const rangedLeads = useMemo(() => {
-    if (bounds.isAll || debouncedSearch) return courseStatusLeads;
+    if (bounds.isAll) return courseStatusLeads;
     return courseStatusLeads.filter((l) => {
       const hasNoteInRange = (l.call_notes || []).some((n) =>
         inRange(n.created_at)
@@ -1759,7 +1760,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         hasNoteInRange || inRange(l.updated_at) || inRange(l.created_at)
       );
     });
-  }, [courseStatusLeads, bounds.isAll, debouncedSearch, inRange]);
+  }, [courseStatusLeads, bounds.isAll, inRange]);
 
   const kpi = useMemo(() => {
     const todayStr = ktmDateStr(new Date());
@@ -1925,7 +1926,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   );
 
   const moderationLeads = useMemo(() => {
-    return rangedLeads
+    return moderationRows
       .filter((l) => {
         if (modStatus !== "all" && (l.lead_status || "new") !== modStatus)
           return false;
@@ -1942,7 +1943,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         return true;
       })
       .sort((a, b) => lastLogTimestamp(b) - lastLogTimestamp(a));
-  }, [rangedLeads, modStatus, modPriority, modCourse]);
+  }, [moderationRows, modStatus, modPriority, modCourse]);
 
   const handleResolveChangeRequest = async (
     req: ParsedChangeRequest,
@@ -2129,59 +2130,6 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     }
   };
 
-  const handleExportCsv = () => {
-    const headers = [
-      "Phone",
-      "Name",
-      "Course(s)",
-      "Status",
-      "Priority",
-      "Follow-up (BS)",
-      "Last Contacted (BS)",
-      "Notes in Selected Range",
-    ];
-    const rows = rangedLeads.map((l) => {
-      const cNames = Array.from(
-        new Set([
-          ...(l.course_id ? [l.course_id] : []),
-          ...(l.interested_course_ids || []),
-        ])
-      )
-        .map((id) => courseMap.get(id) || `#${id}`)
-        .join(" | ");
-      const rangeNotes = (l.call_notes || [])
-        .filter((n) => inRange(n.created_at))
-        .map((n) => `[${formatBsDateTime(n.created_at)}] ${n.note}`)
-        .join(" | ");
-      return [
-        l.phone_number || "",
-        l.name || "",
-        cNames,
-        l.lead_status || "new",
-        l.priority || "normal",
-        l.follow_up_date ? formatBsDate(l.follow_up_date) : "",
-        formatBsDateTime(l.last_contacted_at),
-        rangeNotes,
-      ].map(safeCsvCell);
-    });
-
-    const csv =
-      "\uFEFF" +
-      [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `gyanhub-crm-${rangePreset}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    pushToast(
-      "success",
-      "Filtered CSV Exported",
-      `${rangedLeads.length} rows downloaded`
-    );
-  };
-
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -2193,15 +2141,12 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         title="CRM Admin Dashboard"
         subtitle="Nepali calendar analytics, contacted status, requests & duplicates."
         action={
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#12326B] hover:bg-[#0C2350] min-h-[44px] px-3.5 py-2 text-xs font-bold text-white shadow-2xs"
-            >
-              <Download size={14} className="text-[#F26B1D]" />
-              <span>Export ({rangedLeads.length})</span>
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <NumberTools courses={courses} refresh={() => {
+              setModerationLoaded(false);
+              setDuplicatesLoaded(false);
+              void fetchLeads();
+            }} />
             <button
               type="button"
               onClick={fetchAll}
@@ -2271,6 +2216,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
             >
               <option value="all">All Statuses</option>
               <option value="new">New</option>
+              <option value="old">Old</option>
               <option value="contacted">Contacted</option>
               <option value="follow_up">Follow-up</option>
               <option value="interested">Interested</option>
@@ -2281,7 +2227,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
 
           <div className="min-w-0">
             <label htmlFor="crm-search-input" className="block text-[11px] font-bold text-[#5B6472] mb-1">
-              Search all history (name or phone)
+              Search by name or phone
             </label>
             <input
               id="crm-search-input"
@@ -2298,7 +2244,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             {debouncedSearch ? (
               <span className="inline-flex items-center rounded-md bg-[#FFF4EB] border border-[#F5C29B] px-2.5 py-1 text-xs font-bold text-[#B44209] break-words">
-                Search scope: All history for &ldquo;{debouncedSearch}&rdquo; (overrides date range)
+                Search for &ldquo;{debouncedSearch}&rdquo; within the selected period
               </span>
             ) : (
               <span className="inline-flex items-center rounded-md bg-[#EEF4FD] border border-[#C8D7F5] px-2.5 py-1 text-xs font-semibold text-[#12326B] tabular-nums">
@@ -2589,7 +2535,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                   Status &amp; Priority Leads ({moderationLeads.length})
                 </h3>
                 <p className="text-[11px] sm:text-xs text-[#5A6A85]">
-                  Filter by status, priority, and course in selected range.
+                  All dates · Use the filters here to narrow this list.
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full lg:w-auto min-w-0">
@@ -2606,6 +2552,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                   <option value="enrolled">Enrolled</option>
                   <option value="not_interested">Not Interested</option>
                   <option value="new">New</option>
+              <option value="old">Old</option>
                 </select>
                 <select
                   aria-label="Filter moderation leads by priority"
@@ -2707,7 +2654,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
               })}
               {moderationLeads.length === 0 && (
                 <p className="text-xs text-[#5A6A85] py-8 text-center">
-                  No leads match these filters in the selected range.
+                  No leads match these moderation filters.
                 </p>
               )}
             </div>

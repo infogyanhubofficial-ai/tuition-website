@@ -120,6 +120,10 @@ function validChange(row: Record<string, unknown>) {
   if (Object.keys(row).length !== 1) return false;
   const [key, value] = Object.entries(row)[0];
   switch (key) {
+    case "name":
+      return value === null || (isText(value, 150) && !!value.trim());
+    case "course_id":
+      return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2147483647;
     case "priority":
       return typeof value === "string" && priorities.includes(value);
     case "learning_mode":
@@ -148,6 +152,7 @@ async function fetchCrmDefaultCutoff(
 ): Promise<{ created_at: string; id: number; fullCount: number } | null> {
   const cutoffUrl = new URL("/rest/v1/crm_leads", supabaseUrl);
   cutoffUrl.searchParams.set("select", "id,created_at");
+  cutoffUrl.searchParams.set("deleted_at", "is.null");
   cutoffUrl.searchParams.set("order", "created_at.desc,id.desc");
   cutoffUrl.searchParams.set("offset", String(DEFAULT_CRM_LEAD_LIMIT - 1));
   cutoffUrl.searchParams.set("limit", "1");
@@ -168,7 +173,9 @@ async function fetchCrmDefaultCutoff(
       Prefer: "count=exact",
     },
   });
-  if (!res.ok) return null;
+  // PostgREST returns 416 for a valid offset past the last eligible row.
+  if (res.status === 416 && Number(res.headers.get("content-range")?.split("/")[1]) < DEFAULT_CRM_LEAD_LIMIT) return null;
+  if (!res.ok) throw new Error("CRM window unavailable");
   const range = res.headers.get("content-range") ?? "";
   const totalStr = range.split("/")[1];
   const fullCount = totalStr && /^\d+$/.test(totalStr) ? Number(totalStr) : 0;
@@ -261,6 +268,13 @@ async function handle(
             : new NextResponse(null, { status: 204, headers });
         }
         if (!validChange(row)) return fail(403, "Invalid change");
+        if (Array.isArray(row.interested_course_ids) && row.interested_course_ids.length) {
+          const ids = [...new Set(row.interested_course_ids)];
+          const { count, error } = await registryDatabase().from("syllabi_v2")
+            .select("id", { head: true, count: "exact" }).in("id", ids);
+          if (error || count !== ids.length) return fail(400, "Unknown course");
+          row.interested_course_ids = ids;
+        }
         body = JSON.stringify(row);
       }
     }
@@ -269,6 +283,8 @@ async function handle(
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const url = new URL("/rest/v1/" + table, supabaseUrl);
     const forwardParams = new URLSearchParams(q);
+    if (table === "crm_leads") forwardParams.set("deleted_at", "is.null");
+    if (!read) forwardParams.set("select", "id");
     let crmFullCount: number | null = null;
     if (applyCrmDefaultWindow) {
       const excludePaid = q
@@ -317,11 +333,14 @@ async function handle(
         Authorization: "Bearer " + key,
         Accept: "application/json",
         "Content-Type": "application/json",
-        Prefer: read ? "count=exact" : "return=minimal",
+        Prefer: read ? "count=exact" : "return=representation",
       },
     });
     if (!res.ok) return fail(res.status >= 500 ? 503 : 400, "Request failed");
-    if (!read) return new NextResponse(null, { status: 204, headers });
+    if (!read) {
+      if ((await res.json()).length !== 1) return fail(409, "Lead unavailable");
+      return new NextResponse(null, { status: 204, headers });
+    }
     if (
       method === "GET" &&
       res.headers.get("content-type")?.split(";")[0] !== "application/json"

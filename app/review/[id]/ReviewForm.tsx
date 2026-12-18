@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import WorkflowDialog from '@/components/ui/WorkflowDialog';
 import confetti from 'canvas-confetti';
 import { CourseIllustration } from '@/components/ui/CourseIllustration';
 import {
@@ -15,8 +16,6 @@ import {
   ThumbsUp,
   HelpCircle,
   ThumbsDown,
-  Quote,
-  ChevronDown,
   GraduationCap,
   Clock,
   Lock,
@@ -25,7 +24,7 @@ import {
 
 interface ReviewFormProps {
   syllabusId: string;
-  initialAuthUser: { name: string | null; email: string | null } | null;
+  initialAuthUser: boolean;
 }
 
 type CourseReviewState = {
@@ -36,9 +35,6 @@ type CourseReviewState = {
   materialsRating: number;
   likedMost: string;
   improvements: string;
-  testimonial: string;
-  name: string;
-  email: string;
   recommend: string;
 };
 
@@ -80,7 +76,7 @@ function HeroStarRating({
   const [hovered, setHovered] = useState(0);
   const display = hovered || value;
   return (
-    <fieldset className="p-5 sm:p-6 mb-5 bg-[#EEF4FD] border border-[#DCE3ED] rounded-xl">
+    <fieldset aria-label="Overall course rating (required)" className="p-5 sm:p-6 mb-5 bg-[#EEF4FD] border border-[#DCE3ED] rounded-xl">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
         <legend className="text-base font-bold text-[#111827]">{label}</legend>
         <span className="text-sm font-semibold text-[#12326B] min-w-[130px] sm:text-right">
@@ -189,13 +185,21 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
     materialsRating: 0,
     likedMost: '',
     improvements: '',
-    testimonial: '',
-    name: '',
-    email: '',
     recommend: '',
   });
 
-  const [showTestimonial, setShowTestimonial] = useState(false);
+  const [anonymous, setAnonymous] = useState(false);
+  const [ratingError, setRatingError] = useState(false);
+  const choiceKey = 'anonymous_review_' + syllabusId;
+  const requestId = useRef('');
+  const submitting = useRef(false);
+  const chooseAnonymous = () => {
+    setAnonymous(true);
+    try { sessionStorage.setItem(choiceKey, 'yes'); } catch {}
+  };
+  useEffect(() => {
+    try { setAnonymous(!initialAuthUser && sessionStorage.getItem(choiceKey) === 'yes'); } catch {}
+  }, [choiceKey, initialAuthUser]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusNotice, setStatusNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -210,18 +214,21 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
   // Hydration & Auto-save
   useEffect(() => {
     setMounted(true);
-    const savedDraft = localStorage.getItem(`draft_review_${syllabusId}`);
-    if (savedDraft) {
-      try {
-        setFormData(JSON.parse(savedDraft));
-      } catch {}
-    }
+    try {
+      const savedDraft = localStorage.getItem(`draft_review_${syllabusId}`);
+      if (savedDraft) {
+        const draft = JSON.parse(savedDraft);
+        // Retain only fields still shown on this form, even for older saved drafts.
+        setFormData(current => Object.fromEntries(Object.entries(current).map(([key, value]) =>
+          [key, typeof draft?.[key] === typeof value ? draft[key] : value]
+        )) as typeof current);
+      }
+    } catch {}
   }, [syllabusId]);
 
   useEffect(() => {
-    if (mounted) {
-      localStorage.setItem(`draft_review_${syllabusId}`, JSON.stringify(formData));
-    }
+    if (!mounted || submitting.current) return;
+    try { localStorage.setItem(`draft_review_${syllabusId}`, JSON.stringify(formData)); } catch {}
   }, [formData, mounted, syllabusId]);
 
   // Fetch Course Data
@@ -239,8 +246,8 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
           ? data.online_tutors[0] ?? null
           : data?.online_tutors ?? null;
         setCourseDetails(data ? { ...data, online_tutors: normalizedTutor } : null);
-      } catch (error) {
-        console.error('Error fetching course details:', error);
+      } catch {
+        setCourseDetails(null);
       } finally {
         setIsLoadingCourse(false);
       }
@@ -252,72 +259,29 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const isRatingsComplete =
-    formData.overallRating > 0 &&
-    formData.tutorRating > 0 &&
-    formData.contentRating > 0 &&
-    formData.skillRating > 0 &&
-    formData.materialsRating > 0;
-  const isFeedbackComplete = formData.likedMost.trim().length > 10;
-  const isTestimonialComplete =
-    !showTestimonial || (formData.testimonial.trim().length > 0 && Boolean(formData.name.trim()) && Boolean(formData.email.trim()));
-  const isRecommendComplete = Boolean(formData.recommend);
-  const completedSteps = [isRatingsComplete, isFeedbackComplete, isTestimonialComplete, isRecommendComplete].filter(Boolean).length;
-  const progressPercentage = (completedSteps / 4) * 100;
+  const completedSteps = [formData.overallRating, formData.likedMost.trim() || formData.improvements.trim(), formData.recommend].filter(Boolean).length;
+  const progressPercentage = (completedSteps / 3) * 100;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting.current || (!initialAuthUser && !anonymous)) return;
     setStatusNotice(null);
-
-    const hasAnyData =
-      formData.overallRating ||
-      formData.tutorRating ||
-      formData.contentRating ||
-      formData.skillRating ||
-      formData.materialsRating ||
-      formData.likedMost.trim() ||
-      formData.improvements.trim() ||
-      formData.testimonial.trim() ||
-      formData.recommend;
-
-    if (!hasAnyData) {
-      setStatusNotice({
-        type: 'error',
-        message: 'Please complete at least one rating, comment, or recommendation before submitting.',
-      });
+    if (![1, 2, 3, 4, 5].includes(formData.overallRating)) {
+      setRatingError(true);
+      document.querySelector<HTMLButtonElement>('#course-review-form fieldset button')?.focus();
       return;
     }
-
+    submitting.current = true;
     setIsSubmitting(true);
-
-    let finalName = showTestimonial && formData.name.trim() ? formData.name.trim() : null;
-    let finalEmail = showTestimonial && formData.email.trim() ? formData.email.trim().toLowerCase() : null;
-
-    if (!finalName && initialAuthUser?.name?.trim()) finalName = initialAuthUser.name.trim();
-    if (!finalEmail && initialAuthUser?.email?.trim()) finalEmail = initialAuthUser.email.trim().toLowerCase();
-
     try {
-      const { error } = await supabase.from('reviews').insert([
-        {
-          syllabus_id: parseInt(syllabusId, 10),
-          tutor_id: courseDetails?.online_tutors?.id ?? null,
-          name: finalName || null,
-          email: finalEmail || null,
-          overall_rating: formData.overallRating || null,
-          tutor_rating: formData.tutorRating || null,
-          content_rating: formData.contentRating || null,
-          skill_improvement_rating: formData.skillRating || null,
-          materials_rating: formData.materialsRating || null,
-          liked_most: formData.likedMost.trim() || null,
-          improvements_suggested: formData.improvements.trim() || null,
-          testimonial: showTestimonial ? formData.testimonial.trim() || null : null,
-          would_recommend: formData.recommend || null,
-          status: 'pending',
-        },
-      ]);
-
-      if (error) throw error;
-
+      requestId.current ||= crypto.randomUUID();
+      const response = await fetch('/api/reviews/course', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...formData, id: requestId.current, syllabusId: Number(syllabusId), anonymous }),
+      });
+      if (!response.ok && response.status !== 409) {
+        throw new Error((await response.json()).error || 'Please try again.');
+      }
       if (typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 }, colors: ['#12326B', '#F26B1D', '#2563C9'] });
       }
@@ -325,15 +289,15 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
         type: 'success',
         message: 'Feedback submitted. Redirecting you to the certificate portal…',
       });
-      localStorage.removeItem(`draft_review_${syllabusId}`);
+      try { localStorage.removeItem(`draft_review_${syllabusId}`); sessionStorage.removeItem(choiceKey); } catch {}
       setTimeout(() => router.push('/certificate'), 3000);
     } catch (error: unknown) {
+      submitting.current = false;
+      setIsSubmitting(false);
       setStatusNotice({
         type: 'error',
         message: `Failed to submit feedback: ${error instanceof Error ? error.message : 'Please try again.'}`,
       });
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -394,11 +358,24 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
 
   return (
     <div className="min-h-[calc(100dvh-5rem)] bg-[#F7F9FC] text-[#111827] pb-[calc(108px+env(safe-area-inset-bottom))] md:pb-16">
+      {mounted && !initialAuthUser && !anonymous && (
+        <WorkflowDialog compact title="Share your feedback">
+          <p>Want to make your review public? Sign in with your Google account, or continue anonymously to share your feedback.</p>
+          <p lang="ne" className="text-base leading-7 text-[#475569]">आफ्नो समीक्षा सार्वजनिक गर्न चाहनुहुन्छ? Google Account बाट लगइन गर्नुहोस् वा आफ्नो परिचय नखुलाई प्रतिक्रिया दिनुहोस्।</p>
+          <button type="button" className="w-full rounded-xl bg-[#12326B] px-3 py-3 font-semibold text-white hover:bg-[#0C2350]"
+            onClick={() => router.push('/login?next=' + encodeURIComponent('/review/' + syllabusId))}>
+            Continue with Google <span lang="ne" className="block font-normal">Google Account बाट लगइन गर्नुहोस्</span>
+          </button>
+          <button type="button" className="w-full rounded-xl border border-[#CBD5E1] px-3 py-3 font-semibold text-[#12326B] hover:bg-[#EEF4FD]" onClick={chooseAnonymous}>
+            Continue Anonymously <span lang="ne" className="block font-normal">परिचय नखुलाई समीक्षा दिनुहोस्</span>
+          </button>
+        </WorkflowDialog>
+      )}
       {/* PROGRESS STRIP */}
       <div className="bg-white border-b border-[#DCE3ED] px-4 py-3">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#111827]">
-            <span>{completedSteps} of 4 sections filled</span>
+            <span>{completedSteps} of 3 sections filled</span>
             <span className="text-[#5B6472] font-normal hidden sm:inline">· Draft saved on this device</span>
           </div>
           <div className="w-28 sm:w-44 h-2 bg-[#E2E8F0] rounded-full overflow-hidden" aria-hidden="true">
@@ -448,7 +425,7 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
               </p>
               <p className="text-xs text-[#CBD5E1] flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Complete at least one rating, comment, or recommendation to submit.</span>
+                <span>{anonymous ? 'Your feedback is private and anonymous.' : 'After approval, your name, ratings and what you liked may appear publicly.'}</span>
               </p>
             </div>
           </div>
@@ -465,7 +442,7 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
                   Course ratings
                 </h2>
                 <p className="text-xs text-[#5B6472] mt-0.5">
-                  All dimensions are optional individually; fill out at least one field on this page.
+                  Choose an overall rating. The other ratings are optional.
                 </p>
               </div>
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#F7F9FC] border border-[#DCE3ED] text-sm font-semibold text-[#12326B]">
@@ -478,7 +455,8 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
               </div>
             </div>
 
-            <HeroStarRating label="Overall course rating" field="overallRating" value={formData.overallRating} onSelect={updateField} />
+            {ratingError && !formData.overallRating && <p role="alert" className="mb-3 font-semibold text-rose-700">Select an overall course rating from 1 to 5.</p>}
+            <HeroStarRating label="Overall course rating (required)" field="overallRating" value={formData.overallRating} onSelect={updateField} />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <StarRating label="Tutor's teaching style" field="tutorRating" value={formData.tutorRating} onSelect={updateField} />
@@ -538,101 +516,7 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
             </div>
           </section>
 
-          {/* SECTION 3: OPTIONAL PUBLIC REVIEW */}
-          <section className="bg-white border border-[#DCE3ED] rounded-xl overflow-hidden">
-            <button
-              type="button"
-              aria-expanded={showTestimonial}
-              aria-controls="course-public-review-panel"
-              onClick={() => setShowTestimonial((prev) => !prev)}
-              className="w-full min-h-[64px] flex items-center justify-between gap-4 p-5 sm:p-6 text-left hover:bg-[#F7F9FC] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
-            >
-              <div className="flex items-start gap-3.5 min-w-0">
-                <div className={`p-2.5 rounded-lg shrink-0 ${showTestimonial ? 'bg-[#EEF4FD] text-[#12326B]' : 'bg-[#F1F5F9] text-[#5B6472]'}`}>
-                  <Quote className="w-5 h-5" aria-hidden="true" />
-                </div>
-                <div>
-                  <span className="block text-base font-bold text-[#111827]">Add a public review (Optional)</span>
-                  <span className="block text-sm text-[#5B6472] mt-0.5">
-                    Share an attributed quote to help future learners evaluate this course.
-                  </span>
-                </div>
-              </div>
-              <ChevronDown
-                aria-hidden="true"
-                className={`w-5 h-5 text-[#5B6472] shrink-0 transition-transform ${showTestimonial ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {showTestimonial && (
-              <div id="course-public-review-panel" className="px-5 sm:px-6 pb-6 pt-5 border-t border-[#EEF2F7] space-y-5">
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <label htmlFor="course-testimonial" className="text-sm font-semibold text-[#111827]">
-                      Your public review quote
-                    </label>
-                    <span id="course-testimonial-count" className="text-xs font-medium text-[#5B6472] gh-num shrink-0">
-                      {formData.testimonial.length} / 300 characters max
-                    </span>
-                  </div>
-                  <textarea
-                    id="course-testimonial"
-                    maxLength={300}
-                    aria-describedby="course-testimonial-count"
-                    value={formData.testimonial}
-                    onChange={(e) => updateField('testimonial', e.target.value)}
-                    placeholder="Write a concise quote describing what you gained from this course..."
-                    rows={3}
-                    className="w-full px-4 py-3 text-base rounded-lg bg-white border border-[#CBD5E1] hover:border-[#94A3B8] text-[#111827] placeholder:text-[#9CA3AF] resize-y min-h-[96px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
-                  />
-                </div>
-
-                <div className="rounded-lg bg-[#EEF4FD] border border-[#DCE3ED] p-4 sm:p-5 space-y-4">
-                  <p className="text-sm text-[#12326B] font-medium flex items-start gap-2">
-                    <Lock className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>
-                      {initialAuthUser?.name || initialAuthUser?.email
-                        ? `Signed-in details (${initialAuthUser.name || initialAuthUser.email}) will be used if you leave these fields blank.`
-                        : 'Provide your name and email if you would like your public review attributed to you.'}
-                    </span>
-                  </p>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="flex flex-col gap-1.5">
-                      <label htmlFor="course-reviewer-name" className="text-sm font-semibold text-[#111827]">
-                        Full name
-                      </label>
-                      <input
-                        id="course-reviewer-name"
-                        type="text"
-                        autoComplete="name"
-                        value={formData.name}
-                        onChange={(e) => updateField('name', e.target.value)}
-                        placeholder={initialAuthUser?.name || 'e.g. Nischal Subedi'}
-                        className="w-full min-h-[48px] px-4 py-2.5 text-base rounded-lg bg-white border border-[#CBD5E1] text-[#111827] placeholder:text-[#9CA3AF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <label htmlFor="course-reviewer-email" className="text-sm font-semibold text-[#111827]">
-                        Email address
-                      </label>
-                      <input
-                        id="course-reviewer-email"
-                        type="email"
-                        autoComplete="email"
-                        value={formData.email}
-                        onChange={(e) => updateField('email', e.target.value)}
-                        placeholder={initialAuthUser?.email || 'e.g. nischal@example.com'}
-                        className="w-full min-h-[48px] px-4 py-2.5 text-base rounded-lg bg-white border border-[#CBD5E1] text-[#111827] placeholder:text-[#9CA3AF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* SECTION 4: RECOMMENDATION & SUBMIT */}
+          {/* SECTION 3: RECOMMENDATION & SUBMIT */}
           <section className="bg-white border border-[#DCE3ED] rounded-xl p-5 sm:p-7 space-y-6">
             <fieldset>
               <legend className="text-base font-bold text-[#111827] mb-3">
@@ -688,7 +572,7 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
 
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || (!initialAuthUser && !anonymous)}
               className="hidden md:flex w-full min-h-[48px] items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-[#12326B] hover:bg-[#0C2350] disabled:bg-[#475569] disabled:text-white text-white font-semibold text-base transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
             >
               {isSubmitting ? (
@@ -724,7 +608,7 @@ export default function ReviewForm({ syllabusId, initialAuthUser }: ReviewFormPr
         <button
           type="submit"
           form="course-review-form"
-          disabled={isSubmitting}
+          disabled={isSubmitting || (!initialAuthUser && !anonymous)}
           className="w-full min-h-[48px] flex items-center justify-center gap-2 px-5 py-3 rounded-lg bg-[#12326B] hover:bg-[#0C2350] disabled:bg-[#475569] disabled:text-white text-white font-semibold text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
         >
           {isSubmitting ? (

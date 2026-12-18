@@ -61,7 +61,6 @@ interface Review {
   id: string;
   created_at: string;
   name: string | null;
-  email: string | null;
   overall_rating: number | null;
   tutor_rating: number | null;
   content_rating: number | null;
@@ -295,7 +294,7 @@ export function CourseDetailClient({
           const { data: reviewsData } = await supabase
             .from("reviews")
             .select(
-              "id, created_at, name, email, overall_rating, tutor_rating, content_rating, materials_rating, skill_improvement_rating, liked_most, testimonial, would_recommend"
+              "id, created_at, name, overall_rating, tutor_rating, content_rating, materials_rating, skill_improvement_rating, liked_most, testimonial, would_recommend"
             )
             .eq("syllabus_id", courseData.syllabus_id)
             .eq("status", "approved");
