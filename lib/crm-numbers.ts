@@ -45,7 +45,9 @@ export function pastedValues(text: string) {
 }
 
 export const results = {
-  ready: "Ready", added: "Successfully added", existing: "Existing duplicate skipped",
+  ready: "Ready", added: "Successfully added", refresh: "Will refresh to New",
+  refreshed: "Refreshed to New", recent: "Skipped — recently added within 15 days.",
+  protected: "Archived or protected",
   duplicate: "Duplicate within input", invalid: "Invalid number", failed: "Failed to add",
 };
 export type PhoneRow = { phone: string; status: keyof typeof results; reason: string };

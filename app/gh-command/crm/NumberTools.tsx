@@ -154,7 +154,7 @@ function ImportDialog({ options, close, refresh }: { options: Course[]; close: (
     const next = insert ? rows.slice() : classify(mode === "manual" ? pastedValues(text)
       : csv.slice(header ? 1 : 0).map(line => line[column]?.trim() || "").filter(Boolean));
     if (!next.length) { setError("Enter phone numbers or choose a non-empty column."); return; }
-    const indices = next.flatMap((row, i) => row.status === "ready" ? [i] : []);
+    const indices = next.flatMap((row, i) => (row.status === "ready" || row.status === "refresh") ? [i] : []);
     try {
       for (let i = 0; i < indices.length; i += 80) {
         setBusy((insert ? "Importing " : "Checking ") + i + " / " + indices.length);
@@ -166,18 +166,19 @@ function ImportDialog({ options, close, refresh }: { options: Course[]; close: (
     } catch (e) {
       setError((e as Error).message);
       if (!insert) return;
-      for (const row of next) if (row.status === "ready") {
+      for (const row of next) if ((row.status === "ready" || row.status === "refresh")) {
         row.status = "failed";
         row.reason = "Insertion unconfirmed. Preview again before retrying.";
       }
     } finally { setBusy(""); }
     setRows(next);
     setDone(insert);
-    if (insert && next.some(row => row.status === "added")) refresh();
+    if (insert && next.some(row => row.status === "added" || row.status === "refreshed")) refresh();
   }
 
   return <WorkflowDialog title={done ? "Import results" : "Add Numbers"} close={busy ? undefined : close}>
     {!rows.length ? <fieldset disabled={!!busy} className="space-y-4">
+      <p className="text-sm text-slate-600">A match for this course refreshes to New after 15 full calendar days in Nepal. Days 0–15 are skipped. Prior notes and payments stay intact.</p>
       <label className="block font-semibold">1. Select course
         <select className={field} value={course} onChange={e => pick(Number(e.target.value))}>
           <option value={0}>Choose a course</option>
@@ -207,7 +208,7 @@ function ImportDialog({ options, close, refresh }: { options: Course[]; close: (
     </fieldset> : <>
       <p className="font-bold text-[#12326B]">{name} · {rows.length} submitted · {rows.length - numberOf("invalid")} valid</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {Object.entries(results).map(([key, label]) => (done ? key !== "ready" : !["failed", "added"].includes(key)) &&
+        {Object.entries(results).map(([key, label]) => (done ? !["ready", "refresh"].includes(key) : !["added", "refreshed"].includes(key)) &&
           <div key={key} className="rounded-lg bg-[#EEF4FD] p-2 text-xs text-[#12326B]">
             <strong className="block text-lg">{numberOf(key as PhoneRow["status"])}</strong>
             {key === "ready" ? "Estimated new" : label}
@@ -229,8 +230,8 @@ function ImportDialog({ options, close, refresh }: { options: Course[]; close: (
       </div>}
       <div className="flex flex-wrap gap-2">
         <button className={outline} disabled={!!busy} onClick={() => { setRows([]); setDone(false); setError(""); }}>{done ? "New import" : "Back"}</button>
-        {!done && <button className={button} disabled={!!busy || !numberOf("ready")} onClick={() => run(true)}>Insert numbers ({numberOf("ready")})</button>}
-        {(done || !numberOf("ready")) && <button className={button} onClick={() => download("import-results.csv", [
+        {!done && <button className={button} disabled={!!busy || !(numberOf("ready") + numberOf("refresh"))} onClick={() => run(true)}>Import numbers ({(numberOf("ready") + numberOf("refresh"))})</button>}
+        {(done || !(numberOf("ready") + numberOf("refresh"))) && <button className={button} onClick={() => download("import-results.csv", [
           csvLine(["phone_number", "course", "result", "reason"]),
           ...rows.map(row => csvLine([row.phone, name, results[row.status], row.reason])),
         ])}>Download results CSV</button>}

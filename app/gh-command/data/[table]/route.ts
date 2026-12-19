@@ -10,6 +10,10 @@ async function handle(req:NextRequest,{params}:{params:Promise<{table:string}>})
   if (!['GET','HEAD'].includes(req.method) && req.headers.get('origin')!==req.nextUrl.origin) return new Response(null,{status:403});
   const {table}=await params;
   if(!tables.has(table)) return new Response(null,{status:404});
+  // Add Numbers owns the effective import timestamp. Keep existing duplicate deletion separate.
+  if (table === 'crm_leads' && ['POST', 'PATCH'].includes(req.method)) {
+    return new Response(null, {status:403});
+  }
   const protectedTables = new Set([
     'orders_v2',
     'enrollments_v2',

@@ -1,4 +1,5 @@
 "use client";
+import { classSchedules } from "@/lib/nepal-schedule";
 import { deskSummary } from "@/lib/desk-notes";
 import CommissionDashboard from "@/components/CommissionDashboard";
 import { Modal } from "@/components/ui/learning-ui";
@@ -3772,6 +3773,7 @@ export default function CrmLeadsDashboard() {
 
   const [leads, setLeads] = useState<CrmLead[]>([]);
   const [courses, setCourses] = useState<SyllabusRef[]>([]);
+  const [schedules, setSchedules] = useState(new Map<number, string>());
   const [activeCourseIds, setActiveCourseIds] = useState<Set<number>>(new Set());
   const [fullLeadCount, setFullLeadCount] = useState<number>(0);
   const coursesRef = useRef<SyllabusRef[]>([]);
@@ -3843,13 +3845,18 @@ export default function CrmLeadsDashboard() {
   };
 
   const fetchCourses = useCallback(async () => {
-    const [syllabiRes, onlineRes] = await Promise.all([
+    const [syllabiRes, onlineRes, batchRes] = await Promise.all([
       supabase
         .from("syllabi_v2")
         .select("id, name, description, online_tutors(name)")
         .order("name", { ascending: true }),
       loadDeskRows("online_courses_v2"),
+      loadDeskRows("course_batches_v2"),
     ]);
+    setSchedules(classSchedules(
+      (onlineRes.data ?? []) as Parameters<typeof classSchedules>[0],
+      (batchRes.data ?? []) as Parameters<typeof classSchedules>[1],
+    ));
     if (!syllabiRes.error && syllabiRes.data) {
       setCourses(syllabiRes.data as unknown as SyllabusRef[]);
     }
@@ -4955,6 +4962,8 @@ export default function CrmLeadsDashboard() {
                           const latestNote = sortedNotes[0];
                           const noteCount = sortedNotes.length;
                           const interestedIds = lead.interested_course_ids ?? [];
+                          const scheduleIds = [...new Set([lead.course_id, ...interestedIds])]
+                            .filter((id): id is number => typeof id === "number");
                           const railColor = followUp.overdue
                             ? "var(--c-danger)"
                             : safePriority === "high"
@@ -5027,19 +5036,13 @@ export default function CrmLeadsDashboard() {
                                       </button>
                                     </div>
                                     <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
-                                      <input key={lead.name ?? ""} aria-label="Lead name" placeholder="Add name"
-                                        type="text" maxLength={150} defaultValue={lead.name ?? ""} disabled={isPending}
-                                        className="w-full min-w-0 rounded border border-slate-200 px-2 py-1 text-xs focus-visible:ring-2 focus-visible:ring-blue-600"
-                                        onKeyDown={e => {
-                                          if (e.key === "Escape") e.currentTarget.value = lead.name ?? "";
-                                          if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-                                        }}
-                                        onBlur={async e => {
-                                          const input = e.currentTarget;
-                                          const name = input.value.trim() || null;
-                                          input.value = name ?? "";
-                                          if (name !== lead.name && !await saveLead(lead.id, { name })) input.value = lead.name ?? "";
-                                        }} />
+                                      <div className="w-full text-[11px] font-semibold text-[#1B3B8B]">
+                                        {lead.learning_mode === "physical" || !scheduleIds.length ? "Class starts: Not scheduled" :
+                                          scheduleIds.map(id => <div key={id}>
+                                            {scheduleIds.length > 1 && (courses.find(c => c.id === id)?.name ?? "#" + id) + " · "}
+                                            Class starts: {schedules.get(id) ?? "Not scheduled"}
+                                          </div>)}
+                                      </div>
                                       <span role="status" className="text-[11px] text-slate-600">{isPending ? "Saving…" : isFlashed ? "Saved" : ""}</span>
                                       {lead.payment_status && (
                                         <span

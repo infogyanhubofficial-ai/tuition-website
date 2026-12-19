@@ -149,11 +149,11 @@ async function fetchCrmDefaultCutoff(
   supabaseUrl: string,
   key: string,
   excludePaid: boolean,
-): Promise<{ created_at: string; id: number; fullCount: number } | null> {
+): Promise<{ effective_import_at: string; id: number; fullCount: number } | null> {
   const cutoffUrl = new URL("/rest/v1/crm_leads", supabaseUrl);
-  cutoffUrl.searchParams.set("select", "id,created_at");
+  cutoffUrl.searchParams.set("select", "id,effective_import_at");
   cutoffUrl.searchParams.set("deleted_at", "is.null");
-  cutoffUrl.searchParams.set("order", "created_at.desc,id.desc");
+  cutoffUrl.searchParams.set("order", "effective_import_at.desc,id.desc");
   cutoffUrl.searchParams.set("offset", String(DEFAULT_CRM_LEAD_LIMIT - 1));
   cutoffUrl.searchParams.set("limit", "1");
   if (excludePaid) {
@@ -179,12 +179,12 @@ async function fetchCrmDefaultCutoff(
   const range = res.headers.get("content-range") ?? "";
   const totalStr = range.split("/")[1];
   const fullCount = totalStr && /^\d+$/.test(totalStr) ? Number(totalStr) : 0;
-  const rows = (await res.json()) as { id: number; created_at: string }[];
+  const rows = (await res.json()) as { id: number; effective_import_at: string }[];
   if (!Array.isArray(rows) || rows.length === 0) {
     return null;
   }
   return {
-    created_at: rows[0].created_at,
+    effective_import_at: rows[0].effective_import_at,
     id: rows[0].id,
     fullCount,
   };
@@ -296,7 +296,7 @@ async function handle(
         // Restrict both GET and HEAD queries strictly to the latest 2,000 eligible leads
         forwardParams.append(
           "or",
-          `(created_at.gt.${cutoff.created_at},and(created_at.eq.${cutoff.created_at},id.gte.${cutoff.id}))`,
+          `(effective_import_at.gt.${cutoff.effective_import_at},and(effective_import_at.eq.${cutoff.effective_import_at},id.gte.${cutoff.id}))`,
         );
       }
     }

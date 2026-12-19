@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { commandAccess } from "@/lib/command-auth";
 import { fail, headers, jsonObject, isText } from "@/lib/admissions-request";
 import { registryDatabase } from "@/lib/certificate-registry";
-import { classify, createdWindow, normalizePhone, statuses } from "@/lib/crm-numbers";
+import { classify, createdWindow, statuses, type PhoneRow } from "@/lib/crm-numbers";
 
 const validId = (id: unknown) => typeof id === "number" && Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
 const ok = (value: object) => NextResponse.json(value, { headers });
@@ -49,35 +49,16 @@ export async function POST(req: NextRequest) {
   const rows = classify(phones);
   const ready = rows.filter(r => r.status === "ready");
   if (!ready.length) return ok({ rows });
-  const variants = ready.flatMap(({phone}) => [phone, "+977" + phone, "977" + phone, "00977" + phone]);
-  const existing = await db.from("crm_leads").select("phone_number,deleted_at")
-    .eq("course_id", course).in("phone_number", variants);
-  if (existing.error) return fail(503, "Unable to check existing numbers.");
+  const { data, error } = await db.rpc("import_crm_040", {
+    p_course: course, p_phones: ready.map(r => r.phone), p_preview: action === "preview",
+  });
+  if (error) return fail(503, "Unable to confirm the batch. Preview again before retrying.");
+  const replies = new Map<string, PhoneRow["status"]>();
+  for (const entry of data ?? []) replies.set(entry.phone, entry.result);
   for (const row of ready) {
-    const match = existing.data.find(e => normalizePhone(e.phone_number) === row.phone);
-    if (match) {
-      row.status = "existing";
-      row.reason = match.deleted_at ? "Archived record left unchanged" : "Already in this course";
-    }
-  }
-  const fresh = ready.filter(r => r.status === "ready");
-  if (action === "insert" && fresh.length) {
-    // INSERT ... ON CONFLICT DO NOTHING. No update privilege or reactivation path here.
-    const inserted = await db.from("crm_leads")
-      .upsert(fresh.map(row => ({ phone_number: row.phone, course_id: course })),
-        { onConflict: "phone_number,course_id", ignoreDuplicates: true, defaultToNull: false })
-      .select("phone_number");
-    const added = new Set(inserted.data?.map(r => r.phone_number));
-    for (const row of fresh) {
-      if (inserted.error) {
-        row.status = "failed";
-        row.reason = "Database did not confirm the batch. Preview again before retrying.";
-      } else if (added.has(row.phone)) row.status = "added";
-      else {
-        row.status = "existing";
-        row.reason = "Conflict at insertion";
-      }
-    }
+    row.status = replies.get(row.phone) ?? "failed";
+    if (row.status === "protected") row.reason = "Archived, ambiguous or protected record left unchanged";
+    if (row.status === "failed") row.reason = "Unable to confirm. Preview again before retrying.";
   }
   return ok({ rows });
 }

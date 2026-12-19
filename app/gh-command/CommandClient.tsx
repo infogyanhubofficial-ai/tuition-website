@@ -1,5 +1,6 @@
 "use client";
 
+import ManualReports from "@/components/ManualReports";
 import { logoutCommand } from "@/lib/command-session";
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
@@ -1395,6 +1396,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
 
   const ledgerRef = useRef<HTMLDivElement>(null);
 
+  const [showManual, setShowManual] = useState(false);
   const [showReports, setShowReports] = useState(false);
   const [showAccountingView, setShowAccountingView] = useState(false);
   const [expandedCourseId, setExpandedCourseId] = useState<string | null>(null);
@@ -1663,6 +1665,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
         subtitle="Ledgers, cash flow & business health."
         action={
           <div className="flex items-center gap-1.5 sm:gap-2">
+            <button className="rounded-lg border border-[#DCE5F7] bg-white px-3 py-2 text-xs font-bold text-[#12326B] hover:bg-blue-50" disabled={isLoading} onClick={() => setShowManual(true)}>Accounting reports</button>
             <button
               onClick={() => setShowReports(true)}
               className="flex items-center gap-1 bg-[#1B3B8B] hover:bg-[#142B6F] text-white px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-lg text-[11px] sm:text-sm font-bold transition-colors shadow-2xs"
@@ -1676,6 +1679,8 @@ function AccountsManager({ supabase }: { supabase: any }) {
           </div>
         }
       />
+
+      {showManual && <ManualReports ledger={allRows} courses={syllabi} close={() => setShowManual(false)} />}
 
       {/* Business Health: 6 All-Time KPI Cards */}
       <section className="min-w-0">

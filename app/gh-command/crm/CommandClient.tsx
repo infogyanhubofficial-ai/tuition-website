@@ -317,12 +317,23 @@ function useSupabase() {
   return useMemo(() => createClient(), []);
 }
 
-function normalizePhoneDigits(raw: string | null | undefined): string {
-  if (!raw) return "";
-  let digits = raw.replace(/\D/g, "");
-  if (digits.startsWith("977") && digits.length > 10) digits = digits.slice(3);
-  if (digits.length > 10) digits = digits.slice(-10);
-  return digits;
+async function reviewPage(filters: object) {
+  const response = await fetch("/gh-command/crm/review", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(filters),
+  });
+  if (!response.ok) throw Error("Review failed. Refresh and try again.");
+  return response.json();
+}
+
+function ReviewPager({ page, total, busy, move }: {
+  page: number; total: number; busy: boolean; move: (n: number) => void;
+}) {
+  if (!page && total <= 50) return null;
+  return <div className="flex items-center justify-end gap-3 text-xs font-semibold text-[#12326B]">
+    <button className="rounded-lg border p-3 disabled:opacity-40" disabled={busy || !page} onClick={() => move(page-1)}>Previous</button>
+    {page+1} / {Math.max(1, Math.ceil(total/50))}
+    <button className="rounded-lg border p-3 disabled:opacity-40" disabled={busy || (page+1)*50>=total} onClick={() => move(page+1)}>Next</button>
+  </div>;
 }
 
 function latestNoteOf(lead: CrmLead): CallNote | null {
@@ -1403,70 +1414,24 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     }
   }, [supabase, fetchPages, rangePreset, debouncedSearch, pushToast]);
 
+  const [modPage, pageMod] = useState(0);
+  const [modTotal, setModTotal] = useState(0);
+  const [dupPage, pageDup] = useState(0);
+  const [dupIds, setDupIds] = useState<number[]>([]);
+  const modVersion = useRef(0);
+  const dupVersion = useRef(0);
   const fetchModeration = useCallback(async () => {
+    const ticket = ++modVersion.current;
     setModerationLoading(true);
     try {
-      const [allRows, ordRes] = await Promise.all([
-        fetchPages(() => supabase.from("crm_leads").select(CRM_SELECT_FIELDS).is("deleted_at", null).order("id")),
-        fetchPages(() =>
-          supabase
-          .from("orders_v2")
-          .select(
-            "id, full_name, email, whatsapp_number, order_name, locked_price, paid_amount, pending_amount, notes, created_at, updated_at, enrollment_id, leads_id, desk_review_events(id,activity,changes)"
-          )
-          .eq("deleted", false)
-          .is("desk_review_events.resolution", null)
-          .or(
-            "notes.ilike.%Update Request%,notes.ilike.%Added by Priya Mam%,desk_review_events.not.is.null"
-          )
-          .order("created_at", { ascending: false })
-          .order("id")
-        ),
-      ]);
-      setModerationRows(allRows.data as CrmLead[]);
-
-      // Keep ALL unresolved moderation requests regardless of age; fetch ONLY their linked bookings
-      const candidateOrders = ((ordRes.data || []) as OrderRow[]).filter(
-        (o) => parsePendingChangeRequest(o) !== null
-      );
-
-      const enrIds = Array.from(
-        new Set(
-          candidateOrders
-            .map((o) => o.enrollment_id)
-            .filter((id): id is string => typeof id === "string" && id.length > 0)
-        )
-      );
-      const physIds = Array.from(
-        new Set(
-          candidateOrders
-            .map((o) => o.leads_id)
-            .filter((id): id is string => typeof id === "string" && id.length > 0)
-        )
-      );
-
-      // Bound the number of UUIDs in each request to avoid URL and row limits.
-      async function linkedRows(ids: string[], table: string, fields: string) {
-        const rows = [];
-        for (let i = 0; i < ids.length; i += 80) {
-          const { data, error } = await supabase.from(table).select(fields)
-            .eq("deleted", false).in("id", ids.slice(i, i + 80));
-          if (error) throw error;
-          rows.push(...data);
-        }
-        return { data: rows };
-      }
-      const [enrRes, physRes, batchesRes, physicalCoursesRes] = await Promise.all([
-        linkedRows(enrIds, "enrollments_v2",
-          "id, full_name, email, whatsapp_number, is_confirmed, batch_id, course_batches_v2(id, syllabus_id, batch_no)"),
-        linkedRows(physIds, "physical_leads",
-          "id, full_name, email, phone, batch_no, course_id, course_code, is_confirmed, status, discount_price, booking_amount"),
-        enrIds.length ? fetchPages(() => supabase.from("course_batches_v2")
-          .select("id, syllabus_id, batch_no").order("id")) : { data: [] },
-        physIds.length ? fetchPages(() => supabase.from("physicalcourses")
-          .select("id,batch_no").order("id")) : { data: [] },
-      ]);
-
+      const result = await reviewPage({ tab: "moderation", page: modPage, status: modStatus,
+        priority: modPriority, course: modCourse === "all" ? null : Number(modCourse) });
+      if (ticket !== modVersion.current) return;
+      setModerationRows(result.rows);
+      setModTotal(result.total);
+      const candidateOrders = (result.orders as OrderRow[]).filter(o => parsePendingChangeRequest(o) !== null);
+      const enrRes = { data: result.online }, physRes = { data: result.physical };
+      const batchesRes = { data: result.batches }, physicalCoursesRes = { data: result.physicalCourses };
       const enrById = new Map<
         string,
         { booking: ReviewedBooking; is_confirmed: boolean; batch_no: number | null; syllabus_id: number | null }
@@ -1574,107 +1539,25 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     } catch (err: any) {
       pushToast("error", "Moderation load failed", err?.message);
     } finally {
-      setModerationLoading(false);
+      if (ticket === modVersion.current) setModerationLoading(false);
     }
-  }, [supabase, fetchPages, pushToast]);
+  }, [modPage, modCourse, modPriority, modStatus, pushToast]);
 
   const fetchDuplicates = useCallback(async () => {
+    const ticket = ++dupVersion.current;
     setDuplicatesLoading(true);
     try {
-      const [allLeadsRes, enrRes, physRes] = await Promise.all([
-        fetchPages(() =>
-          supabase
-            .from("crm_leads")
-            .select("id,name,phone_number,course_id,interested_course_ids,lead_status,created_at")
-            .is("deleted_at", null)
-            .order("id", { ascending: false })
-        ),
-        fetchPages(() =>
-          supabase
-            .from("enrollments_v2")
-            .select("id, whatsapp_number, course_batches_v2(id, syllabus_id, batch_no)")
-            .eq("deleted", false)
-            .order("id")
-        ),
-        fetchPages(() =>
-          supabase
-            .from("physical_leads")
-            .select("id, phone, course_id, course_code, batch_no")
-            .eq("deleted", false)
-            .order("id")
-        ),
-      ]);
-
-      const cMap = new Map<number, string>();
-      courses.forEach((c) => cMap.set(c.id, c.name));
-
-      const enrBatchMap = new Map<string, string>();
-      (enrRes.data || []).forEach((e: any) => {
-        const rel = Array.isArray(e.course_batches_v2)
-          ? e.course_batches_v2[0]
-          : e.course_batches_v2;
-        const ph = normalizePhoneDigits(e.whatsapp_number);
-        if (ph && rel?.syllabus_id != null) {
-          const batchLabel =
-            rel.batch_no != null ? `Batch ${rel.batch_no}` : `Batch #${rel.id}`;
-          enrBatchMap.set(`${ph}::${rel.syllabus_id}`, String(batchLabel));
-        }
-      });
-
-      const physBatchMap = new Map<string, string>();
-      (physRes.data || []).forEach((p: any) => {
-        const ph = normalizePhoneDigits(p.phone);
-        if (!ph) return;
-        const batchLabel =
-          p.batch_no != null ? `Batch ${p.batch_no}` : "Physical";
-        if (p.course_id != null) {
-          physBatchMap.set(`${ph}::${p.course_id}`, String(batchLabel));
-        }
-        if (p.course_code) {
-          physBatchMap.set(`${ph}::${p.course_code}`, String(batchLabel));
-        }
-      });
-
-      const foundDups: DuplicateCandidate[] = [];
-      ((allLeadsRes.data || []) as CrmLead[]).forEach((lead) => {
-        const ph = normalizePhoneDigits(lead.phone_number);
-        if (!ph) return;
-        const cids = Array.from(
-          new Set([
-            ...(lead.course_id != null ? [lead.course_id] : []),
-            ...(lead.interested_course_ids || []),
-          ])
-        );
-        for (const cid of cids) {
-          const key = `${ph}::${cid}`;
-          if (enrBatchMap.has(key)) {
-            foundDups.push({
-              lead,
-              matchedIn: "enrollments_v2",
-              matchedCourse: cMap.get(cid) || `#${cid}`,
-              matchedBatch: enrBatchMap.get(key) || "—",
-            });
-            break;
-          }
-          if (physBatchMap.has(key)) {
-            foundDups.push({
-              lead,
-              matchedIn: "physical_leads",
-              matchedCourse: cMap.get(cid) || `#${cid}`,
-              matchedBatch: physBatchMap.get(key) || "Physical",
-            });
-            break;
-          }
-        }
-      });
-      setDuplicates(foundDups);
+      const result = await reviewPage({ tab: "duplicates", page: dupPage });
+      if (ticket !== dupVersion.current) return;
+      setDuplicates(result.rows);
+      setDupIds(result.ids);
       setDuplicatesLoaded(true);
     } catch (err: any) {
       pushToast("error", "Duplicates load failed", err?.message);
     } finally {
-      setDuplicatesLoading(false);
+      if (ticket === dupVersion.current) setDuplicatesLoading(false);
     }
-  }, [supabase, fetchPages, courses, pushToast]);
+  }, [dupPage, pushToast]);
 
   const fetchAll = useCallback(async () => {
     void fetchCourses();
@@ -1925,25 +1808,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     [orders]
   );
 
-  const moderationLeads = useMemo(() => {
-    return moderationRows
-      .filter((l) => {
-        if (modStatus !== "all" && (l.lead_status || "new") !== modStatus)
-          return false;
-        if (modPriority !== "all" && (l.priority || "normal") !== modPriority)
-          return false;
-        if (modCourse !== "all") {
-          const cid = Number(modCourse);
-          if (
-            l.course_id !== cid &&
-            !(l.interested_course_ids || []).includes(cid)
-          )
-            return false;
-        }
-        return true;
-      })
-      .sort((a, b) => lastLogTimestamp(b) - lastLogTimestamp(a));
-  }, [moderationRows, modStatus, modPriority, modCourse]);
+  const moderationLeads = moderationRows;
 
   const handleResolveChangeRequest = async (
     req: ParsedChangeRequest,
@@ -2104,25 +1969,30 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   };
 
   const handleDeleteAllDuplicates = async () => {
-    if (duplicates.length === 0) return;
+    if (dupIds.length === 0) return;
     if (
       !window.confirm(
-        `Delete ${duplicates.length} duplicate lead(s) from crm_leads? Enrollment records in enrollments_v2 and physical_leads will NOT be touched.`
+        `Delete ${dupIds.length} duplicate lead(s) from crm_leads? Enrollment records in enrollments_v2 and physical_leads will NOT be touched.`
       )
     ) {
       return;
     }
     setDeletingDups(true);
     try {
-      const ids = duplicates.map((d) => d.lead.id);
-      const { error } = await supabase.from("crm_leads").delete().in("id", ids);
-      if (error) throw error;
+      const ids = dupIds;
+      for (let i = 0; i < ids.length; i += 100) {
+        const { error } = await supabase.from("crm_leads").delete().in("id", ids.slice(i, i+100));
+        if (error) throw error;
+      }
       pushToast(
         "success",
         "Duplicates removed from CRM",
         `${ids.length} rows deleted from crm_leads`
       );
-      await fetchAll();
+      pageDup(0);
+      setDuplicatesLoaded(false);
+      setModerationLoaded(false);
+      void fetchLeads();
     } catch (err: any) {
       pushToast("error", "Delete failed", err?.message);
     } finally {
@@ -2279,7 +2149,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
             { id: "commission", label: "Priya Mam Commission" },
             {
               id: "duplicates",
-              label: duplicatesLoaded ? `Duplicates (${duplicates.length})` : "Duplicates",
+              label: duplicatesLoaded ? `Duplicates (${dupIds.length})` : "Duplicates",
             },
           ] as const
         ).map((t) => (
@@ -2532,7 +2402,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="min-w-0">
                 <h3 className="font-sans text-sm sm:text-base font-bold text-[#1B3B8B]">
-                  Status &amp; Priority Leads ({moderationLeads.length})
+                  Status &amp; Priority Leads ({modTotal})
                 </h3>
                 <p className="text-[11px] sm:text-xs text-[#5A6A85]">
                   All dates · Use the filters here to narrow this list.
@@ -2542,7 +2412,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                 <select
                   aria-label="Filter moderation leads by status"
                   value={modStatus}
-                  onChange={(e) => setModStatus(e.target.value)}
+                  onChange={(e) => { pageMod(0); setModerationLoaded(false); setModStatus(e.target.value); }}
                   className="w-full max-w-full min-w-0 min-h-[44px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-2.5 py-2 text-xs font-bold text-[#12326B] truncate"
                 >
                   <option value="all">All Statuses</option>
@@ -2557,7 +2427,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                 <select
                   aria-label="Filter moderation leads by priority"
                   value={modPriority}
-                  onChange={(e) => setModPriority(e.target.value)}
+                  onChange={(e) => { pageMod(0); setModerationLoaded(false); setModPriority(e.target.value); }}
                   className="w-full max-w-full min-w-0 min-h-[44px] rounded-xl border border-[#F5C29B] bg-[#FFF4EB] px-2.5 py-2 text-xs font-bold text-[#B44209] truncate"
                 >
                   <option value="all">All Priorities</option>
@@ -2568,7 +2438,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                 <select
                   aria-label="Filter moderation leads by course"
                   value={modCourse}
-                  onChange={(e) => setModCourse(e.target.value)}
+                  onChange={(e) => { pageMod(0); setModerationLoaded(false); setModCourse(e.target.value); }}
                   className="w-full max-w-full min-w-0 min-h-[44px] rounded-xl border border-[#DCE3ED] bg-[#F7F9FC] px-2.5 py-2 text-xs font-bold text-[#12326B] truncate"
                 >
                   <option value="all">All Courses</option>
@@ -2582,6 +2452,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
             </div>
 
             <div className="divide-y divide-[#EBF0FA] max-h-[460px] overflow-y-auto">
+              <ReviewPager page={modPage} total={modTotal} busy={moderationLoading} move={n => { pageMod(n); setModerationLoaded(false); }} />
               {moderationLeads.map((l) => {
                 const latest = latestNoteOf(l);
                 return (
@@ -2667,16 +2538,16 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
         <div className="rounded-xl sm:rounded-2xl border border-[#DCE3ED] border-t-4 border-t-[#F26B1D] bg-white p-3.5 sm:p-5 space-y-4 shadow-2xs min-w-0">
           <div className="min-w-0">
             <h3 className="font-sans text-sm sm:text-base font-bold text-[#12326B]">
-              Duplicate Review ({duplicates.length})
+              Duplicate Review ({dupIds.length})
             </h3>
             <p className="text-xs text-[#5B6472]">
               CRM leads already matched to an online enrollment or physical lead.
             </p>
           </div>
 
-          {/* Mobile Stacked Cards */}
+          <ReviewPager page={dupPage} total={dupIds.length} busy={duplicatesLoading} move={n => { pageDup(n); setDuplicatesLoaded(false); }} />
           <div className="md:hidden space-y-2.5">
-            {duplicates.length === 0 ? (
+            {dupIds.length === 0 ? (
               <p className="py-8 text-center text-xs text-[#5B6472]">
                 No duplicate leads found.
               </p>
@@ -2742,7 +2613,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                     </td>
                   </tr>
                 ))}
-                {duplicates.length === 0 && (
+                {dupIds.length === 0 && (
                   <tr>
                     <td
                       colSpan={6}
@@ -2757,14 +2628,14 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           </div>
 
           {/* Isolated Danger Zone */}
-          {duplicates.length > 0 && (
+          {dupIds.length > 0 && (
             <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#991B1B]">
                   Bulk removal danger zone
                 </p>
                 <p className="text-xs text-[#7F1D1D]">
-                  Permanently deletes {duplicates.length} duplicate row{duplicates.length === 1 ? "" : "s"} from{" "}
+                  Permanently deletes {dupIds.length} duplicate row{dupIds.length === 1 ? "" : "s"} from{" "}
                   <code className="font-mono font-bold">crm_leads</code> only. Online enrollments and physical leads remain untouched.
                 </p>
               </div>
@@ -2779,7 +2650,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                 ) : (
                   <Trash2 size={14} />
                 )}
-                Delete All ({duplicates.length})
+                Delete All ({dupIds.length})
               </button>
             </div>
           )}

@@ -39,6 +39,7 @@ import { Modal } from "@/components/ui/learning-ui";
 ============================================================================ */
 
 interface Order {
+  order_operations: { state: "pending" | "confirmed"; version: number } | null;
   id: string;
   full_name: string;
   email: string;
@@ -93,20 +94,21 @@ function useOrders(supabase: any, enabled: boolean) {
 
   const fetchOrders = useCallback(async () => {
     setLoading(true);
+    async function pages(table: string, fields: string) {
+      const data = [];
+      for (let start = 0; ; start += 500) {
+        let query = supabase.from(table).select(fields).eq("deleted", false);
+        if (table === "orders_v2") query = query.order("created_at", { ascending: false });
+        const result = await query.order("id").range(start, start+499);
+        if (result.error) return { data: null, error: result.error };
+        data.push(...result.data);
+        if (result.data.length < 500) return { data, error: null };
+      }
+    }
     const [ordRes, enrRes, leadRes] = await Promise.all([
-      supabase
-        .from("orders_v2")
-        .select("*")
-        .eq("deleted", false)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("enrollments_v2")
-        .select("id, is_confirmed")
-        .eq("deleted", false),
-      supabase
-        .from("physical_leads")
-        .select("id, is_confirmed")
-        .eq("deleted", false),
+      pages("orders_v2", "*,order_operations(state,version)"),
+      pages("enrollments_v2", "id,is_confirmed"),
+      pages("physical_leads", "id,is_confirmed"),
     ]);
 
     const enrConfirmed = new Map<string, boolean>();
@@ -481,6 +483,39 @@ function OrdersManager({
   lastUpdatedAt: Date | null;
   refresh: () => void;
 }) {
+  const [saving, setSaving] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ id: string; error?: boolean; text: string } | null>(null);
+  const operation = (order: Order) => {
+    const current = order.order_operations;
+    return <label className="block text-xs font-semibold text-[#12326B]">
+      Order status
+      <select aria-label={"Order status for " + order.full_name}
+        className="mt-1 block w-full rounded-lg border border-[#DCE3ED] bg-white p-2.5"
+        value={current?.state ?? "pending"} disabled={!!saving}
+        onChange={async e => {
+          const state = e.currentTarget.value;
+          setSaving(order.id);
+          setNotice(null);
+          try {
+            const response = await fetch("/gh-command/orders/operation", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id: order.id, state, version: current?.version ?? 0 }),
+            });
+            const body = await response.json();
+            if (!response.ok) throw Error(body.error || "Change failed. Refresh this order.");
+            setNotice({ id: order.id, text: "Order " + state + ". Payment and admission unchanged." });
+            await refresh();
+          } catch (error) {
+            setNotice({ id: order.id, error: true, text: error instanceof Error ? error.message : "Refresh and retry." });
+          } finally { setSaving(null); }
+        }}>
+        <option value="pending">Pending</option>
+        <option value="confirmed">Confirmed</option>
+      </select>
+      {notice?.id === order.id && <span role={notice.error ? "alert" : "status"}
+        className={notice.error ? "text-red-700" : "text-emerald-700"}>{notice.text}</span>}
+    </label>;
+  };
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
@@ -725,7 +760,7 @@ function OrdersManager({
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as any)}
         >
-          <option value="all">All Status</option>
+          <option value="all">All payment statuses</option>
           <option value="pending">Needs Review (Pending)</option>
           <option value="verified">Verified Only</option>
           <option value="rejected">Rejected Only</option>
@@ -772,11 +807,12 @@ function OrdersManager({
 
             return (
               <article key={order.id} className="bg-white rounded-xl border border-[#DCE3ED] p-4 space-y-3">
+                {operation(order)}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold border capitalize ${statusColors[order.status] || "bg-[#F7F9FC] text-[#374151] border-[#DCE3ED]"}`}>
                       {order.status === "verified" ? <CheckSquare size={12} aria-hidden="true" /> : <AlertCircle size={12} aria-hidden="true" />}
-                      <span>{order.status}</span>
+                      <span>Payment · {order.status}</span>
                     </span>
                     <h3 className="text-base font-bold text-[#111827] break-words mt-1.5">{order.full_name}</h3>
                     <p className="text-xs text-[#5B6472] break-all">{order.email} · {order.contact_number}</p>
@@ -985,6 +1021,7 @@ function OrdersManager({
                   </td>
                   <td className="p-4 align-top">
                     <div className="flex flex-col gap-2 w-[156px]">
+                      {operation(order)}
                       <span
                         className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold capitalize border ${
                           statusColors[order.status] ||
@@ -996,7 +1033,7 @@ function OrdersManager({
                         ) : (
                           <AlertCircle size={13} aria-hidden="true" />
                         )}
-                        <span>{order.status}</span>
+                        <span>Payment · {order.status}</span>
                       </span>
 
                       {order.admission_confirmed === true ? (
