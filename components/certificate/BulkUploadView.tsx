@@ -1,5 +1,6 @@
 "use client";
 
+import { CertificateJobs, submitCertificates } from "./CertificateJobs";
 import React, { useState, useMemo } from "react";
 import Papa from "papaparse";
 import {
@@ -161,18 +162,7 @@ export default function BulkUploadView() {
         })),
       };
 
-      const response = await fetch("/api/certificate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const text = await response.text();
-      const result = JSON.parse(text);
-
-      if (!response.ok) throw new Error(result.error || "Server rejected bulk request.");
-
-      toast.success(`Issued ${result.count || validRows.length} certificates.`);
+      await submitCertificates(payload);
       setRows([]);
       setFileName(null);
       setCsvText("");
@@ -186,6 +176,7 @@ export default function BulkUploadView() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
+      <div className="min-w-0 lg:col-span-3"><CertificateJobs /></div>
       {/* Ingestion Panel */}
       <div className="space-y-5 lg:col-span-2">
         <label className="flex min-h-[168px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#DCE3ED] bg-white p-6 text-center transition-colors hover:border-[#2563C9] hover:bg-[#EEF4FD]/40 focus-within:border-[#12326B] focus-within:ring-2 focus-within:ring-[#2563C9]">

@@ -1,5 +1,7 @@
 "use client";
 
+import { CertificateJobs, submitCertificates } from "@/components/certificate/CertificateJobs";
+import WorkflowDialog from "@/components/ui/WorkflowDialog";
 import { logoutCommand } from "@/lib/command-session";
 
 import { useCommandRefresh } from "@/lib/use-command-refresh";
@@ -102,28 +104,7 @@ interface ValidationRow {
   errors: string[];
 }
 
-interface CreatedCertificate {
-  id: number | string;
-  name: string | null;
-  email: string | null;
-  syllabus_id: number | null;
-  syllabus_name: string | null;
-  syllabus_pdf?: string | null;
-  issue_date: string | null;
-  certificate_code: string | null;
-  status: string | null;
-  preview_url?: string;
-}
-
-interface UploadResponse {
-  success: boolean;
-  count: number;
-  certificates: CreatedCertificate[];
-  error?: string;
-}
-
 const AUDIT_STORAGE_KEY = "gh_certificate_audit_log";
-const BATCH_CHUNK_SIZE = 250;
 
 /* ============================================================================
    GYANHUB LOGO MARK & HELPERS
@@ -405,21 +386,14 @@ function CertStatusBadge({ status }: { status?: string | null }) {
 function IssueCertificateModal({
   open,
   onClose,
-  onIssued,
 }: {
   open: boolean;
   onClose: () => void;
-  onIssued: () => void;
 }) {
   const [rows, setRows] = useState<ValidationRow[]>([]);
   const [fileName, setFileName] = useState<string | null>(null);
   const [csvText, setCsvText] = useState("");
   const [isUploading, setIsUploading] = useState(false);
-  const [batchProgress, setBatchProgress] = useState<{
-    done: number;
-    total: number;
-  } | null>(null);
-  const [createdCertificates, setCreatedCertificates] = useState<CreatedCertificate[]>([]);
   const [feedback, setFeedback] = useState<{ tone: "ok" | "err"; text: string } | null>(
     null
   );
@@ -434,8 +408,6 @@ function IssueCertificateModal({
 
   const processCsvData = (data: CSVRow[], name: string) => {
     setFileName(name);
-    setCreatedCertificates([]);
-    setBatchProgress(null);
     const parsedRows = data.map(normalizeRow);
     setRows(parsedRows);
     if (!parsedRows.length) {
@@ -501,8 +473,6 @@ function IssueCertificateModal({
     setRows([]);
     setFileName(null);
     setCsvText("");
-    setCreatedCertificates([]);
-    setBatchProgress(null);
     setFeedback(null);
   };
 
@@ -523,22 +493,12 @@ function IssueCertificateModal({
     );
   };
 
-  const copyPreviewLink = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setFeedback({ tone: "ok", text: "Preview link copied to clipboard." });
-    } catch {
-      setFeedback({ tone: "err", text: "Could not copy link." });
-    }
-  };
-
   const handleSubmit = async () => {
     if (!validRows.length) {
       setFeedback({ tone: "err", text: "No valid rows to upload." });
       return;
     }
     setIsUploading(true);
-    setCreatedCertificates([]);
     setFeedback(null);
 
     const formattedStudents = validRows.map((row) => ({
@@ -548,74 +508,13 @@ function IssueCertificateModal({
       issue_date: row.issue_date,
     }));
 
-    const totalBatches = Math.ceil(formattedStudents.length / BATCH_CHUNK_SIZE);
-    setBatchProgress({ done: 0, total: totalBatches });
-
-    const allCreated: CreatedCertificate[] = [];
-    let totalCount = 0;
-
     try {
-      for (let b = 0; b < totalBatches; b++) {
-        const chunk = formattedStudents.slice(
-          b * BATCH_CHUNK_SIZE,
-          (b + 1) * BATCH_CHUNK_SIZE
-        );
-
-        const response = await fetch("/api/certificate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ students: chunk }),
-        });
-
-        const text = await response.text();
-        let result: UploadResponse | { error?: string };
-        try {
-          result = JSON.parse(text);
-        } catch {
-          throw new Error(
-            `Batch ${b + 1}/${totalBatches} returned an invalid response.`
-          );
-        }
-
-        if (!response.ok) {
-          throw new Error(
-            result.error || `Batch ${b + 1}/${totalBatches} upload failed.`
-          );
-        }
-
-        const typed = result as UploadResponse;
-        allCreated.push(...(typed.certificates || []));
-        totalCount += typed.count ?? chunk.length;
-        setBatchProgress({ done: b + 1, total: totalBatches });
-      }
-
-      setCreatedCertificates(allCreated);
-      appendAuditEntry(
-        "Issued bulk certificates",
-        `${totalCount} certificate(s) across ${totalBatches} batch(es)`
-      );
-      setFeedback({
-        tone: "ok",
-        text: `${totalCount} certificate(s) created across ${totalBatches} batch(es).`,
-      });
-      setRows([]);
-      setFileName(null);
-      setCsvText("");
-      onIssued();
+      const job = await submitCertificates({ students: formattedStudents });
+      appendAuditEntry("Submitted issuance job", job.id);
+      clearAll();
+      onClose();
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Something went wrong.";
-      setFeedback({
-        tone: "err",
-        text:
-          allCreated.length > 0
-            ? `${allCreated.length} created before error: ${message}`
-            : message,
-      });
-      if (allCreated.length > 0) {
-        setCreatedCertificates(allCreated);
-        onIssued();
-      }
+      setFeedback({ tone: "err", text: error instanceof Error ? error.message : "Could not start job." });
     } finally {
       setIsUploading(false);
     }
@@ -660,13 +559,6 @@ function IssueCertificateModal({
         </div>
 
         <div className="overflow-y-auto p-4 sm:p-6 space-y-6 flex-1 bg-[#F4F7FC]">
-          {batchProgress && (
-            <div className="rounded-xl bg-[#EEF3FC] border border-[#C8D7F5] px-4 py-2.5 text-xs font-bold text-[#1B3B8B]">
-              Processing batch {batchProgress.done} of {batchProgress.total} (
-              {BATCH_CHUNK_SIZE} rows/batch)...
-            </div>
-          )}
-
           {feedback && (
             <div
               className={`rounded-xl px-4 py-2.5 text-xs font-bold border ${
@@ -725,7 +617,6 @@ function IssueCertificateModal({
                     disabled={
                       isUploading ||
                       (!rows.length &&
-                        !createdCertificates.length &&
                         !csvText &&
                         !fileName)
                     }
@@ -784,9 +675,7 @@ function IssueCertificateModal({
                   <CheckCircle2 size={16} />
                 )}
                 {isUploading
-                  ? batchProgress
-                    ? `Issuing batch ${batchProgress.done} of ${batchProgress.total}...`
-                    : "Issuing certificates..."
+                  ? "Saving job..."
                   : `Generate for ${validRows.length} valid row${validRows.length === 1 ? "" : "s"}`}
               </button>
               {invalidRows.length > 0 && (
@@ -934,94 +823,7 @@ function IssueCertificateModal({
             </div>
           )}
 
-          {createdCertificates.length > 0 && (
-            <div className="overflow-hidden rounded-2xl border border-[#A7F3D0] bg-white shadow-2xs">
-              <div className="p-3.5 sm:p-4 bg-[#ECFDF5] border-b border-[#A7F3D0]">
-                <h4 className="font-sans font-bold text-sm text-[#047857]">
-                  Issued Certificate Records — Saved to Registry ({createdCertificates.length})
-                </h4>
-                <p className="mt-0.5 text-xs text-[#047857]">
-                  These certificates are now live and verifiable. Click any code to select and copy.
-                </p>
-              </div>
-              <div
-                className="gh-table-region max-h-72 overflow-y-auto"
-                tabIndex={0}
-                role="region"
-                aria-label="Issued certificate records"
-              >
-                <table className="w-full min-w-[740px] text-xs sm:text-sm">
-                  <thead className="bg-[#F7F9FC] text-[11px] uppercase text-[#12326B] font-bold sticky top-0 z-10 border-b border-[#DCE3ED]">
-                    <tr>
-                      <th scope="col" className="p-2.5 text-left">Certificate Code</th>
-                      <th scope="col" className="p-2.5 text-left">Name</th>
-                      <th scope="col" className="p-2.5 text-left">Email</th>
-                      <th scope="col" className="p-2.5 text-left">Syllabus</th>
-                      <th scope="col" className="p-2.5 text-left">Issue Date</th>
-                      <th scope="col" className="p-2.5 text-left">Status</th>
-                      <th scope="col" className="p-2.5 text-right">Credential Link</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {createdCertificates.map((certificate) => {
-                      const verifyLink = verificationUrl(certificate.certificate_code || '');
-                      const targetUrl = certificate.preview_url || verifyLink;
-                      return (
-                        <tr
-                          key={certificate.id}
-                          className="border-t border-[#EBF0FA]"
-                        >
-                          <td className="p-2.5 font-mono font-bold text-[#12326B] select-all break-all">
-                            {certificate.certificate_code || "—"}
-                          </td>
-                          <td className="p-2.5 font-semibold">
-                            {certificate.name || "—"}
-                          </td>
-                          <td className="p-2.5 text-[#5B6472]">
-                            {certificate.email || "—"}
-                          </td>
-                          <td className="p-2.5 font-mono text-xs select-all break-all">
-                            {certificate.syllabus_name ||
-                              certificate.syllabus_id ||
-                              "—"}
-                          </td>
-                          <td className="p-2.5 font-mono whitespace-nowrap">
-                            {formatDateDirect(certificate.issue_date)}
-                          </td>
-                          <td className="p-2.5">
-                            <CertStatusBadge
-                              status={certificate.status || "active"}
-                            />
-                          </td>
-                          <td className="p-2.5 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-2">
-                              <a
-                                href={targetUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                aria-label={`Preview credential for ${certificate.name || certificate.certificate_code}`}
-                                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#EEF4FD] px-2.5 text-xs text-[#12326B] hover:underline font-bold"
-                              >
-                                <Eye size={13} /> Preview credential
-                              </a>
-                              <button
-                                type="button"
-                                aria-label={`Copy verification link for ${certificate.certificate_code}`}
-                                onClick={() => copyPreviewLink(verifyLink)}
-                                className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-[#FFF4EB] px-2.5 text-xs text-[#B44209] hover:underline font-bold"
-                              >
-                                <Copy size={13} /> Copy link
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+
         </div>
       </div>
     </div>
@@ -1406,40 +1208,20 @@ function CertificatesManager({
   };
 
   // Re-render the original record so previously shared codes remain valid.
-  const handleRegenerateImage = async (cert: Certificate) => {
-    setBusyId(cert.id);
-    try {
-      const res = await fetch("/api/certificate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ regenerate_code: cert.certificate_code }),
-      });
-      const text = await res.text();
-      let parsed: UploadResponse | { error?: string } = {};
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        // ignore parse error if non-json
-      }
-      if (!res.ok) {
-        throw new Error(parsed?.error || "Regeneration failed.");
-      }
+  const [replacement, setReplacement] = useState<number[]>([]);
+  const [replacementError, setReplacementError] = useState("");
+  const [imageVersion, setImageVersion] = useState(0);
 
-      appendAuditEntry(
-        "Regenerated certificate image",
-        `${cert.certificate_code} (${cert.name})`
-      );
-      setBannerMsg({
-        tone: "ok",
-        text: `Regenerated image for ${cert.certificate_code}.`,
-      });
-      setSelectedIds((prev) => prev.filter((id) => id !== cert.id));
-      refresh();
-    } catch (err: any) {
-      setBannerMsg({
-        tone: "err",
-        text: err?.message || "Could not regenerate certificate.",
-      });
+  const confirmRegeneration = async () => {
+    setBusyId("bulk");
+    setReplacementError("");
+    try {
+      const job = await submitCertificates({ ids: replacement });
+      appendAuditEntry("Submitted image regeneration job", job.id);
+      setSelectedIds(ids => ids.filter(id => !replacement.includes(Number(id))));
+      setReplacement([]);
+    } catch (error) {
+      setReplacementError(error instanceof Error ? error.message : "Could not start regeneration.");
     } finally {
       setBusyId(null);
     }
@@ -1607,6 +1389,11 @@ function CertificatesManager({
           </button>
         </div>
       )}
+
+      <CertificateJobs onRefresh={() => {
+        setImageVersion(v => v + 1);
+        refresh();
+      }} />
 
       {/* Summary Stat Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
@@ -1822,6 +1609,11 @@ function CertificatesManager({
                   className="px-3 py-1.5 rounded-lg bg-[#F37021] text-white text-xs font-bold"
                 >
                   Revoke Selected
+                </button>
+                <button type="button" disabled={busyId === "bulk"}
+                  onClick={() => { setReplacementError(""); setReplacement(selectedIds.map(Number)); }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-[#12326B] text-xs font-bold hover:bg-[#EEF4FD]">
+                  <RefreshCw size={13} /> Regenerate Images
                 </button>
               </>
             )}
@@ -2084,9 +1876,9 @@ function CertificatesManager({
                               type="button"
                               disabled={isBusy}
                               aria-label={`Regenerate image for ${cert.certificate_code}`}
-                              onClick={() => handleRegenerateImage(cert)}
+                              onClick={() => { setReplacementError(""); setReplacement([Number(cert.id)]); }}
                               className="p-1.5 rounded-lg bg-[#F8FAFF] border border-[#DCE5F7] text-[#F37021] hover:bg-[#FFF4EB]"
-                              title="Regenerate image & replace old record"
+                              title="Regenerate image"
                             >
                               {isBusy ? (
                                 <Loader2 size={13} className="animate-spin" />
@@ -2179,11 +1971,27 @@ function CertificatesManager({
         </div>
       </div>
 
+      {replacement.length > 0 && (
+        <WorkflowDialog title="Regenerate Images" compact
+          close={busyId === "bulk" ? undefined : () => setReplacement([])}>
+          <p>Regenerate <strong>{replacement.length} selected certificate {replacement.length === 1 ? "image" : "images"}</strong> using the current template?</p>
+          <p className="text-slate-600">Each original stays available until its replacement is verified. Certificate numbers, student details, dates and status stay the same.</p>
+          {replacementError && <p role="alert" className="text-red-700">{replacementError}</p>}
+          <div className="flex flex-wrap justify-end gap-2 font-semibold">
+            <button type="button" className="rounded-lg border border-[#DCE3ED] px-4 py-2"
+              disabled={busyId === "bulk"} onClick={() => setReplacement([])}>Cancel</button>
+            <button type="button" className="rounded-lg bg-[#12326B] px-4 py-2 text-white"
+              disabled={busyId === "bulk"} onClick={confirmRegeneration}>
+              {busyId === "bulk" ? "Saving job…" : "Regenerate Images"}
+            </button>
+          </div>
+        </WorkflowDialog>
+      )}
+
       {/* Issue Certificate Modal */}
       <IssueCertificateModal
         open={issueModalOpen}
         onClose={() => setIssueModalOpen(false)}
-        onIssued={refresh}
       />
 
       {/* Inline Certificate Preview Modal */}
@@ -2218,7 +2026,7 @@ function CertificatesManager({
             <div className="p-4 sm:p-6 bg-[#F8FAFF] space-y-4">
               {previewCert.certificate_image ? (
                 <img
-                  src={"/gh-command/certificate/image?code=" + encodeURIComponent(previewCert.certificate_code || "")}
+                  src={"/gh-command/certificate/image?code=" + encodeURIComponent(previewCert.certificate_code || "") + "&v=" + imageVersion}
                   alt={`Certificate for ${previewCert.name}`}
                   className="w-full max-h-[60vh] object-contain rounded-xl border border-[#DCE5F7] bg-white"
                 />

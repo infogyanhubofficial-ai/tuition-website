@@ -1,6 +1,6 @@
 "use client";
 
-import { verificationUrl } from "@/lib/certificate";
+import { CertificateJobs, submitCertificates } from "@/components/certificate/CertificateJobs";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import Papa from "papaparse";
@@ -13,8 +13,6 @@ import {
   Trash2,
   Download,
   ShieldCheck,
-  Eye,
-  Copy,
   Edit3,
   ArrowLeft,
 } from "lucide-react";
@@ -35,26 +33,6 @@ interface ValidationRow {
   issue_date: string;
   isValid: boolean;
   errors: string[];
-}
-
-interface CreatedCertificate {
-  id: number;
-  name: string | null;
-  email: string | null;
-  syllabus_id: number | null;
-  syllabus_name: string | null;
-  syllabus_pdf: string | null;
-  issue_date: string | null;
-  certificate_code: string | null;
-  status: string | null;
-  preview_url: string;
-}
-
-interface UploadResponse {
-  success: boolean;
-  count: number;
-  certificates: CreatedCertificate[];
-  error?: string;
 }
 
 // ---------- HELPERS ----------
@@ -125,16 +103,11 @@ export default function BulkUploadPage() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [csvText, setCsvText] = useState("");
   const [isUploading, setIsUploading] = useState(false);
-  const [createdCertificates, setCreatedCertificates] = useState<
-    CreatedCertificate[]
-  >([]);
-
   const validRows = useMemo(() => rows.filter((row) => row.isValid), [rows]);
   const invalidRows = useMemo(() => rows.filter((row) => !row.isValid), [rows]);
 
   const processCsvData = (data: CSVRow[], name: string) => {
     setFileName(name);
-    setCreatedCertificates([]);
 
     const parsedRows = data.map(normalizeRow);
     setRows(parsedRows);
@@ -213,7 +186,6 @@ export default function BulkUploadPage() {
     setRows([]);
     setFileName(null);
     setCsvText("");
-    setCreatedCertificates([]);
   };
 
   const downloadErrors = () => {
@@ -234,15 +206,6 @@ export default function BulkUploadPage() {
     );
   };
 
-  const copyPreviewLink = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success("Verification link copied");
-    } catch {
-      toast.error("Could not copy link");
-    }
-  };
-
   const handleSubmit = async () => {
     if (!validRows.length) {
       toast.error("No valid rows to issue");
@@ -250,7 +213,6 @@ export default function BulkUploadPage() {
     }
 
     setIsUploading(true);
-    setCreatedCertificates([]);
 
     try {
       const payload = {
@@ -262,35 +224,7 @@ export default function BulkUploadPage() {
         })),
       };
 
-      const response = await fetch("/api/certificate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const text = await response.text();
-      let result: UploadResponse | { error?: string };
-
-      try {
-        result = JSON.parse(text);
-      } catch {
-        console.error("Non-JSON response:", text);
-        throw new Error("Server returned invalid response");
-      }
-
-      if (!response.ok) {
-        throw new Error(result.error || "Upload failed");
-      }
-
-      const typedResult = result as UploadResponse;
-
-      setCreatedCertificates(typedResult.certificates || []);
-      toast.success(
-        `${typedResult.count || validRows.length} certificate(s) issued`
-      );
-
+      await submitCertificates(payload);
       setRows([]);
       setFileName(null);
       setCsvText("");
@@ -304,7 +238,7 @@ export default function BulkUploadPage() {
   };
 
   const hasDraftOrOutput = Boolean(
-    rows.length || createdCertificates.length || csvText || fileName
+    rows.length || csvText || fileName
   );
 
   return (
@@ -335,6 +269,7 @@ export default function BulkUploadPage() {
             <span>Issuance workspace ready</span>
           </div>
         </header>
+        <CertificateJobs />
 
         {/* INPUT & ISSUANCE SUMMARY */}
         <div className="grid gap-6 lg:grid-cols-3 items-start">
@@ -646,90 +581,7 @@ export default function BulkUploadPage() {
           )}
         </section>
 
-        {/* ISSUED CERTIFICATES OUTPUT (Clearly separated from draft preview) */}
-        {createdCertificates.length > 0 && (
-          <section
-            aria-labelledby="issued-certificates-heading"
-            className="overflow-hidden rounded-xl border border-[#86EFAC] bg-white"
-          >
-            <div className="p-4 sm:p-5 bg-[#DCFCE7] border-b border-[#86EFAC]">
-              <h2 id="issued-certificates-heading" className="text-base font-bold text-[#14532D]">
-                Issued certificates ({createdCertificates.length})
-              </h2>
-              <p className="mt-1 text-sm text-[#166534]">
-                Official records have been saved to the GyanHub registry and verification links are active below.
-              </p>
-            </div>
 
-            <div
-              tabIndex={0}
-              role="region"
-              aria-label="Issued certificate records"
-              className="gh-table-region overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
-            >
-              <table className="w-full min-w-[740px] text-sm border-collapse">
-                <thead className="bg-[#F7F9FC] text-xs uppercase tracking-wider text-[#5B6472] border-b border-[#DCE3ED]">
-                  <tr>
-                    <th scope="col" className="p-3 text-left">Code</th>
-                    <th scope="col" className="p-3 text-left">Learner</th>
-                    <th scope="col" className="p-3 text-left">Email</th>
-                    <th scope="col" className="p-3 text-left">Syllabus</th>
-                    <th scope="col" className="p-3 text-left">Issue date</th>
-                    <th scope="col" className="p-3 text-left">Status</th>
-                    <th scope="col" className="p-3 text-left">Credential actions</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-[#EEF2F7]">
-                  {createdCertificates.map((certificate) => (
-                    <tr key={certificate.id} className="hover:bg-[#F7F9FC]">
-                      <td className="p-3 font-mono text-xs font-semibold text-[#12326B] select-all">
-                        {certificate.certificate_code || "-"}
-                      </td>
-                      <td className="p-3 font-medium text-[#111827]">{certificate.name || "-"}</td>
-                      <td className="p-3 text-[#374151]">{certificate.email || "-"}</td>
-                      <td className="p-3 text-[#374151]">
-                        {certificate.syllabus_name || certificate.syllabus_id || "-"}
-                      </td>
-                      <td className="p-3 font-mono text-xs text-[#374151]">{certificate.issue_date || "-"}</td>
-                      <td className="p-3">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#DCFCE7] text-[#166534] border border-[#BBF7D0]">
-                          {certificate.status || "Issued"}
-                        </span>
-                      </td>
-                      <td className="p-3">
-                        <div className="flex items-center gap-2">
-                          <a
-                            href={certificate.preview_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={`Preview credential ${certificate.certificate_code || certificate.id}`}
-                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-lg border border-[#DCE3ED] bg-white text-xs font-semibold text-[#12326B] hover:bg-[#EEF4FD] transition-colors"
-                          >
-                            <Eye size={14} aria-hidden="true" />
-                            <span>Preview</span>
-                          </a>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              copyPreviewLink(verificationUrl(certificate.certificate_code || ""))
-                            }
-                            aria-label={`Copy verification link for ${certificate.certificate_code || certificate.id}`}
-                            className="min-h-[44px] inline-flex items-center gap-1.5 px-3 rounded-lg border border-[#DCE3ED] bg-white text-xs font-semibold text-[#374151] hover:bg-[#F7F9FC] transition-colors"
-                          >
-                            <Copy size={14} aria-hidden="true" />
-                            <span>Copy link</span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
       </div>
     </div>
   );

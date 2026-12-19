@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/certificate/worker/route.ts": {
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "certificate-render", "retryAfterSeconds": 30 }
+      ]
+    }
+  }
+}
