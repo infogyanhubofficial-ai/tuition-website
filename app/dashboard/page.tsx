@@ -315,7 +315,7 @@ function DashboardContent() {
               (o.order_name?.toLowerCase() === l.course_title?.toLowerCase() && o.order_type.includes("physical")),
           );
           const total = l.discount_price ?? l.course_price;
-          const paid = 0; // Only a linked invoice establishes verified payment.
+          const paid = 0; // Only a linked activity record establishes verified payment.
           const remaining = Math.max(0, total - paid);
 
           if (!hasLinkedOrderRow && remaining > 0) {
@@ -449,7 +449,7 @@ function DashboardContent() {
       )[0];
 
       const total = l.discount_price ?? l.course_price;
-      let paid = 0; // Only a linked invoice establishes verified payment.
+      let paid = 0; // Only a linked activity record establishes verified payment.
       let remaining = Math.max(0, total - paid);
       let hasUnverified = false;
 
@@ -1520,10 +1520,10 @@ function TransactionModal({ order, enrollments, physicalLeads, onClose, router, 
           <button
             type="button"
             className="gh-btn"
-            onClick={() => router.push('/invoice/' + order.id)}
+            onClick={() => router.push('/customer-record/' + order.id)}
           >
             <Receipt size={18} aria-hidden="true" />
-            <span>View official invoice</span>
+            <span>View Activity Record</span>
           </button>
         )}
       </div>

@@ -683,7 +683,7 @@ function ModerationRequestCard({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         <div className="rounded-lg border border-[#DCE3ED] bg-[#F7F9FC] p-3 text-xs text-[#1E293B] space-y-1 break-words">
           <p className="text-[11px] font-bold uppercase tracking-wider text-[#12326B]">
-            Original invoice
+            Original Activity Record
           </p>
           <p><span className="text-[#5B6472]">Learner:</span> <strong>{req.order.full_name}</strong></p>
           <p><span className="text-[#5B6472]">Email:</span> {req.order.email || "No email"}</p>
@@ -870,7 +870,7 @@ function ModerationRequestCard({
 
         {form.decision === "retain" && pending > 0 && (
           <div role="alert" className="rounded-lg border border-[#F5C29B] bg-[#FFF4EB] px-3 py-2 text-xs text-[#9A3412] font-semibold">
-            Warning: Keeping pending NPR {pending} (verified NPR {verified}) while declining details leaves an unverified payment on this invoice and blocks archival until reviewed.
+            Warning: Keeping pending NPR {pending} (verified NPR {verified}) while declining details leaves an unverified payment on this activity record and blocks archival until reviewed.
           </div>
         )}
 
@@ -1819,7 +1819,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
       const reviewedAt =
         req.order.updated_at || req.order.created_at;
 
-      if (!req.order.booking) throw new Error("Active booking missing. Check the invoice link.");
+      if (!req.order.booking) throw new Error("Active booking missing. Check the activity record link.");
       if (!reviewedAt) {
         throw new Error("Order version unavailable. Refresh first.");
       }

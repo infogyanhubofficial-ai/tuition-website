@@ -683,7 +683,7 @@ export default function ContactPage() {
           <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {[
               { icon: GraduationCap, title: "Admissions guidance", desc: "Choose the right course for your semester or job track." },
-              { icon: CreditCard, title: "Payments & receipts", desc: "Help with deposits, invoices, and proof verification." },
+              { icon: CreditCard, title: "Payments & receipts", desc: "Help with deposits, activity records, and proof verification." },
               { icon: HelpCircle, title: "Portal & access", desc: "Assistance with Google sign-in, recordings, and links." },
               { icon: Briefcase, title: "Institutional training", desc: "College workshops and firm training partnerships." },
             ].map(({ icon: Icon, title, desc }) => (

@@ -2243,7 +2243,7 @@ function AdmissionsView({
     if (!updatingEntry || savingUpdate) return;
 
     if (!updatingEntry.order_id || !updatingEntry.order_updated_at) {
-      alert("An active invoice is required. Contact Admin for recovery.");
+      alert("An active activity record is required. Contact Admin for recovery.");
       return;
     }
 
@@ -3055,13 +3055,13 @@ function AdmissionsView({
                     <div className="flex flex-wrap gap-2 pt-1">
                       {entry.order_id && !entry.is_cancelled && (
                         <a
-                          href={`/invoice/${entry.order_id}?desk=${entry.desk}&booking=${entry.id}&source=admissions`}
+                          href={`/customer-record/${entry.order_id}?desk=${entry.desk}&booking=${entry.id}&source=admissions`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          aria-label={`Open invoice for ${entry.full_name} (booking ${entry.id}, opens in new tab)`}
+                          aria-label={`View Activity Record for ${entry.full_name} (booking ${entry.id}, opens in new tab)`}
                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-[#12326B] hover:bg-blue-50"
                         >
-                          <FileText size={14} /> Invoice <ExternalLink size={12} />
+                          <FileText size={14} /> Activity Record <ExternalLink size={12} />
                         </a>
                       )}
                       <button
@@ -3270,11 +3270,11 @@ function AdmissionsView({
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
                           {entry.order_id && !entry.is_cancelled && (
                             <a
-                              href={`/invoice/${entry.order_id}?desk=${entry.desk}&booking=${entry.id}&source=admissions`}
+                              href={`/customer-record/${entry.order_id}?desk=${entry.desk}&booking=${entry.id}&source=admissions`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              title={`Open invoice for ${entry.full_name} (opens in new tab)`}
-                              aria-label={`Open invoice for ${entry.full_name} (booking ${entry.id}, opens in new tab)`}
+                              title={`View Activity Record for ${entry.full_name} (opens in new tab)`}
+                              aria-label={`View Activity Record for ${entry.full_name} (booking ${entry.id}, opens in new tab)`}
                               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"
                             >
                               <FileText size={14} />

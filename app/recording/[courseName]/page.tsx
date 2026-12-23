@@ -335,7 +335,7 @@ export default async function RecordingDetailPage(props: PageProps) {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <ShieldCheck size={16} className="shrink-0 text-[#166534]" aria-hidden="true" />
-                  <span>Verified checkout &amp; invoice receipt</span>
+                  <span>Verified checkout &amp; Activity Record</span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <FileText size={16} className="mt-0.5 shrink-0 text-[#12326B]" aria-hidden="true" />

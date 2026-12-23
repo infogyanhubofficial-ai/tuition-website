@@ -84,7 +84,7 @@ async function lookup(req: NextRequest, create: boolean) {
 
       if (orders?.length > 1) {
         return failure(
-          'Open the specific invoice in Billing.',
+          'Open the specific Activity Record in Billing.',
           409
         );
       }
@@ -99,7 +99,7 @@ async function lookup(req: NextRequest, create: boolean) {
 
     if (query.get('mode') !== 'recording') {
       return failure(
-        'Open the course booking or its specific invoice.',
+        'Open the course booking or its specific Activity Record.',
         404
       );
     }

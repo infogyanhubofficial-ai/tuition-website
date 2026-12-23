@@ -130,7 +130,7 @@ const sections = [
         <li>All prices are displayed in Nepalese Rupees (NPR).</li>
         <li>Prices may change without prior notice; previously purchased courses are unaffected by later price changes.</li>
         <li>Payment confirmation may take time to process.</li>
-        <li>Invoices are available on request through your student dashboard.</li>
+        <li>Activity Records are available on request through your student dashboard.</li>
       </ul>
     ),
   },

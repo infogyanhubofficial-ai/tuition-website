@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
         )
       )
     ) {
-      return fail(400, "Check the student, batch and invoice fields. Only a correction accepts a verified total within the fee.");
+      return fail(400, "Check the student, batch and activity record fields. Only a correction accepts a verified total within the fee.");
     }
   } else {
     if (
@@ -122,7 +122,7 @@ export async function POST(req: NextRequest) {
     if (error?.code === "23505")
       return fail(409, "Another booking matches this student and batch. Check for duplicates.");
     if (error?.code === "40P01" || error?.code === "40001")
-      return fail(409, "The booking, invoice or request changed. Refresh and review again.");
+      return fail(409, "The booking, activity record or request changed. Refresh and review again.");
     if (error?.code === "22023" || error?.code === "P0002")
       return fail(400, error.message);
     if (error || data !== true)

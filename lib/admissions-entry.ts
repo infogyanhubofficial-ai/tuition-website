@@ -85,13 +85,13 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
         if (error?.code === "40001")
           return fail(409, "Order changed. Refresh and reopen the booking.");
         if (error?.code === "P0002")
-          return fail(409, "Active booking or invoice unavailable. Contact Registrar.");
+          return fail(409, "Active booking or activity record unavailable. Contact Registrar.");
         if (error?.code === "22023") {
           if (error.message.startsWith("Notes full.")) return fail(400, error.message);
           const messages: Record<string, string> = {
             "Invalid audit text": "Use one line without quotes, pipes, arrows or long dashes.",
             "No requested changes": "Change at least one field before submitting.",
-            "Duplicate order history requires review": "Multiple invoices found. Contact Registrar.",
+            "Duplicate order history requires review": "Multiple activity records found. Contact Registrar.",
             "Note history exceeds limit": "Note history is full. Contact Registrar.",
           };
           return fail(400, messages[error.message] ?? "Check the contact details and locked fee.");

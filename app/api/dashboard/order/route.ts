@@ -1,3 +1,4 @@
+import { activityRecord } from "@/lib/activity-record-server";
 
 import { NextRequest, NextResponse } from 'next/server';
 import { checkoutPaymentPolicy } from '@/lib/checkout-payment-policy';
@@ -68,22 +69,16 @@ export async function GET(request: NextRequest) {
       );
 
       if (order) {
-  const paymentPolicy = await checkoutPaymentPolicy(
-    order.id
-  );
-
-  if (!paymentPolicy) {
-    return failure('Order unavailable.', 404);
-  }
-
-  return NextResponse.json(
-    {
-      ...order,
-      payment_policy: paymentPolicy,
-    },
-    { headers }
-  );
-}
+        if (query.get("record") === "1") {
+          return NextResponse.json(await activityRecord(order), { headers });
+        }
+        const paymentPolicy = await checkoutPaymentPolicy(order.id);
+        if (!paymentPolicy) return failure("Order unavailable.", 404);
+        return NextResponse.json({
+          ...order,
+          payment_policy: paymentPolicy,
+        }, { headers });
+      }
     }
 
     // Guest access is allowed only by exact order ID.
@@ -95,22 +90,17 @@ export async function GET(request: NextRequest) {
       );
 
       if (order) {
-  const paymentPolicy = await checkoutPaymentPolicy(
-    order.id
-  );
-
-  if (!paymentPolicy) {
-    return failure('Order unavailable.', 404);
-  }
-
-  return NextResponse.json(
-    {
-      ...order,
-      payment_policy: paymentPolicy,
-    },
-    { headers }
-  );
-}
+        if (query.get("record") === "1") {
+          return NextResponse.json(await activityRecord(order), { headers });
+        }
+        const paymentPolicy = await checkoutPaymentPolicy(order.id);
+        if (!paymentPolicy) return failure("Order unavailable.", 404);
+        return NextResponse.json({
+          ...order,
+          enrollment_id: undefined, leads_id: undefined,
+          payment_policy: paymentPolicy,
+        }, { headers });
+      }
     }
 
     return failure(

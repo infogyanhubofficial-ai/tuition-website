@@ -1096,7 +1096,7 @@ function OnlineBookingsView({
       alert("Reviewed version missing. Refresh and review before archiving.");
       return;
     }
-    if (!confirm("Archive this record and its linked booking or invoice? Financial history is retained.")) return;
+    if (!confirm("Archive this record and its linked booking or activity record? Financial history is retained.")) return;
     try {
       const response = await fetch("/gh-command/archive", {
         method: "POST",
@@ -1306,11 +1306,11 @@ function OnlineBookingsView({
       }
 
       if (fee <= 0) {
-        throw new Error("Recovered invoice fee must be greater than zero.");
+        throw new Error("Recovered activity record fee must be greater than zero.");
       }
 
       if (!confirm(
-        `Recover missing invoice?
+        `Recover missing activity record?
 
 Fee: Rs. ${fee}
 Received: Rs. ${received}
@@ -2101,25 +2101,25 @@ Confirm only after checking the actual payment records.`
 
               <div className="flex flex-wrap gap-2 pt-1">
                 {enr.duplicateInvoice ? (
-                  <span className="text-xs font-semibold text-[#991B1B]">Multiple invoices · review links</span>
+                  <span className="text-xs font-semibold text-[#991B1B]">Multiple activity records · review links</span>
                 ) : !enr.order_id ? (
                   <button
                     type="button"
                     className="min-h-[44px] px-3 rounded-lg bg-[#EEF4FD] text-xs font-semibold text-[#12326B]"
                     onClick={() => openPaymentEdit(enr)}
                   >
-                    Review missing invoice
+                    Review missing activity record
                   </button>
                 ) : (
                   <a
-                    href={`/invoice/${enr.order_id}?desk=online&booking=${enr.id}`}
+                    href={`/customer-record/${enr.order_id}?desk=online&booking=${enr.id}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`Open invoice for ${enr.full_name}`}
+                    aria-label={`View Activity Record for ${enr.full_name}`}
                     className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#EEF4FD] border border-[#BFDBFE] text-xs font-semibold text-[#12326B]"
                   >
                     <FileText size={14} aria-hidden="true" />
-                    <span>Invoice</span>
+                    <span>Activity Record</span>
                   </a>
                 )}
                 <button
@@ -2289,23 +2289,23 @@ Confirm only after checking the actual payment records.`
                       <div className="flex flex-col items-stretch gap-2">
                         <div className="flex items-center justify-center gap-1.5">
                           {enr.duplicateInvoice ? (
-                            <span className="text-xs font-semibold text-[#991B1B]">Multiple invoices</span>
+                            <span className="text-xs font-semibold text-[#991B1B]">Multiple activity records</span>
                           ) : !enr.order_id ? (
                             <button
                               type="button"
                               className="min-h-[40px] px-2 text-xs font-semibold text-[#12326B] underline"
                               onClick={() => openPaymentEdit(enr)}
-                              title="No active invoice. Review the booking before recovery."
+                              title="No active activity record. Review the booking before recovery."
                             >
-                              Missing invoice
+                              Missing activity record
                             </button>
                           ) : (
                             <a
-                              href={`/invoice/${enr.order_id}?desk=online&booking=${enr.id}`}
+                              href={`/customer-record/${enr.order_id}?desk=online&booking=${enr.id}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              title="Open invoice"
-                              aria-label={`Open invoice for ${enr.full_name}`}
+                              title="View Activity Record"
+                              aria-label={`View Activity Record for ${enr.full_name}`}
                               className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#EEF4FD] hover:bg-[#DBEAFE] text-[#12326B] transition-colors"
                             >
                               <FileText size={15} aria-hidden="true" />
@@ -2771,7 +2771,7 @@ function PhysicalLeadsView({
       alert("Reviewed version missing. Refresh and review before archiving.");
       return;
     }
-    if (!confirm("Archive this record and its linked booking or invoice? Financial history is retained.")) return;
+    if (!confirm("Archive this record and its linked booking or activity record? Financial history is retained.")) return;
     try {
       const response = await fetch("/gh-command/archive", {
         method: "POST",
@@ -2973,11 +2973,11 @@ function PhysicalLeadsView({
       }
 
       if (fee <= 0) {
-        throw new Error("Recovered invoice fee must be greater than zero.");
+        throw new Error("Recovered activity record fee must be greater than zero.");
       }
 
       if (!confirm(
-        `Recover missing invoice?
+        `Recover missing activity record?
 
 Fee: Rs. ${fee}
 Received: Rs. ${received}
@@ -3752,25 +3752,25 @@ Confirm only after checking the actual payment records.`
 
               <div className="flex flex-wrap gap-2 pt-1">
                 {lead.duplicateInvoice ? (
-                  <span className="text-xs font-semibold text-[#991B1B]">Multiple invoices · review links</span>
+                  <span className="text-xs font-semibold text-[#991B1B]">Multiple activity records · review links</span>
                 ) : !lead.order_id ? (
                   <button
                     type="button"
                     className="min-h-[44px] px-3 rounded-lg bg-[#EEF4FD] text-xs font-semibold text-[#12326B]"
                     onClick={() => openEditLead(lead)}
                   >
-                    Review missing invoice
+                    Review missing activity record
                   </button>
                 ) : (
                   <a
-                    href={`/invoice/${lead.order_id}?desk=physical&booking=${lead.id}`}
+                    href={`/customer-record/${lead.order_id}?desk=physical&booking=${lead.id}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`Open invoice for ${lead.full_name}`}
+                    aria-label={`View Activity Record for ${lead.full_name}`}
                     className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] text-xs font-semibold text-[#9A3412]"
                   >
                     <FileText size={14} aria-hidden="true" />
-                    <span>Invoice</span>
+                    <span>Activity Record</span>
                   </a>
                 )}
                 <button
@@ -3938,23 +3938,23 @@ Confirm only after checking the actual payment records.`
                       <div className="flex flex-col items-stretch gap-2">
                         <div className="flex items-center justify-center gap-1.5">
                           {lead.duplicateInvoice ? (
-                            <span className="text-xs font-semibold text-[#991B1B]">Multiple invoices</span>
+                            <span className="text-xs font-semibold text-[#991B1B]">Multiple activity records</span>
                           ) : !lead.order_id ? (
                             <button
                               type="button"
                               className="min-h-[40px] px-2 text-xs font-semibold text-[#12326B] underline"
                               onClick={() => openEditLead(lead)}
-                              title="No active invoice. Review the booking before recovery."
+                              title="No active activity record. Review the booking before recovery."
                             >
-                              Missing invoice
+                              Missing activity record
                             </button>
                           ) : (
                             <a
-                              href={`/invoice/${lead.order_id}?desk=physical&booking=${lead.id}`}
+                              href={`/customer-record/${lead.order_id}?desk=physical&booking=${lead.id}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              title="Open invoice"
-                              aria-label={`Open invoice for ${lead.full_name}`}
+                              title="View Activity Record"
+                              aria-label={`View Activity Record for ${lead.full_name}`}
                               className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#FFF7ED] hover:bg-[#FFEDD5] text-[#9A3412] transition-colors"
                             >
                               <FileText size={15} aria-hidden="true" />

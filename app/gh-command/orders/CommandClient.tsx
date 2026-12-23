@@ -1,5 +1,6 @@
 "use client";
 
+import { recordPath } from "@/lib/activity-record";
 import { useCommandRefresh } from "@/lib/use-command-refresh";
 
 import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
@@ -37,6 +38,16 @@ import { Modal } from "@/components/ui/learning-ui";
 /* ============================================================================
    INTERFACES & HELPERS
 ============================================================================ */
+
+function RecordLink({ order }: { order: Order }) {
+  const online = ["enrollment", "Online Course"].includes(order.order_type) && order.enrollment_id && !order.leads_id;
+  const physical = order.order_type === "Physical Class" && order.leads_id && !order.enrollment_id;
+  if (!online && !physical) return null;
+  return <a className="inline-flex items-center gap-1 text-blue-800 font-semibold underline" target="_blank" rel="noopener noreferrer"
+    href={recordPath(order.id, online ? "online" : "physical", online ? order.enrollment_id : order.leads_id)}>
+    <FileText size={14} /> View Activity Record
+  </a>;
+}
 
 interface Order {
   order_operations: { state: "pending" | "confirmed"; version: number } | null;
@@ -667,12 +678,12 @@ function OrdersManager({
   const handleDelete = async (id: string) => {
     const row = data.find((o: Order) => o.id === id);
     if (!row || !row.id || !row.updated_at) {
-      const msg = "Invoice or reviewed version missing. Refresh and review before archiving.";
+      const msg = "Activity Record or reviewed version missing. Refresh and review before archiving.";
       setArchiveError({ orderId: id, message: msg });
       alert(msg);
       return;
     }
-    if (!confirm("Archive this record and its linked booking or invoice? Financial history is retained.")) return;
+    if (!confirm("Archive this record and its linked booking or activity record? Financial history is retained.")) return;
     setArchiveError(null);
     try {
       const response = await fetch("/gh-command/archive", {
@@ -722,7 +733,7 @@ function OrdersManager({
     >
       <SectionHeader
         eyebrow="Finance & Verification"
-        title="Orders & Invoices"
+        title="Orders & Activity Records"
         subtitle="Verify payment proofs, confirm admissions, and review NPR balances."
         action={
           <div className="flex flex-wrap items-center gap-3">
@@ -827,6 +838,7 @@ function OrdersManager({
                     <span className="text-[#5B6472] uppercase mr-1.5">{order.order_type}:</span>
                     {order.order_name}
                   </p>
+                    <RecordLink order={order} />
                   <div className="grid grid-cols-3 gap-2 pt-1 gh-num">
                     <div>
                       <span className="text-[#5B6472] block">Verified</span>
@@ -970,6 +982,7 @@ function OrdersManager({
                       </span>
                       <span className="break-words">{order.order_name}</span>
                     </p>
+                    <RecordLink order={order} />
                     <div className="flex flex-col gap-1 bg-[#F7F9FC] p-2.5 rounded-lg border border-[#DCE3ED] text-xs gh-num max-w-[260px]">
                       <div className="flex justify-between">
                         <span className="text-[#5B6472]">Verified paid:</span>

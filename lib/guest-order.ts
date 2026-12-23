@@ -3,7 +3,7 @@ import 'server-only';
 import { registryDatabase } from './certificate-registry';
 
 const columns =
-  'id,full_name,email,whatsapp_number,order_type,order_name,locked_price,paid_amount,pending_amount,remaining_amount,status,created_at,bill_no' as const;
+  'id,full_name,email,whatsapp_number,order_type,order_name,locked_price,paid_amount,pending_amount,remaining_amount,status,created_at,bill_no,enrollment_id,leads_id' as const;
 
 export async function guestOrder(
   id: string,

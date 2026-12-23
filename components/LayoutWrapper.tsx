@@ -15,6 +15,7 @@ const HIDDEN_ROUTES = [
   "/maintenance",
   "/priya-mam",
   "/invoice",
+  "/customer-record",
   "/VATBill",
 ];
 
