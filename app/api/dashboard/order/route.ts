@@ -45,6 +45,9 @@ export async function GET(request: NextRequest) {
 
     const query = request.nextUrl.searchParams;
 
+    const selectors = ['id', 'enrollment_id', 'leads_id'].flatMap(key => query.getAll(key));
+    if (selectors.length !== 1) return failure('Invalid order reference.', 400);
+
     const field = query.has('id')
       ? 'id'
       : query.has('enrollment_id')
@@ -59,55 +62,30 @@ export async function GET(request: NextRequest) {
       return failure('Invalid order reference.', 400);
     }
 
-    // Preserve existing authenticated order access.
+    const account = user ? await studentOrder(user, id, field) : null;
+    const guest = !account && guestHash && field === 'id'
+      ? await guestOrder(id, guestHash) : null;
+    const order = account || guest;
+    if (!order) return failure('Order unavailable.', 404);
 
-    if (user) {
-      const order = await studentOrder(
-        user,
-        id,
-        field
-      );
-
-      if (order) {
-        if (query.get("record") === "1") {
-          return NextResponse.json(await activityRecord(order), { headers });
-        }
-        const paymentPolicy = await checkoutPaymentPolicy(order.id);
-        if (!paymentPolicy) return failure("Order unavailable.", 404);
-        return NextResponse.json({
-          ...order,
-          payment_policy: paymentPolicy,
-        }, { headers });
-      }
+    if (query.get('record') === '1') {
+      const record = await activityRecord(order);
+      // Never make a record or PDF depend on checkout availability.
+      const action = record.service?.confirmed && !record.service.cancelled &&
+        order.paid_amount > 0 && order.remaining_amount > 0 && order.pending_amount === 0
+        ? await checkoutPaymentPolicy(order).catch(() => null) : null;
+      return NextResponse.json({
+        ...record,
+        paymentAction: action?.remaining_version ? 'remaining'
+          : action?.contact_required ? 'contact' : undefined,
+      }, { headers });
     }
 
-    // Guest access is allowed only by exact order ID.
-
-    if (guestHash && field === 'id') {
-      const order = await guestOrder(
-        id,
-        guestHash
-      );
-
-      if (order) {
-        if (query.get("record") === "1") {
-          return NextResponse.json(await activityRecord(order), { headers });
-        }
-        const paymentPolicy = await checkoutPaymentPolicy(order.id);
-        if (!paymentPolicy) return failure("Order unavailable.", 404);
-        return NextResponse.json({
-          ...order,
-          enrollment_id: undefined, leads_id: undefined,
-          payment_policy: paymentPolicy,
-        }, { headers });
-      }
-    }
-
-    return failure(
-      'Order unavailable.',
-      404
-    );
-
+    return NextResponse.json({
+      ...order,
+      ...(guest ? { enrollment_id: undefined, leads_id: undefined } : {}),
+      payment_policy: await checkoutPaymentPolicy(order),
+    }, { headers });
   } catch {
     return failure(
       'Checkout temporarily unavailable.',

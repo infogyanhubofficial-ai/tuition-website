@@ -52,6 +52,9 @@ export async function POST(req: NextRequest) {
 
     const query = req.nextUrl.searchParams;
 
+    const selectors = ['id', 'enrollment_id', 'leads_id'].flatMap(key => query.getAll(key));
+    if (selectors.length !== 1) return failure('Invalid order reference.', 400);
+
     const field = query.has('id')
       ? 'id'
       : query.has('enrollment_id')
@@ -78,16 +81,11 @@ export async function POST(req: NextRequest) {
       return failure('Order unavailable.', 404);
     }
 
-        // Preliminary payment validation.
-
-    const paymentPolicy = await checkoutPaymentPolicy(
-      order.id
-    );
-
-    if (!paymentPolicy) {
-      return failure('Order unavailable.', 404);
+    const paymentPolicy = await checkoutPaymentPolicy(order);
+    const version = req.headers.get('x-remaining-version');
+    if (version !== paymentPolicy.remaining_version || query.getAll('quoted').length !== 1) {
+      return failure('Refresh the order before submitting.', 409);
     }
-
     const quoted = Number(query.get('quoted'));
 
     if (
@@ -167,6 +165,7 @@ export async function POST(req: NextRequest) {
         checkout_hash: accountOrder ? null : guestHash,
         quoted_amount: amount,
         proof_file: file,
+        expected_version: version,
       }
     );
 

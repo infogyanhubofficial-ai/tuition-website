@@ -39,7 +39,7 @@ function convertOrderType(orderType: string): OrderMode {
   if (!orderType) return "unknown";
   const lowerCaseType = orderType.toLowerCase();
 
-  if (lowerCaseType === "online course") return "course";
+  if (lowerCaseType === "online course" || lowerCaseType === "enrollment") return "course";
   if (lowerCaseType === "offline course" || lowerCaseType === "physical class") return "physical_course";
   if (lowerCaseType === "recording") return "recording";
   if (lowerCaseType.includes("verification") || lowerCaseType.includes("badge") || lowerCaseType.includes("batch")) return "badge";
@@ -241,6 +241,11 @@ function CheckoutContent() {
       : urlLeadId
         ? "leads_id=" + encodeURIComponent(urlLeadId)
         : "";
+  const selectorCount = ["order_id", "orderId", "enrollment_id", "enrollmentId", "leads_id"]
+    .reduce((count, key) => count + searchParams.getAll(key).length, 0);
+  const invalidSelector = selectorCount > 1 || (selectorCount === 1 && !orderSelector) ||
+    searchParams.getAll("payment_mode").length > 1 || (paymentMode === "remaining" && !urlOrderId);
+  const [remainingVersion, setRemainingVersion] = useState<string | null>(null);
   const [resolvedId, setResolvedId] = useState<string | null>(null);
   const checkoutQuery = new URLSearchParams({
     name: urlCourseName,
@@ -308,6 +313,7 @@ function CheckoutContent() {
       setPaymentPurpose("Amount due now");
       setOrderSummaryMeta({ lockedPrice: null, paidAmount: 0 });
       setResolvedId(null);
+      setRemainingVersion(null);
       setServerOrderName("");
       setCurrentMode("unknown");
       setSignedIn(false);
@@ -327,7 +333,11 @@ function CheckoutContent() {
       setFetchedTutorName(urlTutorName);
 
       try {
-        await ensureGuestSession();
+        if (invalidSelector) {
+          setOrderIssue("Invalid order reference. Open your original booking link.");
+          return;
+        }
+        if (!orderSelector) await ensureGuestSession();
 
         if (cancelled) return;
 
@@ -407,6 +417,10 @@ function CheckoutContent() {
           return;
         }
 
+        if (orderSelector && (!order.id || (urlOrderId && order.id !== urlOrderId.toLowerCase()))) {
+          setOrderIssue("Unable to confirm this order. Please reopen the Activity Record.");
+          return;
+        }
         setResolvedId(order.id ?? null);
         setServerOrderName(order.order_name || "");
         setOrderSummaryMeta({
@@ -443,6 +457,16 @@ function CheckoutContent() {
             setOrderIssue("This order has already been fully paid.");
             return;
           }
+
+          if (policy.contact_required) {
+            setOrderIssue("Please contact GyanHub Administration to correct your booking details before paying.");
+            return;
+          }
+          if (paymentMode === "remaining" && !policy.remaining_version) {
+            setOrderIssue("This balance is no longer available. Please check your Activity Record.");
+            return;
+          }
+          setRemainingVersion(policy.remaining_version ?? null);
 
           if (!policy.can_pay || !Array.isArray(policy.allowed_amounts)) {
             setOrderIssue("Payment is currently unavailable.");
@@ -548,6 +572,7 @@ function CheckoutContent() {
     };
   }, [
     currentQuery,
+    invalidSelector,
     tutorId,
     urlTutorName,
     urlName,
@@ -567,6 +592,36 @@ function CheckoutContent() {
     router,
   ]);
 
+  // Keep the selected screenshot when the student returns from a banking app.
+  useEffect(() => {
+    if (!remainingVersion || !resolvedId || showRecordingSuccess || orderIssue) return;
+    const controller = new AbortController();
+    const refresh = async () => {
+      if (document.hidden || submitting.current) return;
+      try {
+        const response = await fetch("/api/dashboard/order?id=" + encodeURIComponent(resolvedId), {
+          cache: "no-store", signal: controller.signal,
+        });
+        const latest = response.ok ? await response.json() : null;
+        if (latest?.id === resolvedId && latest.payment_policy?.remaining_version === remainingVersion &&
+            latest.payment_policy.full_amount === existingAmount) return;
+      } catch {
+        // Fail closed if the session or the quote cannot be refreshed.
+      }
+      if (!controller.signal.aborted && !submitting.current) {
+        setOrderIssue("Please refresh your order status before paying. If you already paid, do not pay again.");
+      }
+    };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) void refresh(); };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [remainingVersion, resolvedId, existingAmount, showRecordingSuccess, orderIssue]);
+
   // 7. CONFIGURE UI AND DATA BASED ON MODE
   const getOrderConfig = () => {
     const customPrice = existingAmount ?? 0;
@@ -583,7 +638,7 @@ function CheckoutContent() {
         };
       case "course":
         return {
-          title: "Live online course enrollment",
+          title: remainingVersion ? "Online course balance" : "Live online course enrollment",
           orderName: serverOrderName || urlCourseName || "Selected course",
           price: customPrice,
           dbOrderType: "Online Course",
@@ -592,7 +647,7 @@ function CheckoutContent() {
         };
       case "physical_course":
         return {
-          title: "Physical class seat reservation",
+          title: remainingVersion ? "Physical class balance" : "Physical class seat reservation",
           orderName: serverOrderName || urlCourseName || "Selected physical class",
           price: customPrice,
           dbOrderType: "Offline Course",
@@ -719,6 +774,10 @@ function CheckoutContent() {
       if (!isCurrent()) return;
 
       let id = resolvedId;
+      if (orderSelector && !id) {
+        setOrderIssue("Reopen your original order to continue.");
+        return;
+      }
       if (!id) {
         const reserved = await fetch("/api/dashboard/checkout?" + checkoutQuery, {
           method: "POST",
@@ -754,7 +813,7 @@ function CheckoutContent() {
       // Do not abort an already dispatched proof request on navigation.
       const res = await fetch(
         "/api/dashboard/order/proof?id=" + encodeURIComponent(id) + "&quoted=" + encodeURIComponent(String(existingAmount)),
-        { method: "POST", headers: { "Content-Type": "image/webp" }, body: compressedScreenshot }
+        { method: "POST", headers: { "Content-Type": "image/webp", ...(remainingVersion ? { "X-Remaining-Version": remainingVersion } : {}) }, body: compressedScreenshot }
       );
       if (!isCurrent()) return;
       if (!res.ok) {
@@ -816,6 +875,15 @@ function CheckoutContent() {
           </div>
 
           <p className="text-sm text-[#374151] leading-relaxed">{orderIssue}</p>
+          {resolvedId ? (
+            <Link className="block underline" href={"/customer-record/" + encodeURIComponent(resolvedId)}>
+              View Customer Activity Record
+            </Link>
+          ) : !signedIn && urlOrderId && !invalidSelector && (
+            <Link className="block underline" href={"/login?next=" + encodeURIComponent(
+              "/order?order_id=" + encodeURIComponent(urlOrderId) + (paymentMode === "remaining" ? "&payment_mode=remaining" : "")
+            )}>Sign in with the booking account</Link>
+          )}
 
           <div className="bg-[#FFF7ED] border border-[#FED7AA] rounded-lg p-4 text-sm text-[#9A3412] leading-relaxed">
             If you have already transferred payment, please do not pay again. Share your screenshot with our support team to verify your record.
@@ -1211,7 +1279,9 @@ function CheckoutContent() {
               ) : (
                 <div className="bg-[#EEF4FD] border border-[#DCE3ED] p-4 rounded-lg flex gap-3 text-sm text-[#1E3A5F]">
                   <Info className="w-5 h-5 text-[#12326B] shrink-0 mt-0.5" aria-hidden="true" />
-                  <p className="leading-snug">{config.notice}</p>
+                  <p className="leading-snug">{remainingVersion
+                    ? "Upload proof for the outstanding balance only. Your record will update after staff verification."
+                    : config.notice}</p>
                 </div>
               )}
 
@@ -1345,7 +1415,10 @@ function CheckoutContent() {
                 Proof received · Pending staff verification
               </p>
               <p className="text-[#374151] leading-relaxed">
-                Thank you. Your payment screenshot for <strong>{config.orderName}</strong> (NPR {config.price.toLocaleString()}) has been received. Course access or seat confirmation is granted only after staff verify your payment.
+                Thank you. Your payment screenshot for <strong>{config.orderName}</strong> (NPR {config.price.toLocaleString()}) has been received.{" "}
+                {remainingVersion
+                  ? "Your balance will update after staff verification. Please do not pay again."
+                  : "Course access or seat confirmation is granted only after staff verify your payment."}
               </p>
             </div>
           </div>
@@ -1366,6 +1439,11 @@ function CheckoutContent() {
             </span>
           </div>
 
+          {remainingVersion && resolvedId && (
+            <Link className="block underline" href={"/customer-record/" + encodeURIComponent(resolvedId)}>
+              View Customer Activity Record
+            </Link>
+          )}
           {!signedIn && (
             <p className="text-sm text-[#374151] leading-relaxed">
               Optional: Sign in with Google using the same email (<strong className="break-all">{email}</strong>) to track your order and course links in your dashboard.

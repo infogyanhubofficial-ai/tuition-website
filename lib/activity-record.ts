@@ -11,6 +11,7 @@ export interface ActivityRecord {
   paid_amount: number;
   pending_amount: number;
   remaining_amount: number;
+  paymentAction?: "remaining" | "contact";
   service?: {
     confirmed?: boolean | null;
     cancelled?: boolean;

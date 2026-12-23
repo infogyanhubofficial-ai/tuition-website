@@ -3,7 +3,7 @@ import type { User } from '@supabase/supabase-js';
 import { registryDatabase } from './certificate-registry';
 import { certificateEmail } from './certificate';
 
-const columns = 'id,user_id,full_name,email,whatsapp_number,order_type,order_name,locked_price,paid_amount,pending_amount,remaining_amount,status,payment_screenshots,created_at,enrollment_id,leads_id,bill_no';
+const columns = 'id,user_id,full_name,email,whatsapp_number,order_type,order_name,locked_price,paid_amount,pending_amount,remaining_amount,status,updated_at,payment_screenshots,created_at,enrollment_id,leads_id,bill_no';
 
 export async function studentOrder(user: User, id: string, field: 'id' | 'enrollment_id' | 'leads_id' = 'id') {
   if (!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id)) return null;

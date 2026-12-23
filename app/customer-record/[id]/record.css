@@ -275,7 +275,28 @@
     max-width: 55%;
   }
 }
+.ar-payment {
+  max-width: 794px;
+  margin: 0 auto 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  background: white;
+  border-radius: 10px;
+}
+.ar-payment a {
+  background: #12326b;
+  color: white;
+  padding: 12px 16px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+.ar-payment a:hover { background: #194690; }
 @media print {
+  .ar-payment { display: none; }
   @page activityRecord {
     size: A4 portrait;
     margin: 10mm;

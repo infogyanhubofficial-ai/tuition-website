@@ -101,7 +101,11 @@ try {
     await page.waitForFunction(
       () => !document.querySelector(".ar nav button:last-child").disabled,
     );
-    assert.ok(!(await page.$(".ar [role=status]")));
+    assert.deepEqual(
+      await page.$$eval(".ar [role=status]", nodes => nodes.map(node => node.textContent)),
+      ["Payment under review. Please do not pay again."],
+    );
+    assert.equal(await page.$(".ar-payment"), null);
     const { stat } = await import("node:fs/promises");
     await new Promise((r) => setTimeout(r, 800));
     assert.ok(

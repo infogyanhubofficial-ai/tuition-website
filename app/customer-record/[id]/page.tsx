@@ -85,7 +85,18 @@ function RecordView({
       }
     }
     void load();
-    return () => controller.abort();
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        setOrder(undefined);
+        setFailure("");
+        void load();
+      }
+    };
+    window.addEventListener("pageshow", restore);
+    return () => {
+      controller.abort();
+      window.removeEventListener("pageshow", restore);
+    };
   }, [endpoint, id, login, path, router]);
 
   if (!order)
@@ -95,6 +106,7 @@ function RecordView({
           <div role="alert">
             <h1>Activity Record unavailable</h1>
             <p>{failure}</p>
+            {!login && <a className="block underline" href={"/login?next=" + encodeURIComponent(path)}>Sign in with the booking account</a>}
             <button onClick={() => router.back()}>Go back</button>
           </div>
         ) : (
@@ -149,6 +161,18 @@ function RecordView({
           {busy ? "Preparing PDF…" : "Download Activity Record"}
         </button>
       </nav>
+      {!login && order.pending_amount > 0 ? (
+        <p role="status">Payment under review. Please do not pay again.</p>
+      ) : !login && order.paymentAction === "remaining" ? (
+        <div className="ar-payment">
+          <span>Outstanding balance <strong>{npr(order.remaining_amount)}</strong></span>
+          <a href={"/order?order_id=" + encodeURIComponent(order.id) + "&payment_mode=remaining"}>
+            Pay Remaining Amount
+          </a>
+        </div>
+      ) : !login && order.paymentAction === "contact" ? (
+        <p role="status">Please contact GyanHub Administration to correct your booking details before paying.</p>
+      ) : null}
       {notice && <p role="status">{notice}</p>}
       <article className="ar-paper" ref={paper}>
         <header>

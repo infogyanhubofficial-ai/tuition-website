@@ -1,26 +1,15 @@
 import 'server-only';
 import { registryDatabase } from './certificate-registry';
 
-export async function checkoutPaymentPolicy(orderId: string) {
+// Use the authorized snapshot for both the displayed details and the quote.
+type Order = {
+  id: string; order_type: string; enrollment_id?: string | null;
+  remaining_amount: number; paid_amount: number; pending_amount: number;
+  locked_price: number; updated_at: string | null; created_at: string;
+};
+
+export async function checkoutPaymentPolicy(order: Order) {
   const db = registryDatabase();
-
-  const { data: order, error } = await db
-    .from('orders_v2')
-    .select(
-      'id,order_type,locked_price,paid_amount,pending_amount,remaining_amount,enrollment_id'
-    )
-    .eq('id', orderId)
-    .eq('deleted', false)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error('Payment policy lookup failed');
-  }
-
-  if (!order) {
-    return null;
-  }
-
   const due = Number(order.remaining_amount);
   const paid = Number(order.paid_amount);
   const pending = Number(order.pending_amount);
@@ -31,16 +20,25 @@ export async function checkoutPaymentPolicy(orderId: string) {
     due < 0 ||
     paid < 0 ||
     pending < 0 ||
-    locked <= 0
+    locked < 0
   ) {
     throw new Error('Invalid payment amounts');
   }
 
   const orderType = String(order.order_type).toLowerCase();
 
+  const version = order.updated_at ?? order.created_at;
+  let state = 'blocked';
+  if (due > 0 && pending === 0) {
+    const { data, error } = await db.rpc('checkout_service_state', {
+      target_order: order.id, expected_version: version,
+    });
+    if (!error) state = data;
+  }
+
   let depositAllowed = false;
 
-  if (paid === 0 && pending === 0 && due > 0) {
+  if (paid === 0 && state === 'standard') {
     if (orderType === 'physical class') {
       depositAllowed = true;
     } else if (
@@ -90,7 +88,7 @@ export async function checkoutPaymentPolicy(orderId: string) {
   depositAllowed =
     depositAllowed && deposit > 0;
 
-  const canPay = due > 0 && pending === 0;
+  const canPay = state === 'standard' || state === 'remaining';
 
   const allowedAmounts: number[] = canPay
     ? Array.from(
@@ -101,6 +99,8 @@ export async function checkoutPaymentPolicy(orderId: string) {
     : [];
 
   return {
+    remaining_version: state === 'remaining' ? version : null,
+    contact_required: state === 'contact',
     can_pay: canPay,
     deposit_allowed: depositAllowed,
     deposit_amount: depositAllowed ? deposit : null,
