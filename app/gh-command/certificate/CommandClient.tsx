@@ -7,7 +7,7 @@ import { logoutCommand } from "@/lib/command-session";
 import { useCommandRefresh } from "@/lib/use-command-refresh";
 
 import { commandRegistry } from '@/lib/command-registry';
-import { verificationUrl, certificatePath } from '@/lib/certificate';
+import { verificationUrl } from '@/lib/certificate';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -32,8 +32,6 @@ import {
   GraduationCap,
   Layers,
   Loader2,
-  Lock,
-  LogOut,
   Menu,
   Plus,
   RefreshCw,
@@ -59,7 +57,7 @@ type CertificateStatus = "active" | "revoked" | "suspended";
 type SortField = "created_at" | "name" | "syllabus_name" | "issue_date" | "status";
 
 interface Certificate {
-  id: string;
+  id: number;
   name: string;
   email: string;
   syllabus_name: string;
@@ -70,7 +68,7 @@ interface Certificate {
   certificate_code: string;
   status?: CertificateStatus | string | null;
   deleted?: boolean;
-  created_at: string;
+  created_at: string | null;
   updated_at?: string | null;
   user_id?: string;
 }
@@ -140,11 +138,18 @@ function isIncompleteCertificate(cert: Certificate): boolean {
   return !cert.certificate_image || isUnknownEmail(cert.email);
 }
 
-function duplicateGroupKey(cert: Certificate): string {
-  const n = (cert.name || "").trim().toLowerCase();
-  const e = (cert.email || "").trim().toLowerCase();
-  const s = cert.syllabus_id != null ? String(cert.syllabus_id) : "";
-  return `${n}||${e}||${s}`;
+const duplicatesUrl = "/gh-command/certificate/duplicates";
+type DuplicatePreview = { ids: Set<number>; version: string; reviewIds: Set<number>; reviewGroups: number };
+
+async function loadDuplicates(records: Certificate[]): Promise<DuplicatePreview | null> {
+  const response = await fetch(duplicatesUrl, { cache: "no-store" });
+  if (!response.ok) return null;
+  const { ids, version, reviewIds, reviewGroups } = await response.json();
+  // A concurrent edit can change the registry between the paged list and preview.
+  const issued = new Set(records.filter(row => !row.deleted).map(row => row.id));
+  if (!Array.isArray(ids) || !Array.isArray(reviewIds) || !version ||
+      ![...ids, ...reviewIds].every(id => issued.has(id))) return null;
+  return { ids: new Set(ids), version, reviewIds: new Set(reviewIds), reviewGroups };
 }
 
 function isValidEmail(email: string): boolean {
@@ -246,13 +251,21 @@ function useSupabase() {
   return useMemo(() => createClient(), []);
 }
 
-function useCertificates(supabase: any, enabled: boolean) {
+function useCertificates(supabase: ReturnType<typeof createClient>, enabled: boolean) {
   const [certificates, setCertificates] = useState<Certificate[]>([]);
+  const [duplicates, setDuplicates] = useState<DuplicatePreview | null>(null);
+  const requestNumber = useRef(0);
   const [syllabi, setSyllabi] = useState<SyllabusOption[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const fetchCertificates = useCallback(async () => {
+  const fetchCertificates = useCallback(async (moved?: Set<number>) => {
+    // A focus refresh started before cleanup must not overwrite its result.
+    const request = ++requestNumber.current;
+    if (moved) {
+      setCertificates(rows => rows.map(row => moved.has(row.id) ? { ...row, deleted: true } : row));
+      setDuplicates(null);
+    }
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -262,32 +275,39 @@ function useCertificates(supabase: any, enabled: boolean) {
       while (true) {
         const { data: chunk, error: chunkErr } = await commandRegistry('list', { from });
 
+        if (request !== requestNumber.current) return;
         if (chunkErr) throw new Error("Certificate list unavailable.");
         const list = (chunk || []) as Certificate[];
         if (!list.length) break;
         allCerts.push(...list);
         from += list.length;
       }
+      // Keep unrelated registry operations available if the new RPC is unavailable.
+      const preview = await loadDuplicates(allCerts).catch(() => null);
+      if (request !== requestNumber.current) return;
       setCertificates(allCerts);
+      setDuplicates(preview);
 
       const { data: sylData, error: sylErr } = await supabase
         .from("syllabi_v2")
         .select("id, name")
         .order("name", { ascending: true });
 
-      if (!sylErr && sylData) {
+      if (request === requestNumber.current && !sylErr && sylData) {
         setSyllabi(sylData);
       }
-    } catch (err: any) {
-      setErrorMsg(err?.message || "Unexpected error while loading certificates.");
+    } catch (err) {
+      if (request !== requestNumber.current) return;
+      setDuplicates(null);
+      setErrorMsg(err instanceof Error ? err.message : "Unexpected error while loading certificates.");
     } finally {
-      setLoading(false);
+      if (request === requestNumber.current) setLoading(false);
     }
   }, [supabase]);
 
   useCommandRefresh(enabled, fetchCertificates);
 
-  return { certificates, syllabi, loading, errorMsg, refresh: fetchCertificates };
+  return { certificates, duplicates, syllabi, loading, errorMsg, refresh: fetchCertificates };
 }
 
 /* ============================================================================
@@ -835,19 +855,19 @@ function IssueCertificateModal({
 ============================================================================ */
 
 function CertificatesManager({
-  supabase,
+  duplicates,
   data,
   syllabi,
   loading,
   errorMsg,
   refresh,
 }: {
-  supabase: any;
+  duplicates: DuplicatePreview | null;
   data: Certificate[];
   syllabi: SyllabusOption[];
   loading: boolean;
   errorMsg: string | null;
-  refresh: () => void;
+  refresh: (moved?: Set<number>) => Promise<void>;
 }) {
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -858,10 +878,12 @@ function CertificatesManager({
   const [dateTo, setDateTo] = useState<string>("");
   const [incompleteOnly, setIncompleteOnly] = useState<boolean>(false);
   const [duplicatesOnly, setDuplicatesOnly] = useState<boolean>(false);
+  const [cleanup, setCleanup] = useState<DuplicatePreview | null>(null);
+  const [cleaning, setCleaning] = useState(false);
   const [sortField, setSortField] = useState<SortField>("created_at");
   const [sortAsc, setSortAsc] = useState<boolean>(false);
 
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [page, setPage] = useState<number>(1);
   const pageSize = 20;
 
@@ -875,7 +897,7 @@ function CertificatesManager({
   const [editStatus, setEditStatus] = useState<CertificateStatus>("active");
   const [savingEdit, setSavingEdit] = useState(false);
 
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | "bulk" | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [bannerMsg, setBannerMsg] = useState<{
     tone: "ok" | "err";
@@ -937,20 +959,6 @@ function CertificatesManager({
     [data]
   );
 
-  // Duplicate keys: same name + same email + same syllabus_id
-  const duplicateKeySet = useMemo(() => {
-    const counts = new Map<string, number>();
-    nonDeletedCerts.forEach((c) => {
-      const k = duplicateGroupKey(c);
-      counts.set(k, (counts.get(k) || 0) + 1);
-    });
-    const dupKeys = new Set<string>();
-    counts.forEach((cnt, key) => {
-      if (cnt > 1) dupKeys.add(key);
-    });
-    return dupKeys;
-  }, [nonDeletedCerts]);
-
   const stats = useMemo(() => {
     const nowPrefix = new Date().toISOString().slice(0, 7);
     const totalActive = nonDeletedCerts.length;
@@ -964,9 +972,6 @@ function CertificatesManager({
       nonDeletedCerts.map((c) => resolveCourseName(c))
     ).size;
     const incompleteCount = nonDeletedCerts.filter(isIncompleteCertificate).length;
-    const duplicateCount = nonDeletedCerts.filter((c) =>
-      duplicateKeySet.has(duplicateGroupKey(c))
-    ).length;
 
     return {
       totalActive,
@@ -974,10 +979,9 @@ function CertificatesManager({
       revokedCount,
       uniqueCourses,
       incompleteCount,
-      duplicateCount,
       trashCount: trashedCerts.length,
     };
-  }, [nonDeletedCerts, trashedCerts, resolveCourseName, duplicateKeySet]);
+  }, [nonDeletedCerts, trashedCerts, resolveCourseName]);
 
   const courseOptions = useMemo(() => {
     const names = new Set<string>();
@@ -1000,7 +1004,7 @@ function CertificatesManager({
         return false;
       }
       if (incompleteOnly && !isIncompleteCertificate(cert)) return false;
-      if (duplicatesOnly && !duplicateKeySet.has(duplicateGroupKey(cert)))
+      if (viewMode === "active" && duplicatesOnly && !duplicates?.ids.has(cert.id))
         return false;
 
       const dStr = (cert.issue_date || "").slice(0, 10);
@@ -1041,7 +1045,7 @@ function CertificatesManager({
     statusFilter,
     incompleteOnly,
     duplicatesOnly,
-    duplicateKeySet,
+    duplicates,
     dateFrom,
     dateTo,
     debouncedSearch,
@@ -1127,10 +1131,10 @@ function CertificatesManager({
       });
       setEditingCert(null);
       refresh();
-    } catch (err: any) {
+    } catch (err) {
       setBannerMsg({
         tone: "err",
-        text: err?.message || "Failed to update certificate.",
+        text: err instanceof Error ? err.message : "Failed to update certificate.",
       });
     } finally {
       setSavingEdit(false);
@@ -1154,10 +1158,10 @@ function CertificatesManager({
         text: `${cert.certificate_code} marked as ${nextStatus}.`,
       });
       refresh();
-    } catch (err: any) {
+    } catch (err) {
       setBannerMsg({
         tone: "err",
-        text: err?.message || "Could not change status.",
+        text: err instanceof Error ? err.message : "Could not change status.",
       });
     } finally {
       setBusyId(null);
@@ -1181,8 +1185,8 @@ function CertificatesManager({
       });
       setSelectedIds((prev) => prev.filter((id) => id !== cert.id));
       refresh();
-    } catch (err: any) {
-      setBannerMsg({ tone: "err", text: err?.message || "Delete failed." });
+    } catch (err) {
+      setBannerMsg({ tone: "err", text: err instanceof Error ? err.message : "Delete failed." });
     } finally {
       setBusyId(null);
     }
@@ -1200,8 +1204,8 @@ function CertificatesManager({
       setBannerMsg({ tone: "ok", text: `${cert.certificate_code} restored.` });
       setSelectedIds((prev) => prev.filter((id) => id !== cert.id));
       refresh();
-    } catch (err: any) {
-      setBannerMsg({ tone: "err", text: err?.message || "Restore failed." });
+    } catch (err) {
+      setBannerMsg({ tone: "err", text: err instanceof Error ? err.message : "Restore failed." });
     } finally {
       setBusyId(null);
     }
@@ -1264,8 +1268,8 @@ function CertificatesManager({
       });
       setSelectedIds([]);
       refresh();
-    } catch (err: any) {
-      setBannerMsg({ tone: "err", text: err?.message || "Bulk update failed." });
+    } catch (err) {
+      setBannerMsg({ tone: "err", text: err instanceof Error ? err.message : "Bulk update failed." });
     } finally {
       setBusyId(null);
     }
@@ -1299,10 +1303,47 @@ function CertificatesManager({
       });
       setSelectedIds([]);
       refresh();
-    } catch (err: any) {
-      setBannerMsg({ tone: "err", text: err?.message || "Bulk action failed." });
+    } catch (err) {
+      setBannerMsg({ tone: "err", text: err instanceof Error ? err.message : "Bulk action failed." });
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const confirmCleanup = async () => {
+    if (!cleanup || cleaning || !cleanup.ids.size || cleanup.version !== duplicates?.version) return;
+    setCleaning(true);
+    setBannerMsg(null);
+    const count = cleanup.ids.size;
+    let moved: Set<number> | undefined;
+    try {
+      const response = await fetch(duplicatesUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true, version: cleanup.version, count }),
+      });
+      if (response.status === 409) {
+        setBannerMsg({ tone: "err", text: "The registry changed or is busy. Nothing was moved. Review the refreshed duplicates." });
+      } else if (response.status === 422) {
+        setBannerMsg({ tone: "err", text: "A latest certificate image could not be verified. Nothing was moved. Review the images manually." });
+      } else if (response.status === 401 || response.status === 403) {
+        setBannerMsg({ tone: "err", text: "Sign in to the Registrar again before cleaning up duplicates." });
+      } else {
+        if (!response.ok || (await response.json()).moved !== count) throw new Error();
+        moved = cleanup.ids;
+        const label = `${count} older duplicate${count === 1 ? "" : "s"}`;
+        appendAuditEntry("Moved older duplicates to Trash", label);
+        setBannerMsg({ tone: "ok", text: `Moved ${label} to Trash. The latest certificates were kept.` });
+        setDuplicatesOnly(false);
+        setSelectedIds([]);
+        setPage(1);
+      }
+    } catch {
+      setBannerMsg({ tone: "err", text: "Cleanup could not be confirmed. Check the registry and Trash before retrying." });
+    } finally {
+      setCleanup(null);
+      setCleaning(false);
+      void refresh(moved);
     }
   };
 
@@ -1372,6 +1413,7 @@ function CertificatesManager({
 
       {(errorMsg || bannerMsg) && (
         <div
+          role={errorMsg || bannerMsg?.tone === "err" ? "alert" : "status"}
           className={`rounded-xl px-4 py-3 text-xs font-bold border flex items-center justify-between gap-2 ${
             errorMsg || bannerMsg?.tone === "err"
               ? "bg-[#F3DAD6] text-[#B23B3B] border-[#EAC2BC]"
@@ -1448,7 +1490,7 @@ function CertificatesManager({
             </button>
             <button
               type="button"
-              onClick={() => setViewMode("trash")}
+              onClick={() => { setDuplicatesOnly(false); setViewMode("trash"); }}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 ${
                 viewMode === "trash"
                   ? "bg-[#F37021] text-white"
@@ -1549,21 +1591,33 @@ function CertificatesManager({
             <span>Incomplete Data ({stats.incompleteCount})</span>
           </label>
 
-          <label
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold cursor-pointer select-none transition-colors ${
-              duplicatesOnly
-                ? "bg-[#EEF3FC] text-[#1B3B8B] border-[#1B3B8B]"
-                : "bg-[#F8FAFF] text-[#1B3B8B] border-[#DCE5F7]"
-            }`}
-          >
-            <input
-              type="checkbox"
-              checked={duplicatesOnly}
-              onChange={(e) => setDuplicatesOnly(e.target.checked)}
-              className="accent-[#1B3B8B] cursor-pointer"
-            />
-            <span>Duplicates ({stats.duplicateCount})</span>
-          </label>
+          {viewMode === "active" && (
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+              <label className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-[#1B3B8B] ${
+                duplicatesOnly ? "border-[#1B3B8B] bg-[#EEF3FC]" : "border-[#DCE5F7] bg-[#F8FAFF]"
+              }`}>
+                <input
+                  type="checkbox"
+                  checked={duplicatesOnly}
+                  disabled={!duplicates && !duplicatesOnly}
+                  onChange={(e) => setDuplicatesOnly(e.target.checked)}
+                  className="accent-[#1B3B8B]"
+                />
+                Duplicates ({duplicates?.ids.size ?? "—"})
+              </label>
+              <button type="button"
+                disabled={loading || !!errorMsg || !!busyId || cleaning || !duplicates?.ids.size}
+                onClick={() => setCleanup(duplicates)}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#EAC2BC] bg-white px-3 py-2 text-[#A12929] hover:bg-[#FFF4F2] disabled:cursor-not-allowed disabled:opacity-50">
+                <Trash2 size={14} /> Delete Older Duplicates
+              </button>
+              {!loading && !duplicates && (
+                <button type="button" onClick={() => void refresh()} className="text-[#A12929] underline">
+                  Duplicate check unavailable. Retry
+                </button>
+              )}
+            </div>
+          )}
 
           {hasAnyFilter && (
             <button
@@ -1584,6 +1638,13 @@ function CertificatesManager({
           )}
         </div>
       </div>
+
+      {viewMode === "active" && duplicates && (duplicates.ids.size > 0 || duplicates.reviewGroups > 0) && (
+        <p className="text-xs leading-5 text-[#475569]">
+          The duplicate count includes only older copies across all issued certificates. Filters narrow the table only.
+          {duplicates.reviewGroups > 0 && ` Manual review required for ${duplicates.reviewGroups} group(s) with missing dates or an inactive, incomplete or missing latest certificate. Cleanup skips these groups.`}
+        </p>
+      )}
 
       {/* Bulk Action Bar */}
       {selectedIds.length > 0 && (
@@ -1746,7 +1807,7 @@ function CertificatesManager({
                 const st = (cert.status || "active").toLowerCase();
                 const isBusy = busyId === cert.id;
                 const verifyUrl = buildVerifyUrl(cert);
-                const isDup = duplicateKeySet.has(duplicateGroupKey(cert));
+                const isDup = duplicates?.ids.has(cert.id);
                 const isInc = isIncompleteCertificate(cert);
 
                 return (
@@ -1774,7 +1835,12 @@ function CertificatesManager({
                         <p className="font-bold text-[#1E293B]">{cert.name}</p>
                         {isDup && (
                           <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-[#EEF3FC] text-[#1B3B8B] border border-[#C8D7F5]">
-                            Duplicate
+                            Older duplicate
+                          </span>
+                        )}
+                        {duplicates?.reviewIds.has(cert.id) && (
+                          <span className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-bold text-amber-900">
+                            Manual review
                           </span>
                         )}
                         {isInc && (
@@ -1970,6 +2036,26 @@ function CertificatesManager({
           </div>
         </div>
       </div>
+
+      {cleanup && (
+        <WorkflowDialog title="Delete older duplicates?" compact
+          close={cleaning ? undefined : () => setCleanup(null)}>
+          <p>Move <strong>{cleanup.ids.size} older {cleanup.ids.size === 1 ? "certificate" : "certificates"}</strong> to Trash across the entire registry, including records outside the current filters and selection?</p>
+          <p>For each matching name, email and syllabus ID, keep the newest certificate by creation time. The highest ID breaks ties. Groups marked for manual review stay untouched.</p>
+          <p className="text-slate-600">Trashed certificates stop appearing in public verification. You can restore them from Trash.</p>
+          {!cleaning && cleanup.version !== duplicates?.version && (
+            <p role="alert" className="text-red-700">The duplicate list changed or is unavailable. Close this dialog and review the new count.</p>
+          )}
+          <div className="flex flex-wrap justify-end gap-2 font-semibold">
+            <button type="button" className="min-h-11 rounded-lg border border-[#DCE3ED] px-4 py-2"
+              disabled={cleaning} onClick={() => setCleanup(null)}>Cancel</button>
+            <button type="button" className="min-h-11 rounded-lg bg-[#A12929] px-4 py-2 text-white disabled:opacity-50"
+              disabled={cleaning || loading || cleanup.version !== duplicates?.version} onClick={confirmCleanup}>
+              {cleaning ? "Moving to Trash…" : `Move ${cleanup.ids.size} to Trash`}
+            </button>
+          </div>
+        </WorkflowDialog>
+      )}
 
       {replacement.length > 0 && (
         <WorkflowDialog title="Regenerate Images" compact
@@ -2264,7 +2350,7 @@ export default function CertificatesPage() {
   const router = useRouter();
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const { certificates, syllabi, loading, errorMsg, refresh } = useCertificates(supabase, true);
+  const { certificates, duplicates, syllabi, loading, errorMsg, refresh } = useCertificates(supabase, true);
 
   const navItems: {
     key: string;
@@ -2411,7 +2497,7 @@ export default function CertificatesPage() {
           </Link>
         </div>
         <CertificatesManager
-          supabase={supabase}
+          duplicates={duplicates}
           data={certificates}
           syllabi={syllabi}
           loading={loading}
