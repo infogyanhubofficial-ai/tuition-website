@@ -1,0 +1,513 @@
+import 'server-only';
+import crypto from 'node:crypto';
+import { registryDatabase } from '@/lib/certificate-registry';
+import { classifyEmail, renderEmailContent } from './normalize';
+import { sendViaProvider, type EmailProviderName } from './providers';
+import { buildUnsubscribeUrls } from './tokens';
+
+export interface EmailSettings {
+  id: number;
+  global_enabled: boolean;
+  test_mode: boolean;
+  test_allowlist: string[];
+  from_transactional: string;
+  from_marketing: string;
+  reply_to: string;
+  resend_daily_cap: number;
+  resend_monthly_cap: number;
+  brevo_daily_cap: number;
+  brevo_monthly_cap: number;
+  max_marketing_per_7d: number;
+  payment_reminder_cooldown_hours: number;
+  automation_cutover_at: string;
+}
+
+export async function getEmailSettings(): Promise<EmailSettings> {
+  const db = registryDatabase();
+  const { data, error } = await db.from('email_settings').select('*').eq('id', 1).single();
+  if (error || !data) throw new Error('Email settings unavailable');
+  return data as EmailSettings;
+}
+
+export interface EnqueueJobInput {
+  idempotencyKey: string;
+  recipientEmail: string;
+  recipientName?: string | null;
+  purpose: 'transactional' | 'marketing';
+  ruleKey?: string | null;
+  campaignId?: string | null;
+  templateSlug: string;
+  variables: Record<string, string | number | null | undefined>;
+  priority?: number;
+  scheduledAt?: string;
+  sourceEventType?: string;
+  sourceEventId?: string;
+  overrideSubject?: string | null;
+  overrideHtml?: string | null;
+  overrideText?: string | null;
+}
+
+export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
+  enqueued: boolean;
+  jobId?: string;
+  reason?: string;
+}> {
+  const { normalized, validity } = classifyEmail(input.recipientEmail);
+  if (validity !== 'valid') {
+    return { enqueued: false, reason: `recipient_${validity}` };
+  }
+
+  const db = registryDatabase();
+  const settings = await getEmailSettings();
+
+  // Look up or create contact record so consent & suppression are authoritative
+  let { data: contact } = await db
+    .from('email_contacts')
+    .select('id, marketing_status, global_suppressed, validity_status')
+    .eq('email_normalized', normalized)
+    .maybeSingle();
+
+  if (!contact) {
+    const { data: created } = await db
+      .from('email_contacts')
+      .insert({
+        email_normalized: normalized,
+        display_name: input.recipientName || null,
+        validity_status: 'valid',
+        marketing_status: 'unknown',
+      })
+      .select('id, marketing_status, global_suppressed, validity_status')
+      .single();
+    contact = created;
+  }
+
+  if (!contact) return { enqueued: false, reason: 'contact_lookup_failed' };
+  if (contact.global_suppressed || contact.validity_status !== 'valid') {
+    return { enqueued: false, reason: 'globally_suppressed' };
+  }
+  if (input.purpose === 'marketing' && contact.marketing_status !== 'subscribed') {
+    return { enqueued: false, reason: 'no_marketing_consent' };
+  }
+
+  // Enforce 7-day marketing frequency cap
+  if (input.purpose === 'marketing' && settings.max_marketing_per_7d > 0) {
+    const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+    const { count } = await db
+      .from('email_jobs')
+      .select('id', { count: 'exact', head: true })
+      .eq('contact_id', contact.id)
+      .eq('purpose', 'marketing')
+      .in('status', ['queued', 'processing', 'sent', 'delivered'])
+      .gte('created_at', since);
+    if ((count ?? 0) >= settings.max_marketing_per_7d) {
+      return { enqueued: false, reason: 'marketing_frequency_cap' };
+    }
+  }
+
+  // Enforce payment reminder cooldown (M2)
+  if (input.templateSlug === 'm2_payment_reminder' && input.sourceEventId && settings.payment_reminder_cooldown_hours > 0) {
+    const since = new Date(Date.now() - settings.payment_reminder_cooldown_hours * 3600 * 1000).toISOString();
+    const { count } = await db
+      .from('email_jobs')
+      .select('id', { count: 'exact', head: true })
+      .eq('template_slug', 'm2_payment_reminder')
+      .eq('source_event_id', input.sourceEventId)
+      .in('status', ['queued', 'processing', 'sent', 'delivered'])
+      .gte('created_at', since);
+    if ((count ?? 0) > 0) {
+      return { enqueued: false, reason: 'payment_reminder_cooldown' };
+    }
+  }
+
+  // Load latest active template version
+  const { data: tpl } = await db
+    .from('email_templates')
+    .select('*')
+    .eq('slug', input.templateSlug)
+    .eq('is_active', true)
+    .order('version', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!tpl) return { enqueued: false, reason: 'template_not_found' };
+
+  const urls = buildUnsubscribeUrls(contact.id, normalized);
+  const vars: Record<string, string | number | null | undefined> = {
+    ...input.variables,
+    unsubscribe_url: urls.unsubscribeUrl,
+    preferences_url: urls.preferencesUrl,
+  };
+
+  const rendered = renderEmailContent(
+    input.overrideSubject || tpl.subject_template,
+    input.overrideHtml || tpl.html_template,
+    input.overrideText || tpl.text_template,
+    vars
+  );
+
+  const provider: EmailProviderName = input.purpose === 'marketing' ? 'brevo' : 'resend';
+  const defaultPriority = input.purpose === 'marketing' ? 80 : 20;
+
+  const { data: inserted, error } = await db
+    .from('email_jobs')
+    .insert({
+      idempotency_key: input.idempotencyKey,
+      contact_id: contact.id,
+      recipient_email: normalized,
+      recipient_name: input.recipientName || null,
+      purpose: input.purpose,
+      provider,
+      rule_key: input.ruleKey || null,
+      campaign_id: input.campaignId || null,
+      template_slug: tpl.slug,
+      template_version: tpl.version,
+      priority: input.priority ?? defaultPriority,
+      subject: rendered.subject,
+      html_body: rendered.html,
+      text_body: rendered.text,
+      variables: vars,
+      source_event_type: input.sourceEventType || null,
+      source_event_id: input.sourceEventId || null,
+      scheduled_at: input.scheduledAt || new Date().toISOString(),
+      next_attempt_at: input.scheduledAt || new Date().toISOString(),
+    })
+    .select('id')
+    .single();
+
+  if (error) {
+    if (error.code === '23505') return { enqueued: false, reason: 'duplicate_idempotency_key' };
+    throw error;
+  }
+
+  return { enqueued: true, jobId: inserted.id };
+}
+
+function utcPeriodKeys(now = new Date()) {
+  const iso = now.toISOString();
+  return { dayKey: iso.slice(0, 10), monthKey: iso.slice(0, 7) };
+}
+
+/**
+ * Bounded durable worker slice.
+ * Respects global kill switch, test allowlist, just-before-send consent/suppression,
+ * atomic daily/monthly quota caps, exponential backoff, and uncertain-outcome fencing.
+ */
+export async function processEmailQueueSlice(limit = 15): Promise<{
+  processed: number;
+  sent: number;
+  suppressed: number;
+  deferred: number;
+  failed: number;
+  skippedGlobalOff?: boolean;
+}> {
+  const db = registryDatabase();
+  const settings = await getEmailSettings();
+
+  if (!settings.global_enabled) {
+    return { processed: 0, sent: 0, suppressed: 0, deferred: 0, failed: 0, skippedGlobalOff: true };
+  }
+
+  const leaseToken = crypto.randomUUID();
+  const { data: jobs, error } = await db.rpc('claim_email_jobs', {
+    p_limit: limit,
+    p_lease_token: leaseToken,
+    p_lease_seconds: 120,
+  });
+
+  if (error || !Array.isArray(jobs) || jobs.length === 0) {
+    return { processed: 0, sent: 0, suppressed: 0, deferred: 0, failed: 0 };
+  }
+
+  const allowlist = new Set((settings.test_allowlist || []).map((e) => e.trim().toLowerCase()));
+  let sent = 0;
+  let suppressed = 0;
+  let deferred = 0;
+  let failed = 0;
+
+  for (const job of jobs) {
+    // 1. Check test mode allowlist
+    if (settings.test_mode && !allowlist.has(String(job.recipient_email).toLowerCase())) {
+      await db
+        .from('email_jobs')
+        .update({
+          status: 'suppressed',
+          last_error: 'Blocked by test_mode allowlist',
+          lease_token: null,
+          lease_expires_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', job.id)
+        .eq('lease_token', leaseToken);
+      suppressed++;
+      continue;
+    }
+
+    // 2. Check campaign pause/cancel state
+    if (job.campaign_id) {
+      const { data: camp } = await db
+        .from('email_campaigns')
+        .select('status')
+        .eq('id', job.campaign_id)
+        .maybeSingle();
+      if (camp?.status === 'cancelled') {
+        await db
+          .from('email_jobs')
+          .update({ status: 'cancelled', lease_token: null, lease_expires_at: null, updated_at: new Date().toISOString() })
+          .eq('id', job.id)
+          .eq('lease_token', leaseToken);
+        suppressed++;
+        continue;
+      }
+      if (camp?.status === 'paused') {
+        await db
+          .from('email_jobs')
+          .update({
+            status: 'queued',
+            next_attempt_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+            lease_token: null,
+            lease_expires_at: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', job.id)
+          .eq('lease_token', leaseToken);
+        deferred++;
+        continue;
+      }
+    }
+
+    // 3. Re-check contact consent & global suppression JUST BEFORE SEND (opt-out race guard!)
+    if (job.contact_id) {
+      const { data: contact } = await db
+        .from('email_contacts')
+        .select('global_suppressed, marketing_status, validity_status')
+        .eq('id', job.contact_id)
+        .maybeSingle();
+
+      const blocked =
+        !contact ||
+        contact.global_suppressed ||
+        contact.validity_status !== 'valid' ||
+        (job.purpose === 'marketing' && contact.marketing_status !== 'subscribed');
+
+      if (blocked) {
+        await db
+          .from('email_jobs')
+          .update({
+            status: 'suppressed',
+            last_error: 'Suppressed or unsubscribed before dispatch',
+            lease_token: null,
+            lease_expires_at: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', job.id)
+          .eq('lease_token', leaseToken);
+        suppressed++;
+        continue;
+      }
+    }
+
+    // 4. Atomic quota reservation (zero paid overage!)
+    const provider: EmailProviderName = job.provider === 'brevo' ? 'brevo' : 'resend';
+    const { dayKey, monthKey } = utcPeriodKeys();
+    const dailyCap = provider === 'resend' ? settings.resend_daily_cap : settings.brevo_daily_cap;
+    const monthlyCap = provider === 'resend' ? settings.resend_monthly_cap : settings.brevo_monthly_cap;
+
+    const { data: reserved } = await db.rpc('reserve_email_quota', {
+      p_provider: provider,
+      p_day_key: dayKey,
+      p_month_key: monthKey,
+      p_daily_cap: dailyCap,
+      p_monthly_cap: monthlyCap,
+    });
+
+    if (!reserved) {
+      // Postpone until next window; never exceed free quota
+      await db
+        .from('email_jobs')
+        .update({
+          status: 'queued',
+          attempts: Math.max(0, job.attempts - 1),
+          next_attempt_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+          last_error: `Deferred: ${provider} daily/monthly cap reached`,
+          lease_token: null,
+          lease_expires_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', job.id)
+        .eq('lease_token', leaseToken);
+      deferred++;
+      continue;
+    }
+
+    // 5. Send via provider
+    const unsubscribeUrl =
+      job.purpose === 'marketing' && job.contact_id
+        ? buildUnsubscribeUrls(job.contact_id, job.recipient_email).unsubscribeUrl
+        : undefined;
+
+    const result = await sendViaProvider({
+      provider,
+      from: job.purpose === 'marketing' ? settings.from_marketing : settings.from_transactional,
+      to: job.recipient_email,
+      toName: job.recipient_name,
+      replyTo: settings.reply_to,
+      subject: job.subject,
+      html: job.html_body,
+      text: job.text_body,
+      idempotencyKey: job.idempotency_key,
+      unsubscribeUrl,
+      tags: [job.template_slug],
+    });
+
+    await db.from('email_deliveries').insert({
+      job_id: job.id,
+      provider,
+      provider_message_id: result.providerMessageId,
+      event_type:
+        result.outcome === 'accepted'
+          ? 'accepted'
+          : result.outcome === 'uncertain'
+          ? 'uncertain'
+          : 'failed',
+      recipient_email: job.recipient_email,
+      http_status: result.httpStatus,
+      detail: result.error,
+    });
+
+    const nowIso = new Date().toISOString();
+
+    if (result.outcome === 'accepted') {
+      await db
+        .from('email_jobs')
+        .update({
+          status: 'sent',
+          provider_message_id: result.providerMessageId,
+          sent_at: nowIso,
+          last_error: null,
+          lease_token: null,
+          lease_expires_at: null,
+          updated_at: nowIso,
+        })
+        .eq('id', job.id)
+        .eq('lease_token', leaseToken);
+
+      if (job.purpose === 'marketing' && job.contact_id) {
+        await db
+          .from('email_contacts')
+          .update({ last_marketing_sent_at: nowIso, updated_at: nowIso })
+          .eq('id', job.contact_id);
+      }
+      sent++;
+    } else if (result.outcome === 'uncertain') {
+      // NEVER blindly retry or fail over on timeout/uncertain acceptance!
+      await db
+        .from('email_jobs')
+        .update({
+          status: 'uncertain',
+          last_error: `Uncertain outcome (needs reconciliation): ${result.error}`,
+          lease_token: null,
+          lease_expires_at: null,
+          updated_at: nowIso,
+        })
+        .eq('id', job.id)
+        .eq('lease_token', leaseToken);
+      failed++;
+    } else if (result.outcome === 'transient_error' && job.attempts < job.max_attempts) {
+      const backoffMs = Math.min(3600_000, 60_000 * 2 ** job.attempts);
+      await db
+        .from('email_jobs')
+        .update({
+          status: 'queued',
+          next_attempt_at: new Date(Date.now() + backoffMs).toISOString(),
+          last_error: result.error,
+          lease_token: null,
+          lease_expires_at: null,
+          updated_at: nowIso,
+        })
+        .eq('id', job.id)
+        .eq('lease_token', leaseToken);
+      deferred++;
+    } else {
+      await db
+        .from('email_jobs')
+        .update({
+          status: 'dead_letter',
+          last_error: result.error,
+          lease_token: null,
+          lease_expires_at: null,
+          updated_at: nowIso,
+        })
+        .eq('id', job.id)
+        .eq('lease_token', leaseToken);
+      failed++;
+    }
+  }
+
+  return { processed: jobs.length, sent, suppressed, deferred, failed };
+}
+
+/**
+ * Controlled single test send to an allowlisted inbox ONLY (e.g. infogyanhubofficial@gmail.com).
+ * Works even when global_enabled is false, strictly enforcing test_allowlist.
+ */
+export async function sendAllowlistedTestEmail(input: {
+  templateSlug: string;
+  recipientEmail: string;
+  variables?: Record<string, string | number | null | undefined>;
+  overrideSubject?: string;
+  overrideHtml?: string;
+  overrideText?: string;
+}) {
+  const settings = await getEmailSettings();
+  const { normalized, validity } = classifyEmail(input.recipientEmail);
+  if (validity !== 'valid') throw new Error('Invalid test recipient email');
+
+  const allowlist = new Set((settings.test_allowlist || []).map((e) => e.trim().toLowerCase()));
+  if (!allowlist.has(normalized)) {
+    throw new Error('Recipient is not in the approved test allowlist');
+  }
+
+  const db = registryDatabase();
+  const { data: tpl } = await db
+    .from('email_templates')
+    .select('*')
+    .eq('slug', input.templateSlug)
+    .eq('is_active', true)
+    .order('version', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!tpl) throw new Error('Template not found');
+
+  const provider: EmailProviderName = tpl.sender_type === 'marketing' ? 'brevo' : 'resend';
+  const rendered = renderEmailContent(
+    `[TEST] ${input.overrideSubject || tpl.subject_template}`,
+    input.overrideHtml || tpl.html_template,
+    input.overrideText || tpl.text_template,
+    input.variables || {}
+  );
+
+  const result = await sendViaProvider({
+    provider,
+    from: tpl.sender_type === 'marketing' ? settings.from_marketing : settings.from_transactional,
+    to: normalized,
+    replyTo: settings.reply_to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    idempotencyKey: `test:${tpl.slug}:${Date.now()}`,
+    tags: ['gh-controlled-test', tpl.slug],
+  });
+
+  await db.from('email_deliveries').insert({
+    provider,
+    provider_message_id: result.providerMessageId,
+    event_type: result.outcome === 'accepted' ? 'accepted' : 'failed',
+    recipient_email: normalized,
+    http_status: result.httpStatus,
+    detail: result.error || 'Controlled test send',
+    raw_metadata: { templateSlug: tpl.slug, test: true },
+  });
+
+  return { provider, ...result };
+}

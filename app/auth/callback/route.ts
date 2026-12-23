@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { emitAccountWelcomeEmail } from '@/lib/email/automations';
 
 function safeNext(value: string | null, origin: string): string {
   if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\x00-\x20\x7f]/.test(value)) return '/dashboard';
@@ -52,6 +53,16 @@ export async function GET(request: Request) {
       if (rpcError) {
         // We log the error but don't block the user from logging in
         console.error("Failed to link guest records during callback:", rpcError);
+      }
+
+      if (data.user.email) {
+        await emitAccountWelcomeEmail({
+          userId: data.user.id,
+          email: data.user.email,
+          name: (data.user.user_metadata?.full_name as string | undefined) || (data.user.user_metadata?.name as string | undefined) || null,
+          createdAt: data.user.created_at || null,
+          explicitMarketingOptIn: false,
+        });
       }
       // ------------------------------------------------------------------
 

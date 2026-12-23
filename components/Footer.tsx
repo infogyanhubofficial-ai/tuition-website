@@ -61,7 +61,7 @@ const ORG_JSON_LD = {
   "@type": "Organization",
   name: "GyanHub Pvt. Ltd.",
   url: "https://www.gyanhub.com.np",
-  email: "admin@gyanhub.com",
+  email: "admin@gyanhub.com.np",
   address: {
     "@type": "PostalAddress",
     streetAddress: "Near Eyeplex Mall, New Baneshwor",
@@ -109,15 +109,20 @@ export default function Footer() {
     setSubscribeError(null);
 
     try {
-      const { error } = await supabase.from("newsletter_subscribers").insert([{ email: cleanEmail }]);
-      if (error && error.code !== "23505") {
-        throw error;
+      const res = await fetch("/api/email/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail, source: "homepage_footer" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Could not subscribe right now. Please try again.");
       }
       setSubscribeStatus("success");
       setEmail("");
     } catch (err: any) {
       console.error("Newsletter Error:", err?.message);
-      setSubscribeError("Could not subscribe right now. Please try again.");
+      setSubscribeError(err?.message || "Could not subscribe right now. Please try again.");
       setSubscribeStatus("error");
     }
   };

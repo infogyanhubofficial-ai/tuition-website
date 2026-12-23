@@ -17,6 +17,7 @@ import {
   Edit2,
   ExternalLink,
   FileText,
+  Mail,
   Globe2,
   GraduationCap,
   Layers,
@@ -2310,6 +2311,32 @@ Confirm only after checking the actual payment records.`
                             >
                               <FileText size={15} aria-hidden="true" />
                             </a>
+                          )}
+                          {enr.order_id && !enr.duplicateInvoice && Number(enr.remaining_amount) > 0 && !(enr.pending_amount > 0) && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!confirm(`Queue payment reminder email for ${enr.full_name} (NPR ${enr.remaining_amount} remaining)?`)) return;
+                                try {
+                                  const r = await fetch("/gh-command/email-management/api", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ action: "send_payment_reminders", orderIds: [enr.order_id] }),
+                                  });
+                                  const d = await r.json();
+                                  if (!r.ok) throw new Error(d.error || "Failed to queue reminder");
+                                  if (d.queued > 0) alert("Payment reminder queued in Email Management.");
+                                  else alert(`Skipped: ${d.skipped?.[0]?.reason || "ineligible"}`);
+                                } catch (e: unknown) {
+                                  alert(e instanceof Error ? e.message : "Failed to queue reminder");
+                                }
+                              }}
+                              title="Send Payment Reminder Email"
+                              aria-label={`Send Payment Reminder to ${enr.full_name}`}
+                              className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#FEFCE8] hover:bg-[#FEF08A] text-[#854D0E] border border-[#FDE047] transition-colors"
+                            >
+                              <Mail size={15} aria-hidden="true" />
+                            </button>
                           )}
                           <button
                             type="button"

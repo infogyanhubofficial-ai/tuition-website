@@ -1,5 +1,6 @@
 import "server-only";
 import { registryDatabase } from "./certificate-registry";
+import { emitCertificateReadyEmail } from "./email/automations";
 import { certificateFile } from "./certificate-file";
 import { renderStoredCertificate, type CertificateRow } from "./certificate-renderer";
 
@@ -54,6 +55,19 @@ async function processItem(item: Claim) {
     reason = "Could not publish the verified image. Check the record and retry.";
     const published = await db.rpc("finish_certificate_item", args);
     if (published.error) throw Error(reason);
+
+    // Non-blocking A5 Certificate Ready notification (new issuance only, never regeneration)
+    try {
+      const [{ data: jobRow }, { data: itemRow }] = await Promise.all([
+        db.from("certificate_jobs").select("kind").eq("id", item.job_id).maybeSingle(),
+        db.from("certificate_job_items").select("result_id").eq("job_id", item.job_id).eq("position", item.position).maybeSingle(),
+      ]);
+      if (jobRow?.kind === "issue" && typeof itemRow?.result_id === "number") {
+        await emitCertificateReadyEmail(itemRow.result_id, false);
+      }
+    } catch {
+      // Never affect certificate publication
+    }
   } catch {
     // If the commit succeeded but its reply was lost, this lease is no
     // longer valid. The completed row cannot be turned back into a failure.

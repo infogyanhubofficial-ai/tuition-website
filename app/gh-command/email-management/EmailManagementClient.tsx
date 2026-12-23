@@ -1,0 +1,1166 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+  Mail,
+  Users,
+  FileText,
+  Zap,
+  Send,
+  Clock,
+  History,
+  ShieldOff,
+  Settings,
+  RefreshCw,
+  Download,
+  ExternalLink,
+  CheckCircle2,
+  AlertTriangle,
+  ArrowLeft,
+  Play,
+  Pause,
+  XCircle,
+} from 'lucide-react';
+
+type TabKey =
+  | 'overview'
+  | 'contacts'
+  | 'templates'
+  | 'automations'
+  | 'campaigns'
+  | 'scheduled'
+  | 'deliveries'
+  | 'suppressed'
+  | 'settings';
+
+interface OverviewData {
+  metrics: {
+    totalContacts: number;
+    eligibleSubscribers: number;
+    unsubscribed: number;
+    invalidOrSuppressed: number;
+    queued: number;
+    sent: number;
+    delivered: number;
+    failed: number;
+  };
+  quotas: {
+    resendDayUsed: number;
+    resendDayCap: number;
+    resendMonthUsed: number;
+    resendMonthCap: number;
+    brevoDayUsed: number;
+    brevoDayCap: number;
+    brevoMonthUsed: number;
+    brevoMonthCap: number;
+  };
+  providersConfigured: {
+    resend: boolean;
+    brevo: boolean;
+    resendWebhook: boolean;
+    brevoWebhook: boolean;
+  };
+  settings: {
+    global_enabled: boolean;
+    test_mode: boolean;
+    test_allowlist: string[];
+    from_transactional: string;
+    from_marketing: string;
+    reply_to: string;
+    resend_daily_cap: number;
+    resend_monthly_cap: number;
+    brevo_daily_cap: number;
+    brevo_monthly_cap: number;
+    max_marketing_per_7d: number;
+    payment_reminder_cooldown_hours: number;
+  };
+  rules: Array<{
+    rule_key: string;
+    name: string;
+    description: string;
+    template_slug: string;
+    sender_type: string;
+    enabled: boolean;
+    last_triggered_at: string | null;
+  }>;
+  recentCampaigns: Array<{
+    id: string;
+    name: string;
+    template_slug: string;
+    status: string;
+    scheduled_for: string | null;
+    total_recipients: number;
+    excluded_count: number;
+    created_at: string;
+  }>;
+}
+
+const TABS: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
+  { key: 'overview', label: 'Overview', icon: <Mail size={15} /> },
+  { key: 'contacts', label: 'Contacts', icon: <Users size={15} /> },
+  { key: 'templates', label: 'Templates', icon: <FileText size={15} /> },
+  { key: 'automations', label: 'Automations', icon: <Zap size={15} /> },
+  { key: 'campaigns', label: 'Campaigns', icon: <Send size={15} /> },
+  { key: 'scheduled', label: 'Scheduled', icon: <Clock size={15} /> },
+  { key: 'deliveries', label: 'Delivery History', icon: <History size={15} /> },
+  { key: 'suppressed', label: 'Suppressed', icon: <ShieldOff size={15} /> },
+  { key: 'settings', label: 'Settings', icon: <Settings size={15} /> },
+];
+
+export default function EmailManagementClient() {
+  const [tab, setTab] = useState<TabKey>('overview');
+  const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Contacts state
+  const [contacts, setContacts] = useState<any[]>([]);
+  const [contactsTotal, setContactsTotal] = useState(0);
+  const [contactSearch, setContactSearch] = useState('');
+  const [contactStatus, setContactStatus] = useState('');
+  const [pastedImport, setPastedImport] = useState('');
+  const [importSource, setImportSource] = useState('manual_paste');
+  const [importCourse, setImportCourse] = useState('');
+  const [importConsent, setImportConsent] = useState(false);
+  const [importPreview, setImportPreview] = useState<any>(null);
+
+  // Templates state
+  const [templates, setTemplates] = useState<any[]>([]);
+  const [selectedSlug, setSelectedSlug] = useState<string>('');
+  const [editSubject, setEditSubject] = useState('');
+  const [editHtml, setEditHtml] = useState('');
+  const [editText, setEditText] = useState('');
+  const [testRecipient, setTestRecipient] = useState('infogyanhubofficial@gmail.com');
+
+  // Campaigns state
+  const [campaigns, setCampaigns] = useState<any[]>([]);
+  const [campName, setCampName] = useState('');
+  const [campSlug, setCampSlug] = useState('m3_online_marketing');
+  const [campPurpose, setCampPurpose] = useState<'marketing' | 'transactional'>('marketing');
+  const [campCourseFilter, setCampCourseFilter] = useState('');
+  const [campScheduleKtm, setCampScheduleKtm] = useState('');
+  const [campPreview, setCampPreview] = useState<any>(null);
+
+  // Deliveries state
+  const [jobs, setJobs] = useState<any[]>([]);
+  const [jobStatusFilter, setJobStatusFilter] = useState('');
+
+  // Settings form state
+  const [settingsForm, setSettingsForm] = useState<OverviewData['settings'] | null>(null);
+  const [allowlistText, setAllowlistText] = useState('infogyanhubofficial@gmail.com');
+
+  const postAction = async (payload: Record<string, unknown>) => {
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/gh-command/email-management/api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Operation failed');
+      return data;
+    } catch (e: unknown) {
+      setBanner({ type: 'err', text: e instanceof Error ? e.message : 'Request failed' });
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/gh-command/email-management/api?view=overview');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load overview');
+      setOverview(data);
+      setSettingsForm(data.settings);
+      setAllowlistText((data.settings?.test_allowlist || []).join(', '));
+    } catch (e: unknown) {
+      setBanner({ type: 'err', text: e instanceof Error ? e.message : 'Failed to load Email Management' });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadContacts = useCallback(
+    async (view: 'contacts' | 'suppressed') => {
+      const params = new URLSearchParams({ view, page: '1', pageSize: '50' });
+      if (contactSearch) params.set('q', contactSearch);
+      if (view === 'contacts' && contactStatus) params.set('status', contactStatus);
+      const res = await fetch(`/gh-command/email-management/api?${params.toString()}`);
+      const data = await res.json();
+      if (res.ok) {
+        setContacts(data.rows || []);
+        setContactsTotal(data.total ?? 0);
+      }
+    },
+    [contactSearch, contactStatus]
+  );
+
+  const loadTemplates = useCallback(async () => {
+    const res = await fetch('/gh-command/email-management/api?view=templates');
+    const data = await res.json();
+    if (res.ok) {
+      const list = data.templates || [];
+      setTemplates(list);
+      if (list.length > 0 && !selectedSlug) {
+        const first = list[0];
+        setSelectedSlug(first.slug);
+        setEditSubject(first.subject_template);
+        setEditHtml(first.html_template);
+        setEditText(first.text_template);
+      }
+    }
+  }, [selectedSlug]);
+
+  const loadCampaigns = useCallback(async () => {
+    const res = await fetch('/gh-command/email-management/api?view=campaigns');
+    const data = await res.json();
+    if (res.ok) setCampaigns(data.campaigns || []);
+  }, []);
+
+  const loadDeliveries = useCallback(async () => {
+    const params = new URLSearchParams({ view: 'deliveries', page: '1' });
+    if (jobStatusFilter) params.set('status', jobStatusFilter);
+    const res = await fetch(`/gh-command/email-management/api?${params.toString()}`);
+    const data = await res.json();
+    if (res.ok) setJobs(data.jobs || []);
+  }, [jobStatusFilter]);
+
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview]);
+
+  useEffect(() => {
+    if (tab === 'contacts') loadContacts('contacts');
+    if (tab === 'suppressed') loadContacts('suppressed');
+    if (tab === 'templates') loadTemplates();
+    if (tab === 'campaigns' || tab === 'scheduled') loadCampaigns();
+    if (tab === 'deliveries') loadDeliveries();
+  }, [tab, loadContacts, loadTemplates, loadCampaigns, loadDeliveries]);
+
+  const selectTemplate = (slug: string) => {
+    setSelectedSlug(slug);
+    const t = templates.find((x) => x.slug === slug);
+    if (t) {
+      setEditSubject(t.subject_template);
+      setEditHtml(t.html_template);
+      setEditText(t.text_template);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      {/* Top Bar */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/gh-command"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50"
+            >
+              <ArrowLeft size={14} /> ERP Home
+            </Link>
+            <div>
+              <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <Mail size={18} className="text-blue-600" /> Email Management
+              </h1>
+              <p className="text-xs text-slate-500">
+                Centralized Supabase contacts, consent, Resend (admin@) &amp; Brevo (info@)
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {overview && (
+              <span
+                className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
+                  overview.settings.global_enabled
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+              >
+                {overview.settings.global_enabled
+                  ? overview.settings.test_mode
+                    ? 'SENDING ON (TEST ALLOWLIST)'
+                    : 'LIVE SENDING ON'
+                  : 'GLOBAL SENDING OFF'}
+              </span>
+            )}
+            <a
+              href="https://mail.google.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+            >
+              Open Official Gmail <ExternalLink size={13} />
+            </a>
+            <button
+              type="button"
+              onClick={() => loadOverview()}
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50"
+            >
+              <RefreshCw size={13} /> Refresh
+            </button>
+          </div>
+        </div>
+
+        {/* Tab Strip */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto border-t border-slate-100">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setTab(t.key)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
+                tab === t.key
+                  ? 'border-blue-600 text-blue-700'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {t.icon}
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {banner && (
+          <div
+            className={`p-3.5 rounded-xl border text-sm flex items-center gap-2 ${
+              banner.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            {banner.type === 'ok' ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+            <span>{banner.text}</span>
+          </div>
+        )}
+
+        {loading && !overview && <div className="text-sm text-slate-500 py-8">Loading Email Management...</div>}
+
+        {/* OVERVIEW TAB */}
+        {tab === 'overview' && overview && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              {[
+                { label: 'Total Unique Contacts', val: overview.metrics.totalContacts },
+                { label: 'Eligible Subscribers', val: overview.metrics.eligibleSubscribers },
+                { label: 'Unsubscribed', val: overview.metrics.unsubscribed },
+                { label: 'Invalid / Suppressed', val: overview.metrics.invalidOrSuppressed },
+                { label: 'Queued Jobs', val: overview.metrics.queued },
+                { label: 'Sent Emails', val: overview.metrics.sent },
+                { label: 'Delivered (Webhook)', val: overview.metrics.delivered },
+                { label: 'Failed / Uncertain', val: overview.metrics.failed },
+              ].map((m) => (
+                <div key={m.label} className="bg-white rounded-xl border border-slate-200 p-4">
+                  <div className="text-xs text-slate-500">{m.label}</div>
+                  <div className="text-2xl font-bold text-slate-900 mt-1">{m.val}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                <h2 className="text-sm font-bold text-slate-900">Provider Quotas (Free Tier Guard)</h2>
+                <div className="text-xs space-y-2 text-slate-700">
+                  <div className="flex justify-between">
+                    <span>Resend Daily (admin@)</span>
+                    <span className="font-semibold">
+                      {overview.quotas.resendDayUsed} / {overview.quotas.resendDayCap}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Resend Monthly</span>
+                    <span className="font-semibold">
+                      {overview.quotas.resendMonthUsed} / {overview.quotas.resendMonthCap}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Brevo Daily (info@)</span>
+                    <span className="font-semibold">
+                      {overview.quotas.brevoDayUsed} / {overview.quotas.brevoDayCap}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Brevo Monthly (Internal Cap)</span>
+                    <span className="font-semibold">
+                      {overview.quotas.brevoMonthUsed} / {overview.quotas.brevoMonthCap}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                <h2 className="text-sm font-bold text-slate-900">Operations &amp; Sync</h2>
+                <p className="text-xs text-slate-600">
+                  Sync existing Supabase operational tables into centralized contacts (creates contact records only, sends zero emails) or run a bounded queue sweep.
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      const r = await postAction({ action: 'sync_sources' });
+                      if (r) {
+                        setBanner({ type: 'ok', text: 'Operational sources synced into email_contacts.' });
+                        loadOverview();
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    Sync Existing Supabase Sources
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      const r = await postAction({ action: 'run_sweep' });
+                      if (r) {
+                        setBanner({
+                          type: 'ok',
+                          text: r.result?.skippedGlobalOff
+                            ? 'Queue sweep skipped: Global Sending is OFF.'
+                            : `Queue sweep processed ${r.result?.processed ?? 0} job(s) (${r.result?.sent ?? 0} sent).`,
+                        });
+                        loadOverview();
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    Run Queue Sweep
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* CONTACTS / SUPPRESSED TABS */}
+        {(tab === 'contacts' || tab === 'suppressed') && (
+          <div className="space-y-5">
+            {tab === 'contacts' && (
+              <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                <h2 className="text-sm font-bold text-slate-900">Import Contacts (CSV / Pasted List)</h2>
+                <p className="text-xs text-slate-600">
+                  Paste one email per line (optionally <code>email, Name</code> or <code>Name &lt;email&gt;</code>). Imports never reverse existing unsubscribes.
+                </p>
+                <textarea
+                  rows={4}
+                  value={pastedImport}
+                  onChange={(e) => setPastedImport(e.target.value)}
+                  placeholder="student@example.org, Student Name"
+                  className="w-full rounded-lg border border-slate-300 p-2.5 text-xs font-mono"
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <input
+                    value={importSource}
+                    onChange={(e) => setImportSource(e.target.value)}
+                    placeholder="Source label (e.g. seminar_2026)"
+                    className="rounded-lg border border-slate-300 px-3 py-2"
+                  />
+                  <input
+                    value={importCourse}
+                    onChange={(e) => setImportCourse(e.target.value)}
+                    placeholder="Course interest (optional)"
+                    className="rounded-lg border border-slate-300 px-3 py-2"
+                  />
+                  <label className="inline-flex items-center gap-2 text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={importConsent}
+                      onChange={(e) => setImportConsent(e.target.checked)}
+                    />
+                    Verified explicit marketing consent
+                  </label>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={busy || !pastedImport.trim()}
+                    onClick={async () => {
+                      const r = await postAction({ action: 'preview_import', pastedText: pastedImport });
+                      if (r) setImportPreview(r.preview);
+                    }}
+                    className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Preview Import
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !pastedImport.trim()}
+                    onClick={async () => {
+                      const r = await postAction({
+                        action: 'execute_import',
+                        pastedText: pastedImport,
+                        sourceLabel: importSource,
+                        courseRef: importCourse,
+                        explicitMarketingConsent: importConsent,
+                      });
+                      if (r) {
+                        setBanner({
+                          type: 'ok',
+                          text: `Imported ${r.result.imported} contacts (skipped ${r.result.skippedInvalid} invalid, ${r.result.skippedPlaceholder} placeholder).`,
+                        });
+                        setPastedImport('');
+                        setImportPreview(null);
+                        loadContacts('contacts');
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    Confirm &amp; Import
+                  </button>
+                </div>
+                {importPreview && (
+                  <div className="text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div>Valid Unique: <strong>{importPreview.validUnique}</strong></div>
+                    <div>New: <strong>{importPreview.newContacts}</strong></div>
+                    <div>Duplicates: <strong>{importPreview.duplicateInBatch}</strong></div>
+                    <div>Invalid/Placeholder: <strong>{importPreview.invalidCount + importPreview.placeholderCount}</strong></div>
+                    <div>Unsubscribed Preserved: <strong>{importPreview.existingUnsubscribedPreserved}</strong></div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    value={contactSearch}
+                    onChange={(e) => setContactSearch(e.target.value)}
+                    placeholder="Search email or name..."
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                  />
+                  {tab === 'contacts' && (
+                    <select
+                      value={contactStatus}
+                      onChange={(e) => setContactStatus(e.target.value)}
+                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                    >
+                      <option value="">All marketing statuses</option>
+                      <option value="subscribed">Subscribed</option>
+                      <option value="unknown">No marketing consent</option>
+                      <option value="unsubscribed">Unsubscribed</option>
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts')}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium"
+                  >
+                    Filter
+                  </button>
+                </div>
+                <div className="flex items-center gap-3 text-xs text-slate-500">
+                  <span>Total: {contactsTotal}</span>
+                  <a
+                    href="/gh-command/email-management/api?view=export_contacts"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+                  >
+                    <Download size={13} /> Export Safe CSV
+                  </a>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-2.5">Email</th>
+                      <th className="px-4 py-2.5">Name</th>
+                      <th className="px-4 py-2.5">Marketing</th>
+                      <th className="px-4 py-2.5">Validity / Block</th>
+                      <th className="px-4 py-2.5">Sources</th>
+                      <th className="px-4 py-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {contacts.map((c) => (
+                      <tr key={c.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-2.5 font-mono">{c.email_normalized}</td>
+                        <td className="px-4 py-2.5">{c.display_name || '—'}</td>
+                        <td className="px-4 py-2.5 capitalize">{c.marketing_status}</td>
+                        <td className="px-4 py-2.5">
+                          {c.global_suppressed ? `Suppressed (${c.suppression_reason || 'blocked'})` : c.validity_status}
+                        </td>
+                        <td className="px-4 py-2.5">{(c.email_contact_sources || []).length}</td>
+                        <td className="px-4 py-2.5 text-right space-x-1">
+                          {c.marketing_status !== 'unsubscribed' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                await postAction({ action: 'update_contact_status', contactId: c.id, mode: 'unsubscribe' });
+                                loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts');
+                              }}
+                              className="px-2 py-1 rounded border border-slate-300 hover:bg-slate-100"
+                            >
+                              Unsubscribe
+                            </button>
+                          )}
+                          {!c.global_suppressed && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={async () => {
+                                await postAction({ action: 'update_contact_status', contactId: c.id, mode: 'suppress' });
+                                loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts');
+                              }}
+                              className="px-2 py-1 rounded border border-red-200 text-red-700 hover:bg-red-50"
+                            >
+                              Suppress
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    {contacts.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                          No contacts match this view yet.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TEMPLATES TAB */}
+        {tab === 'templates' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-1">
+              <h2 className="text-sm font-bold text-slate-900 mb-2">Templates</h2>
+              {templates.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => selectTemplate(t.slug)}
+                  className={`w-full text-left px-3 py-2 rounded-lg text-xs ${
+                    selectedSlug === t.slug ? 'bg-blue-50 text-blue-700 font-semibold' : 'hover:bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  <div>{t.name}</div>
+                  <div className="text-[11px] text-slate-500">
+                    v{t.version} · {t.sender_type}
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+              <h2 className="text-sm font-bold text-slate-900">Edit &amp; Test Template ({selectedSlug})</h2>
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Subject</label>
+                  <input
+                    value={editSubject}
+                    onChange={(e) => setEditSubject(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">HTML Body (sanitized on render)</label>
+                  <textarea
+                    rows={7}
+                    value={editHtml}
+                    onChange={(e) => setEditHtml(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 p-2.5 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Plain Text Fallback</label>
+                  <textarea
+                    rows={4}
+                    value={editText}
+                    onChange={(e) => setEditText(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 p-2.5 font-mono"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    disabled={busy || !selectedSlug}
+                    onClick={async () => {
+                      const r = await postAction({
+                        action: 'save_template',
+                        slug: selectedSlug,
+                        subject_template: editSubject,
+                        html_template: editHtml,
+                        text_template: editText,
+                      });
+                      if (r) {
+                        setBanner({ type: 'ok', text: `Saved ${selectedSlug} v${r.template.version}.` });
+                        loadTemplates();
+                      }
+                    }}
+                    className="px-4 py-2 rounded-lg bg-slate-900 text-white font-medium hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    Save New Version
+                  </button>
+
+                  <input
+                    value={testRecipient}
+                    onChange={(e) => setTestRecipient(e.target.value)}
+                    className="rounded-lg border border-slate-300 px-3 py-2"
+                    placeholder="Allowlisted test inbox"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || !selectedSlug}
+                    onClick={async () => {
+                      const r = await postAction({
+                        action: 'send_test',
+                        templateSlug: selectedSlug,
+                        recipientEmail: testRecipient,
+                        overrideSubject: editSubject,
+                        overrideHtml: editHtml,
+                        overrideText: editText,
+                        variables: {
+                          student_name: 'Test Student',
+                          course_name: 'Civil Engineering License Prep',
+                          batch_name: 'Batch 12',
+                          mode: 'Live Online',
+                          start_date: '2026-12-28',
+                          agreed_amount: '15,000',
+                          received_amount: '5,000',
+                          outstanding_amount: '10,000',
+                          activity_record_url: 'https://gyanhub.com.np/dashboard',
+                          pay_remaining_url: 'https://gyanhub.com.np/order',
+                        },
+                      });
+                      if (r) {
+                        setBanner({
+                          type: r.ok ? 'ok' : 'err',
+                          text: r.ok
+                            ? `Test sent via ${r.result.provider} (ID: ${r.result.providerMessageId})`
+                            : `Test failed: ${r.result?.error}`,
+                        });
+                      }
+                    }}
+                    className="px-4 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    Send Test Email
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* AUTOMATIONS TAB */}
+        {tab === 'automations' && overview && (
+          <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
+            {overview.rules.map((rule) => (
+              <div key={rule.rule_key} className="p-4 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-bold text-slate-900">{rule.name}</div>
+                  <div className="text-xs text-slate-600 mt-0.5">{rule.description}</div>
+                  <div className="text-[11px] text-slate-400 mt-1">
+                    Template: {rule.template_slug} · Sender: {rule.sender_type} · Last run:{' '}
+                    {rule.last_triggered_at ? new Date(rule.last_triggered_at).toLocaleString() : 'Never'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    const r = await postAction({ action: 'toggle_rule', ruleKey: rule.rule_key, enabled: !rule.enabled });
+                    if (r) {
+                      setBanner({
+                        type: 'ok',
+                        text: `${rule.rule_key} ${!rule.enabled ? 'enabled' : 'disabled'}.`,
+                      });
+                      loadOverview();
+                    }
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
+                    rule.enabled
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                      : 'bg-slate-100 border-slate-300 text-slate-700'
+                  }`}
+                >
+                  {rule.enabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* CAMPAIGNS TAB */}
+        {tab === 'campaigns' && (
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <h2 className="text-sm font-bold text-slate-900">Manual Campaign &amp; Reminder Composer</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Campaign Name</label>
+                <input
+                  value={campName}
+                  onChange={(e) => setCampName(e.target.value)}
+                  placeholder="e.g. Poush Civil Engineering Batch Announcement"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Template</label>
+                <select
+                  value={campSlug}
+                  onChange={(e) => {
+                    const s = e.target.value;
+                    setCampSlug(s);
+                    setCampPurpose(s.startsWith('m1_') || s.startsWith('m2_') || s.startsWith('m5_') ? 'transactional' : 'marketing');
+                  }}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                >
+                  <option value="m1_orientation_reminder">M1 · Orientation Day Reminder (Service)</option>
+                  <option value="m3_online_marketing">M3 · Online Course Marketing (Brevo)</option>
+                  <option value="m4_physical_marketing">M4 · Physical Course Marketing (Brevo)</option>
+                  <option value="m5_schedule_notice">M5 · Cancellation / Reschedule Notice (Service)</option>
+                  <option value="m6_course_feedback">M6 · Course Feedback Request</option>
+                  <option value="m7_general_announcement">M7 · General Announcement</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Course Interest Filter (optional)</label>
+                <input
+                  value={campCourseFilter}
+                  onChange={(e) => setCampCourseFilter(e.target.value)}
+                  placeholder="e.g. Civil, Revit, GIS"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Schedule in Asia/Kathmandu (leave blank for Send Now)</label>
+                <input
+                  type="datetime-local"
+                  value={campScheduleKtm}
+                  onChange={(e) => setCampScheduleKtm(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  const r = await postAction({
+                    action: 'preview_campaign',
+                    purpose: campPurpose,
+                    courseFilter: campCourseFilter,
+                  });
+                  if (r) setCampPreview(r);
+                }}
+                className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50"
+              >
+                Preview Recipients &amp; Exclusions
+              </button>
+              <button
+                type="button"
+                disabled={busy || !campName.trim()}
+                onClick={async () => {
+                  if (!window.confirm(`Queue campaign "${campName}" for individual delivery?`)) return;
+                  const r = await postAction({
+                    action: 'launch_campaign',
+                    name: campName,
+                    templateSlug: campSlug,
+                    purpose: campPurpose,
+                    courseFilter: campCourseFilter,
+                    scheduledKathmandu: campScheduleKtm || undefined,
+                  });
+                  if (r) {
+                    setBanner({
+                      type: 'ok',
+                      text: `Campaign created: ${r.enqueued} recipient jobs queued (${r.excluded} excluded).`,
+                    });
+                    setCampName('');
+                    loadCampaigns();
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50"
+              >
+                {campScheduleKtm ? 'Confirm & Schedule Campaign' : 'Confirm & Queue Campaign'}
+              </button>
+            </div>
+
+            {campPreview && (
+              <div className="text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
+                <div>
+                  Eligible Recipients: <strong>{campPreview.eligible}</strong> · Excluded:{' '}
+                  <strong>{campPreview.excludedTotal}</strong>
+                </div>
+                <div className="text-slate-600">
+                  Exclusions — No Marketing Consent: {campPreview.exclusions.no_marketing_consent}, Suppressed:{' '}
+                  {campPreview.exclusions.suppressed}, Invalid: {campPreview.exclusions.invalid}, Course Mismatch:{' '}
+                  {campPreview.exclusions.course_mismatch}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SCHEDULED / CAMPAIGNS LIST */}
+        {(tab === 'scheduled' || tab === 'campaigns') && (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="p-4 border-b border-slate-200 text-sm font-bold text-slate-900">
+              {tab === 'scheduled' ? 'Scheduled & Active Campaigns' : 'Recent Campaigns'}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="px-4 py-2.5">Name</th>
+                    <th className="px-4 py-2.5">Template</th>
+                    <th className="px-4 py-2.5">Status</th>
+                    <th className="px-4 py-2.5">Queued / Excluded</th>
+                    <th className="px-4 py-2.5">Scheduled (UTC)</th>
+                    <th className="px-4 py-2.5 text-right">Controls</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {campaigns
+                    .filter((c) => (tab === 'scheduled' ? ['scheduled', 'sending', 'paused'].includes(c.status) : true))
+                    .map((c) => (
+                      <tr key={c.id}>
+                        <td className="px-4 py-2.5 font-medium">{c.name}</td>
+                        <td className="px-4 py-2.5">{c.template_slug}</td>
+                        <td className="px-4 py-2.5 capitalize">{c.status}</td>
+                        <td className="px-4 py-2.5">
+                          {c.total_recipients} / {c.excluded_count}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          {c.scheduled_for ? new Date(c.scheduled_for).toLocaleString() : 'Immediate'}
+                        </td>
+                        <td className="px-4 py-2.5 text-right space-x-1">
+                          {c.status === 'sending' || c.status === 'scheduled' ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await postAction({ action: 'campaign_control', campaignId: c.id, control: 'pause' });
+                                loadCampaigns();
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300"
+                            >
+                              <Pause size={12} /> Pause
+                            </button>
+                          ) : null}
+                          {c.status === 'paused' ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await postAction({ action: 'campaign_control', campaignId: c.id, control: 'resume' });
+                                loadCampaigns();
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-300 text-emerald-700"
+                            >
+                              <Play size={12} /> Resume
+                            </button>
+                          ) : null}
+                          {['scheduled', 'sending', 'paused'].includes(c.status) ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await postAction({ action: 'campaign_control', campaignId: c.id, control: 'cancel' });
+                                loadCampaigns();
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-red-200 text-red-700"
+                            >
+                              <XCircle size={12} /> Cancel
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* DELIVERY HISTORY TAB */}
+        {tab === 'deliveries' && (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
+              <div className="text-sm font-bold text-slate-900">Delivery History</div>
+              <select
+                value={jobStatusFilter}
+                onChange={(e) => setJobStatusFilter(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+              >
+                <option value="">All statuses</option>
+                <option value="queued">Queued</option>
+                <option value="sent">Sent</option>
+                <option value="delivered">Delivered</option>
+                <option value="suppressed">Suppressed</option>
+                <option value="failed">Failed</option>
+                <option value="dead_letter">Dead Letter</option>
+                <option value="uncertain">Uncertain</option>
+              </select>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="px-4 py-2.5">Recipient</th>
+                    <th className="px-4 py-2.5">Template / Rule</th>
+                    <th className="px-4 py-2.5">Provider</th>
+                    <th className="px-4 py-2.5">Status</th>
+                    <th className="px-4 py-2.5">Message ID / Detail</th>
+                    <th className="px-4 py-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {jobs.map((j) => (
+                    <tr key={j.id}>
+                      <td className="px-4 py-2.5 font-mono">{j.recipient_email}</td>
+                      <td className="px-4 py-2.5">{j.rule_key || j.template_slug}</td>
+                      <td className="px-4 py-2.5 uppercase">{j.provider}</td>
+                      <td className="px-4 py-2.5 capitalize">{j.status}</td>
+                      <td className="px-4 py-2.5 max-w-xs truncate text-slate-500">
+                        {j.provider_message_id || j.last_error || '—'}
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        {['failed', 'dead_letter'].includes(j.status) && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await postAction({ action: 'retry_job', jobId: j.id });
+                              loadDeliveries();
+                            }}
+                            className="px-2 py-1 rounded border border-blue-200 text-blue-700"
+                          >
+                            Retry
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {jobs.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                        No email delivery jobs recorded yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* SETTINGS TAB */}
+        {tab === 'settings' && settingsForm && overview && (
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-5 max-w-2xl">
+            <h2 className="text-sm font-bold text-slate-900">Email Infrastructure &amp; Safety Controls</h2>
+
+            <div className="text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
+              <div>Transactional Sender: <strong>{settingsForm.from_transactional}</strong> (Resend: {overview.providersConfigured.resend ? 'Configured' : 'Missing Key'})</div>
+              <div>Marketing Sender: <strong>{settingsForm.from_marketing}</strong> (Brevo: {overview.providersConfigured.brevo ? 'Configured' : 'Missing Key'})</div>
+              <div>Default Reply-To: <strong>{settingsForm.reply_to}</strong></div>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <label className="flex items-center gap-2 font-semibold text-slate-900">
+                <input
+                  type="checkbox"
+                  checked={settingsForm.global_enabled}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, global_enabled: e.target.checked })}
+                />
+                Global Email Sending Enabled (Kill Switch — keep OFF until pilot approval)
+              </label>
+
+              <label className="flex items-center gap-2 font-medium text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={settingsForm.test_mode}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, test_mode: e.target.checked })}
+                />
+                Test Allowlist Mode (only allowlisted inboxes can receive emails)
+              </label>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Test Allowlist (comma-separated)</label>
+                <input
+                  value={allowlistText}
+                  onChange={(e) => setAllowlistText(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-700 mb-1">Resend Daily Cap</label>
+                  <input
+                    type="number"
+                    value={settingsForm.resend_daily_cap}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, resend_daily_cap: Number(e.target.value) })}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 mb-1">Brevo Daily Cap</label>
+                  <input
+                    type="number"
+                    value={settingsForm.brevo_daily_cap}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, brevo_daily_cap: Number(e.target.value) })}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 mb-1">Max Marketing / 7 Days</label>
+                  <input
+                    type="number"
+                    value={settingsForm.max_marketing_per_7d}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, max_marketing_per_7d: Number(e.target.value) })}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-700 mb-1">Payment Reminder Cooldown (hrs)</label>
+                  <input
+                    type="number"
+                    value={settingsForm.payment_reminder_cooldown_hours}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, payment_reminder_cooldown_hours: Number(e.target.value) })
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  const r = await postAction({
+                    action: 'update_settings',
+                    ...settingsForm,
+                    test_allowlist: allowlistText.split(',').map((s) => s.trim()).filter(Boolean),
+                  });
+                  if (r) {
+                    setBanner({ type: 'ok', text: 'Email settings updated.' });
+                    loadOverview();
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-slate-900 text-white font-medium hover:bg-slate-800 disabled:opacity-50"
+              >
+                Save Settings
+              </button>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

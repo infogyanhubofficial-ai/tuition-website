@@ -7,6 +7,7 @@ import {
   jsonObject,
   uuid,
 } from "@/lib/admissions-request";
+import { emitAdmissionMilestoneEmail } from "@/lib/email/automations";
 
 export async function POST(req: NextRequest) {
   const access = await commandAccess(req);
@@ -87,6 +88,7 @@ export async function POST(req: NextRequest) {
     if (error || data !== true)
       return fail(409, "Refresh and review this admission.");
 
+    await emitAdmissionMilestoneEmail(input.target);
     return NextResponse.json({ ok: true }, { headers });
   } catch {
     return fail(503, "Admission confirmation unavailable");

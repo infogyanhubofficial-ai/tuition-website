@@ -7,6 +7,7 @@ import {
   jsonObject,
   uuid,
 } from "@/lib/admissions-request";
+import { emitAdmissionMilestoneEmail } from "@/lib/email/automations";
 
 export async function POST(req: NextRequest) {
   const access = await commandAccess(req);
@@ -60,6 +61,10 @@ export async function POST(req: NextRequest) {
         409,
         "Confirmation blocked. Refresh and review the booking."
       );
+
+    if (desired_confirmed === true) {
+      await emitAdmissionMilestoneEmail(target);
+    }
 
     return NextResponse.json(
       { ok: true },

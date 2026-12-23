@@ -30,6 +30,7 @@ import {
   TrendingDown,
   TrendingUp,
   Users,
+  Mail,
   Wallet,
   X,
 } from "lucide-react";
@@ -4982,6 +4983,12 @@ export default function AdminDashboard() {
     { key: "Reviews", label: "Reviews", icon: <Star size={17} />, route: "/gh-command/review" },
     { key: "VAT", label: "VAT", icon: <FileText size={17} />, route: "/gh-command/tax" },
     { key: "CRM", label: "CRM", icon: <Users size={17} />, route: "/gh-command/crm" },
+    {
+      key: "Email Management",
+      label: "Email Management",
+      icon: <Mail size={17} />,
+      route: "/gh-command/email-management",
+    },
   ];
 
   const [loggingOut, setLoggingOut] = useState(false);

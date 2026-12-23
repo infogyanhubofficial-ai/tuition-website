@@ -1,0 +1,641 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { commandAccess } from '@/lib/command-auth';
+import { registryDatabase } from '@/lib/certificate-registry';
+import {
+  executeContactImport,
+  previewContactImport,
+  syncOperationalSourcesToContacts,
+} from '@/lib/email/contacts';
+import {
+  enqueueEmailJob,
+  getEmailSettings,
+  processEmailQueueSlice,
+  sendAllowlistedTestEmail,
+} from '@/lib/email/engine';
+import {
+  formatNpr,
+  kathmanduLocalToUtcIso,
+  parsePastedEmails,
+  safeCsvCell,
+} from '@/lib/email/normalize';
+import { syncUnsubscribeToBrevo } from '@/lib/email/providers';
+import { getPublicSiteUrl } from '@/lib/email/tokens';
+
+const NO_STORE = { 'Cache-Control': 'no-store' };
+
+export async function GET(req: NextRequest) {
+  const access = await commandAccess(req);
+  if (!access.ok) return access;
+
+  const view = req.nextUrl.searchParams.get('view') || 'overview';
+  const db = registryDatabase();
+
+  try {
+    if (view === 'overview') {
+      const settings = await getEmailSettings();
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const monthKey = new Date().toISOString().slice(0, 7);
+
+      const [
+        totalContacts,
+        subscribedContacts,
+        unsubscribedContacts,
+        suppressedContacts,
+        queuedJobs,
+        sentJobs,
+        deliveredJobs,
+        failedJobs,
+        rulesRes,
+        campaignsRes,
+        quotaRes,
+      ] = await Promise.all([
+        db.from('email_contacts').select('id', { count: 'exact', head: true }),
+        db
+          .from('email_contacts')
+          .select('id', { count: 'exact', head: true })
+          .eq('marketing_status', 'subscribed')
+          .eq('global_suppressed', false)
+          .eq('validity_status', 'valid'),
+        db.from('email_contacts').select('id', { count: 'exact', head: true }).eq('marketing_status', 'unsubscribed'),
+        db.from('email_contacts').select('id', { count: 'exact', head: true }).or('global_suppressed.eq.true,validity_status.neq.valid'),
+        db.from('email_jobs').select('id', { count: 'exact', head: true }).in('status', ['queued', 'processing']),
+        db.from('email_jobs').select('id', { count: 'exact', head: true }).in('status', ['sent', 'delivered']),
+        db.from('email_jobs').select('id', { count: 'exact', head: true }).eq('status', 'delivered'),
+        db.from('email_jobs').select('id', { count: 'exact', head: true }).in('status', ['failed', 'dead_letter', 'uncertain']),
+        db.from('email_automation_rules').select('*').order('rule_key', { ascending: true }),
+        db.from('email_campaigns').select('*').order('created_at', { ascending: false }).limit(20),
+        db.from('email_quota_usage').select('*').in('period_key', [todayKey, monthKey]),
+      ]);
+
+      const quotaMap: Record<string, number> = {};
+      for (const q of quotaRes.data || []) {
+        quotaMap[`${q.provider}_${q.period_type}`] = q.used_count;
+      }
+
+      return NextResponse.json(
+        {
+          metrics: {
+            totalContacts: totalContacts.count ?? 0,
+            eligibleSubscribers: subscribedContacts.count ?? 0,
+            unsubscribed: unsubscribedContacts.count ?? 0,
+            invalidOrSuppressed: suppressedContacts.count ?? 0,
+            queued: queuedJobs.count ?? 0,
+            sent: sentJobs.count ?? 0,
+            delivered: deliveredJobs.count ?? 0,
+            failed: failedJobs.count ?? 0,
+          },
+          quotas: {
+            resendDayUsed: quotaMap.resend_day ?? 0,
+            resendDayCap: settings.resend_daily_cap,
+            resendMonthUsed: quotaMap.resend_month ?? 0,
+            resendMonthCap: settings.resend_monthly_cap,
+            brevoDayUsed: quotaMap.brevo_day ?? 0,
+            brevoDayCap: settings.brevo_daily_cap,
+            brevoMonthUsed: quotaMap.brevo_month ?? 0,
+            brevoMonthCap: settings.brevo_monthly_cap,
+          },
+          providersConfigured: {
+            resend: Boolean(process.env.RESEND_API_KEY),
+            brevo: Boolean(process.env.BREVO_API_KEY),
+            resendWebhook: Boolean(process.env.RESEND_WEBHOOK_SECRET),
+            brevoWebhook: Boolean(process.env.BREVO_WEBHOOK_SECRET),
+          },
+          settings,
+          rules: rulesRes.data || [],
+          recentCampaigns: campaignsRes.data || [],
+        },
+        { headers: NO_STORE }
+      );
+    }
+
+    if (view === 'contacts' || view === 'suppressed') {
+      const page = Math.max(1, Number(req.nextUrl.searchParams.get('page') || 1));
+      const pageSize = Math.min(100, Math.max(10, Number(req.nextUrl.searchParams.get('pageSize') || 25)));
+      const q = (req.nextUrl.searchParams.get('q') || '').trim().toLowerCase();
+      const status = req.nextUrl.searchParams.get('status') || '';
+
+      let query = db
+        .from('email_contacts')
+        .select('*, email_contact_sources(source_type, course_ref, batch_ref, student_name)', { count: 'exact' })
+        .order('updated_at', { ascending: false })
+        .range((page - 1) * pageSize, page * pageSize - 1);
+
+      if (view === 'suppressed') {
+        query = query.or('global_suppressed.eq.true,marketing_status.eq.unsubscribed,validity_status.neq.valid');
+      } else if (status === 'subscribed' || status === 'unsubscribed' || status === 'unknown') {
+        query = query.eq('marketing_status', status);
+      }
+
+      if (q) {
+        query = query.or(`email_normalized.ilike.%${q}%,display_name.ilike.%${q}%`);
+      }
+
+      const { data, count, error } = await query;
+      if (error) throw error;
+      return NextResponse.json({ rows: data || [], total: count ?? 0, page, pageSize }, { headers: NO_STORE });
+    }
+
+    if (view === 'export_contacts') {
+      const { data, error } = await db
+        .from('email_contacts')
+        .select('email_normalized, display_name, validity_status, marketing_status, global_suppressed, suppression_reason, created_at')
+        .order('created_at', { ascending: false })
+        .limit(5000);
+      if (error) throw error;
+
+      const header = ['email', 'name', 'validity', 'marketing_status', 'global_suppressed', 'suppression_reason', 'created_at'];
+      const lines = [header.join(',')];
+      for (const r of data || []) {
+        lines.push(
+          [
+            safeCsvCell(r.email_normalized),
+            safeCsvCell(r.display_name),
+            safeCsvCell(r.validity_status),
+            safeCsvCell(r.marketing_status),
+            safeCsvCell(r.global_suppressed ? 'true' : 'false'),
+            safeCsvCell(r.suppression_reason),
+            safeCsvCell(r.created_at),
+          ].join(',')
+        );
+      }
+      return new NextResponse(lines.join('\r\n'), {
+        status: 200,
+        headers: {
+          ...NO_STORE,
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="gyanhub-email-contacts.csv"',
+        },
+      });
+    }
+
+    if (view === 'templates') {
+      const { data, error } = await db
+        .from('email_templates')
+        .select('*')
+        .eq('is_active', true)
+        .order('slug', { ascending: true })
+        .order('version', { ascending: false });
+      if (error) throw error;
+      return NextResponse.json({ templates: data || [] }, { headers: NO_STORE });
+    }
+
+    if (view === 'campaigns') {
+      const { data, error } = await db
+        .from('email_campaigns')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return NextResponse.json({ campaigns: data || [] }, { headers: NO_STORE });
+    }
+
+    if (view === 'deliveries') {
+      const page = Math.max(1, Number(req.nextUrl.searchParams.get('page') || 1));
+      const pageSize = 30;
+      const status = req.nextUrl.searchParams.get('status') || '';
+
+      let query = db
+        .from('email_jobs')
+        .select(
+          'id, recipient_email, recipient_name, purpose, provider, rule_key, campaign_id, template_slug, status, attempts, max_attempts, scheduled_at, sent_at, provider_message_id, last_error, created_at',
+          { count: 'exact' }
+        )
+        .order('created_at', { ascending: false })
+        .range((page - 1) * pageSize, page * pageSize - 1);
+
+      if (status) query = query.eq('status', status);
+      const { data, count, error } = await query;
+      if (error) throw error;
+      return NextResponse.json({ jobs: data || [], total: count ?? 0, page, pageSize }, { headers: NO_STORE });
+    }
+
+    return NextResponse.json({ error: 'Unknown view' }, { status: 400 });
+  } catch (err: unknown) {
+    console.error('[email-management GET] error:', err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Failed to load email management data' },
+      { status: 500, headers: NO_STORE }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const access = await commandAccess(req);
+  if (!access.ok) return access;
+  if (req.headers.get('origin') !== req.nextUrl.origin) {
+    return NextResponse.json({ error: 'Invalid origin' }, { status: 403 });
+  }
+
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object' || typeof body.action !== 'string') {
+    return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+  }
+
+  const db = registryDatabase();
+
+  try {
+    switch (body.action) {
+      case 'sync_sources': {
+        const summary = await syncOperationalSourcesToContacts('registrar');
+        return NextResponse.json({ ok: true, summary }, { headers: NO_STORE });
+      }
+
+      case 'preview_import': {
+        const rows = Array.isArray(body.rows)
+          ? body.rows
+          : typeof body.pastedText === 'string'
+          ? parsePastedEmails(body.pastedText)
+          : [];
+        const preview = await previewContactImport(rows);
+        return NextResponse.json({ ok: true, preview }, { headers: NO_STORE });
+      }
+
+      case 'execute_import': {
+        const rows = Array.isArray(body.rows)
+          ? body.rows
+          : typeof body.pastedText === 'string'
+          ? parsePastedEmails(body.pastedText)
+          : [];
+        const result = await executeContactImport(rows, {
+          sourceLabel: String(body.sourceLabel || 'manual_import').slice(0, 60),
+          courseRef: body.courseRef ? String(body.courseRef).slice(0, 100) : undefined,
+          explicitMarketingConsent: Boolean(body.explicitMarketingConsent),
+          consentEvidence: body.consentEvidence ? String(body.consentEvidence).slice(0, 200) : undefined,
+          actor: 'registrar',
+        });
+        return NextResponse.json({ ok: true, result }, { headers: NO_STORE });
+      }
+
+      case 'update_contact_status': {
+        const contactId = String(body.contactId || '');
+        const mode = String(body.mode || '');
+        if (!contactId) return NextResponse.json({ error: 'Missing contactId' }, { status: 400 });
+
+        const { data: c } = await db
+          .from('email_contacts')
+          .select('id, email_normalized')
+          .eq('id', contactId)
+          .maybeSingle();
+        if (!c) return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+
+        if (mode === 'unsubscribe' || mode === 'suppress') {
+          await db.rpc('suppress_contact_and_cancel_marketing', {
+            p_contact_id: contactId,
+            p_action: mode === 'suppress' ? 'suppressed' : 'unsubscribed',
+            p_reason: mode === 'suppress' ? 'manual_suppress' : null,
+            p_source: 'manual_admin',
+            p_evidence: 'registrar_action',
+            p_actor: 'registrar',
+          });
+          await syncUnsubscribeToBrevo(c.email_normalized);
+        }
+        return NextResponse.json({ ok: true }, { headers: NO_STORE });
+      }
+
+      case 'toggle_rule': {
+        const ruleKey = String(body.ruleKey || '');
+        const enabled = Boolean(body.enabled);
+        const { error } = await db
+          .from('email_automation_rules')
+          .update({ enabled, updated_at: new Date().toISOString() })
+          .eq('rule_key', ruleKey);
+        if (error) throw error;
+        return NextResponse.json({ ok: true, ruleKey, enabled }, { headers: NO_STORE });
+      }
+
+      case 'save_template': {
+        const slug = String(body.slug || '').trim();
+        const subject = String(body.subject_template || '').trim();
+        const html = String(body.html_template || '').trim();
+        const text = String(body.text_template || '').trim();
+        if (!slug || !subject || !html) {
+          return NextResponse.json({ error: 'Template slug, subject and HTML are required' }, { status: 400 });
+        }
+        const { data: latest } = await db
+          .from('email_templates')
+          .select('*')
+          .eq('slug', slug)
+          .order('version', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (!latest) return NextResponse.json({ error: 'Template not found' }, { status: 404 });
+
+        await db.from('email_templates').update({ is_active: false }).eq('slug', slug);
+        const { data: created, error } = await db
+          .from('email_templates')
+          .insert({
+            slug: latest.slug,
+            version: latest.version + 1,
+            name: latest.name,
+            category: latest.category,
+            sender_type: latest.sender_type,
+            language: latest.language,
+            subject_template: subject,
+            html_template: html,
+            text_template: text || latest.text_template,
+            variables: latest.variables,
+            is_active: true,
+          })
+          .select('*')
+          .single();
+        if (error) throw error;
+        return NextResponse.json({ ok: true, template: created }, { headers: NO_STORE });
+      }
+
+      case 'update_settings': {
+        const patch: Record<string, unknown> = { updated_at: new Date().toISOString(), updated_by: 'registrar' };
+        if (typeof body.global_enabled === 'boolean') patch.global_enabled = body.global_enabled;
+        if (typeof body.test_mode === 'boolean') patch.test_mode = body.test_mode;
+        if (Array.isArray(body.test_allowlist)) {
+          patch.test_allowlist = body.test_allowlist
+            .map((e: unknown) => String(e).trim().toLowerCase())
+            .filter((e: string) => e.includes('@'));
+        }
+        for (const k of [
+          'resend_daily_cap',
+          'resend_monthly_cap',
+          'brevo_daily_cap',
+          'brevo_monthly_cap',
+          'max_marketing_per_7d',
+          'payment_reminder_cooldown_hours',
+        ]) {
+          if (typeof body[k] === 'number' && Number.isFinite(body[k]) && body[k] >= 0) {
+            patch[k] = Math.floor(body[k]);
+          }
+        }
+        const { data, error } = await db.from('email_settings').update(patch).eq('id', 1).select('*').single();
+        if (error) throw error;
+        return NextResponse.json({ ok: true, settings: data }, { headers: NO_STORE });
+      }
+
+      case 'send_test': {
+        const result = await sendAllowlistedTestEmail({
+          templateSlug: String(body.templateSlug || 'a1_booking_confirmed_due'),
+          recipientEmail: String(body.recipientEmail || 'infogyanhubofficial@gmail.com'),
+          variables: typeof body.variables === 'object' && body.variables ? body.variables : {},
+          overrideSubject: body.overrideSubject ? String(body.overrideSubject) : undefined,
+          overrideHtml: body.overrideHtml ? String(body.overrideHtml) : undefined,
+          overrideText: body.overrideText ? String(body.overrideText) : undefined,
+        });
+        return NextResponse.json({ ok: result.outcome === 'accepted', result }, { headers: NO_STORE });
+      }
+
+      case 'preview_campaign': {
+        const purpose = body.purpose === 'transactional' ? 'transactional' : 'marketing';
+        const courseFilter = String(body.courseFilter || '').trim().toLowerCase();
+
+        const { data: contacts } = await db
+          .from('email_contacts')
+          .select('id, email_normalized, display_name, marketing_status, global_suppressed, validity_status, email_contact_sources(course_ref, source_type)')
+          .limit(5000);
+
+        let eligible = 0;
+        const exclusions: Record<string, number> = {
+          suppressed: 0,
+          invalid: 0,
+          no_marketing_consent: 0,
+          course_mismatch: 0,
+        };
+
+        for (const c of contacts || []) {
+          if (c.validity_status !== 'valid') {
+            exclusions.invalid++;
+            continue;
+          }
+          if (c.global_suppressed) {
+            exclusions.suppressed++;
+            continue;
+          }
+          if (purpose === 'marketing' && c.marketing_status !== 'subscribed') {
+            exclusions.no_marketing_consent++;
+            continue;
+          }
+          if (courseFilter) {
+            const sources = (c.email_contact_sources || []) as Array<{ course_ref?: string | null }>;
+            const matched = sources.some((s) => (s.course_ref || '').toLowerCase().includes(courseFilter));
+            if (!matched) {
+              exclusions.course_mismatch++;
+              continue;
+            }
+          }
+          eligible++;
+        }
+
+        return NextResponse.json(
+          {
+            ok: true,
+            eligible,
+            excludedTotal: Object.values(exclusions).reduce((a, b) => a + b, 0),
+            exclusions,
+          },
+          { headers: NO_STORE }
+        );
+      }
+
+      case 'launch_campaign': {
+        const name = String(body.name || '').trim();
+        const templateSlug = String(body.templateSlug || '').trim();
+        const purpose = body.purpose === 'transactional' ? 'transactional' : 'marketing';
+        const courseFilter = String(body.courseFilter || '').trim().toLowerCase();
+        const scheduledLocal = typeof body.scheduledKathmandu === 'string' && body.scheduledKathmandu.trim()
+          ? kathmanduLocalToUtcIso(body.scheduledKathmandu)
+          : null;
+
+        if (!name || !templateSlug) {
+          return NextResponse.json({ error: 'Campaign name and template are required' }, { status: 400 });
+        }
+
+        const { data: campaign, error: cErr } = await db
+          .from('email_campaigns')
+          .insert({
+            name,
+            template_slug: templateSlug,
+            category: purpose === 'marketing' ? 'manual_marketing' : 'manual_service',
+            sender_type: purpose,
+            subject_override: body.subjectOverride ? String(body.subjectOverride) : null,
+            html_override: body.htmlOverride ? String(body.htmlOverride) : null,
+            text_override: body.textOverride ? String(body.textOverride) : null,
+            filters: { courseFilter },
+            status: scheduledLocal ? 'scheduled' : 'sending',
+            scheduled_for: scheduledLocal,
+            timezone: 'Asia/Kathmandu',
+            created_by: 'registrar',
+            approved_by: 'registrar',
+            approved_at: new Date().toISOString(),
+          })
+          .select('*')
+          .single();
+        if (cErr) throw cErr;
+
+        const { data: contacts } = await db
+          .from('email_contacts')
+          .select('id, email_normalized, display_name, marketing_status, global_suppressed, validity_status, email_contact_sources(course_ref)')
+          .limit(5000);
+
+        let enqueued = 0;
+        let excluded = 0;
+
+        for (const c of contacts || []) {
+          if (c.validity_status !== 'valid' || c.global_suppressed) {
+            excluded++;
+            continue;
+          }
+          if (purpose === 'marketing' && c.marketing_status !== 'subscribed') {
+            excluded++;
+            continue;
+          }
+          if (courseFilter) {
+            const sources = (c.email_contact_sources || []) as Array<{ course_ref?: string | null }>;
+            if (!sources.some((s) => (s.course_ref || '').toLowerCase().includes(courseFilter))) {
+              excluded++;
+              continue;
+            }
+          }
+
+          const res = await enqueueEmailJob({
+            idempotencyKey: `campaign:${campaign.id}:contact:${c.id}`,
+            recipientEmail: c.email_normalized,
+            recipientName: c.display_name || 'Student',
+            purpose,
+            campaignId: campaign.id,
+            templateSlug,
+            scheduledAt: scheduledLocal || new Date().toISOString(),
+            overrideSubject: campaign.subject_override,
+            overrideHtml: campaign.html_override,
+            overrideText: campaign.text_override,
+            variables: {
+              ...(typeof body.variables === 'object' && body.variables ? body.variables : {}),
+              student_name: c.display_name || 'Student',
+            },
+          });
+          if (res.enqueued) enqueued++;
+          else excluded++;
+        }
+
+        await db
+          .from('email_campaigns')
+          .update({ total_recipients: enqueued, excluded_count: excluded })
+          .eq('id', campaign.id);
+
+        return NextResponse.json({ ok: true, campaignId: campaign.id, enqueued, excluded }, { headers: NO_STORE });
+      }
+
+      case 'campaign_control': {
+        const campaignId = String(body.campaignId || '');
+        const control = String(body.control || '');
+        if (!campaignId || !['pause', 'resume', 'cancel'].includes(control)) {
+          return NextResponse.json({ error: 'Invalid campaign control' }, { status: 400 });
+        }
+        const nextStatus = control === 'pause' ? 'paused' : control === 'cancel' ? 'cancelled' : 'sending';
+        await db.from('email_campaigns').update({ status: nextStatus, updated_at: new Date().toISOString() }).eq('id', campaignId);
+        if (control === 'cancel') {
+          await db
+            .from('email_jobs')
+            .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+            .eq('campaign_id', campaignId)
+            .eq('status', 'queued');
+        }
+        return NextResponse.json({ ok: true, status: nextStatus }, { headers: NO_STORE });
+      }
+
+      case 'send_payment_reminders': {
+        const orderIds: string[] = Array.isArray(body.orderIds)
+          ? body.orderIds.map((id: unknown) => String(id)).filter(Boolean)
+          : [];
+        if (orderIds.length === 0) {
+          return NextResponse.json({ error: 'Select at least one order' }, { status: 400 });
+        }
+
+        const { data: orders } = await db
+          .from('orders_v2')
+          .select('id, full_name, email, order_name, locked_price, paid_amount, remaining_amount, pending_amount, status, deleted')
+          .in('id', orderIds);
+
+        const base = getPublicSiteUrl();
+        let queued = 0;
+        const skipped: Array<{ orderId: string; reason: string }> = [];
+
+        for (const o of orders || []) {
+          const locked = Number(o.locked_price ?? 0);
+          const paid = Number(o.paid_amount ?? 0);
+          const remaining = Math.max(0, Number(o.remaining_amount ?? locked - paid));
+          const pending = Number(o.pending_amount ?? 0);
+
+          if (o.deleted) {
+            skipped.push({ orderId: o.id, reason: 'archived' });
+            continue;
+          }
+          if (pending > 0) {
+            skipped.push({ orderId: o.id, reason: 'pending_verification' });
+            continue;
+          }
+          if (remaining <= 0) {
+            skipped.push({ orderId: o.id, reason: 'already_settled' });
+            continue;
+          }
+          if (!o.email) {
+            skipped.push({ orderId: o.id, reason: 'missing_email' });
+            continue;
+          }
+
+          const res = await enqueueEmailJob({
+            idempotencyKey: `m2_reminder:${o.id}:${new Date().toISOString().slice(0, 10)}`,
+            recipientEmail: o.email,
+            recipientName: o.full_name,
+            purpose: 'transactional',
+            templateSlug: 'm2_payment_reminder',
+            priority: 15,
+            sourceEventType: 'payment_reminder',
+            sourceEventId: o.id,
+            variables: {
+              student_name: o.full_name || 'Student',
+              course_name: o.order_name || 'GyanHub Course',
+              batch_name: 'Your Assigned Batch',
+              agreed_amount: formatNpr(locked),
+              received_amount: formatNpr(paid),
+              outstanding_amount: formatNpr(remaining),
+              activity_record_url: `${base}/customer-record/${o.id}`,
+              pay_remaining_url: `${base}/order?order_id=${o.id}&payment_mode=remaining`,
+            },
+          });
+
+          if (res.enqueued) queued++;
+          else skipped.push({ orderId: o.id, reason: res.reason || 'skipped' });
+        }
+
+        return NextResponse.json({ ok: true, queued, skipped }, { headers: NO_STORE });
+      }
+
+      case 'retry_job': {
+        const jobId = String(body.jobId || '');
+        if (!jobId) return NextResponse.json({ error: 'Missing jobId' }, { status: 400 });
+        await db
+          .from('email_jobs')
+          .update({
+            status: 'queued',
+            attempts: 0,
+            next_attempt_at: new Date().toISOString(),
+            last_error: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', jobId)
+          .in('status', ['failed', 'dead_letter']);
+        return NextResponse.json({ ok: true }, { headers: NO_STORE });
+      }
+
+      case 'run_sweep': {
+        const result = await processEmailQueueSlice(20);
+        return NextResponse.json({ ok: true, result }, { headers: NO_STORE });
+      }
+
+      default:
+        return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
+    }
+  } catch (err: unknown) {
+    console.error('[email-management POST] error:', err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Action failed' },
+      { status: 500, headers: NO_STORE }
+    );
+  }
+}
