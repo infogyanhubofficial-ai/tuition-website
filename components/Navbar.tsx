@@ -27,8 +27,7 @@ import {
   Package,
 } from "lucide-react";
 
-const LOGO_URL =
-  "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/GyanHub_logo_website-removebg-preview__1_-removebg-preview.webp";
+const LOGO_URL = "/logo.png";
 
 // Data for the universal Go-to-Page Command Palette
 const searchData = [

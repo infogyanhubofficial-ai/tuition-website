@@ -7,8 +7,7 @@ import OnlineCoursesPage from "./OnlineCourseClient";
 import { siteUrl } from '@/lib/site';
 const pageUrl = `${siteUrl}/onlinecourse`;
 
-const ogImage =
-  "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/GyanHub_logo_website-removebg-preview__1_-removebg-preview.webp";
+const ogImage = `${siteUrl}/logo.png`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

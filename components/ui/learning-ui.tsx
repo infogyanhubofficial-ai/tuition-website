@@ -4,8 +4,7 @@ import { AlertCircle, CheckCircle2, Clock, Info, X, type LucideIcon } from 'luci
 import type { PublicCertificate } from '@/lib/certificate';
 import './learning-ui.css';
 
-export const logo =
-  'https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/LOGO_BG_REMOVED.png';
+export const logo = '/logo.png';
 
 export function Logo({ compact = false }: { compact?: boolean }) {
   const [failed, setFailed] = useState(false);

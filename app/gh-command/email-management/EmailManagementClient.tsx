@@ -38,12 +38,16 @@ interface OverviewData {
   metrics: {
     totalContacts: number;
     eligibleSubscribers: number;
+    serviceOnlyContacts?: number;
     unsubscribed: number;
     invalidOrSuppressed: number;
     queued: number;
     sent: number;
     delivered: number;
     failed: number;
+    uncertain?: number;
+    sentToday?: number;
+    deliveredToday?: number;
   };
   quotas: {
     resendDayUsed: number;
@@ -390,13 +394,13 @@ export default function EmailManagementClient() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
                 { label: 'Total Unique Contacts', val: overview.metrics.totalContacts },
-                { label: 'Eligible Subscribers', val: overview.metrics.eligibleSubscribers },
-                { label: 'Unsubscribed', val: overview.metrics.unsubscribed },
-                { label: 'Invalid / Suppressed', val: overview.metrics.invalidOrSuppressed },
-                { label: 'Queued Jobs', val: overview.metrics.queued },
-                { label: 'Sent Emails', val: overview.metrics.sent },
-                { label: 'Delivered (Webhook)', val: overview.metrics.delivered },
-                { label: 'Failed / Uncertain', val: overview.metrics.failed },
+                { label: 'Marketing Subscribers', val: overview.metrics.eligibleSubscribers },
+                { label: 'Service-Only Contacts', val: overview.metrics.serviceOnlyContacts ?? 0 },
+                { label: 'Unsubscribed / Suppressed', val: overview.metrics.unsubscribed + overview.metrics.invalidOrSuppressed },
+                { label: 'Sent Today (Accepted)', val: overview.metrics.sentToday ?? 0 },
+                { label: 'Delivered Today (Webhook)', val: overview.metrics.deliveredToday ?? 0 },
+                { label: 'Pending Queue', val: overview.metrics.queued },
+                { label: 'Failed / Uncertain', val: `${overview.metrics.failed} / ${overview.metrics.uncertain ?? 0}` },
               ].map((m) => (
                 <div key={m.label} className="bg-white rounded-xl border border-slate-200 p-4">
                   <div className="text-xs text-slate-500">{m.label}</div>

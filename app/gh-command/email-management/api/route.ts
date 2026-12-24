@@ -13,6 +13,7 @@ import {
   sendAllowlistedTestEmail,
 } from '@/lib/email/engine';
 import {
+  classifyEmail,
   formatNpr,
   kathmanduLocalToUtcIso,
   parsePastedEmails,
@@ -47,6 +48,9 @@ export async function GET(req: NextRequest) {
         sentJobs,
         deliveredJobs,
         failedJobs,
+        uncertainJobs,
+        sentTodayJobs,
+        deliveredTodayJobs,
         rulesRes,
         campaignsRes,
         quotaRes,
@@ -63,9 +67,12 @@ export async function GET(req: NextRequest) {
         db.from('email_jobs').select('id', { count: 'exact', head: true }).in('status', ['queued', 'processing']),
         db.from('email_jobs').select('id', { count: 'exact', head: true }).in('status', ['sent', 'delivered']),
         db.from('email_jobs').select('id', { count: 'exact', head: true }).eq('status', 'delivered'),
-        db.from('email_jobs').select('id', { count: 'exact', head: true }).in('status', ['failed', 'dead_letter', 'uncertain']),
+        db.from('email_jobs').select('id', { count: 'exact', head: true }).in('status', ['failed', 'dead_letter']),
+        db.from('email_jobs').select('id', { count: 'exact', head: true }).eq('status', 'uncertain'),
+        db.from('email_jobs').select('id', { count: 'exact', head: true }).in('status', ['sent', 'delivered']).gte('sent_at', `${todayKey}T00:00:00.000Z`),
+        db.from('email_jobs').select('id', { count: 'exact', head: true }).eq('status', 'delivered').gte('updated_at', `${todayKey}T00:00:00.000Z`),
         db.from('email_automation_rules').select('*').order('rule_key', { ascending: true }),
-        db.from('email_campaigns').select('*').order('created_at', { ascending: false }).limit(20),
+        db.from('email_campaigns').select('*').order('created_at', { ascending: false }).limit(30),
         db.from('email_quota_usage').select('*').in('period_key', [todayKey, monthKey]),
       ]);
 
@@ -74,17 +81,26 @@ export async function GET(req: NextRequest) {
         quotaMap[`${q.provider}_${q.period_type}`] = q.used_count;
       }
 
+      const totalC = totalContacts.count ?? 0;
+      const subC = subscribedContacts.count ?? 0;
+      const unsubC = unsubscribedContacts.count ?? 0;
+      const supC = suppressedContacts.count ?? 0;
+
       return NextResponse.json(
         {
           metrics: {
-            totalContacts: totalContacts.count ?? 0,
-            eligibleSubscribers: subscribedContacts.count ?? 0,
-            unsubscribed: unsubscribedContacts.count ?? 0,
-            invalidOrSuppressed: suppressedContacts.count ?? 0,
+            totalContacts: totalC,
+            eligibleSubscribers: subC,
+            serviceOnlyContacts: Math.max(0, totalC - subC - unsubC - supC),
+            unsubscribed: unsubC,
+            invalidOrSuppressed: supC,
             queued: queuedJobs.count ?? 0,
             sent: sentJobs.count ?? 0,
             delivered: deliveredJobs.count ?? 0,
             failed: failedJobs.count ?? 0,
+            uncertain: uncertainJobs.count ?? 0,
+            sentToday: sentTodayJobs.count ?? 0,
+            deliveredToday: deliveredTodayJobs.count ?? 0,
           },
           quotas: {
             resendDayUsed: quotaMap.resend_day ?? 0,
@@ -743,6 +759,348 @@ export async function POST(req: NextRequest) {
       case 'run_sweep': {
         const result = await processEmailQueueSlice(20);
         return NextResponse.json({ ok: true, result }, { headers: NO_STORE });
+      }
+
+      case 'bookings_email_preview':
+      case 'bookings_email_send': {
+        const isSend = body.action === 'bookings_email_send';
+        const mode = body.mode === 'physical' ? 'physical' : 'online';
+        const bookingStatus = String(body.bookingStatus || 'all'); // all | confirmed | pending
+        const paymentStatus = String(body.paymentStatus || 'all'); // all | fully_paid | partially_paid | unpaid | outstanding | pending_verification
+        const templateSlug = String(body.templateSlug || 'm1_orientation_reminder');
+        const courseFilter = String(body.courseFilter || '').trim().toLowerCase();
+        const batchId = body.batchId ? String(body.batchId) : '';
+        const batchNo = body.batchNo !== undefined && body.batchNo !== null && String(body.batchNo) !== '' ? String(body.batchNo) : '';
+        const selectedOrderIds: string[] = Array.isArray(body.selectedOrderIds)
+          ? body.selectedOrderIds.map((x: unknown) => String(x)).filter(Boolean)
+          : [];
+        const ov = (typeof body.overrides === 'object' && body.overrides ? body.overrides : {}) as Record<string, string>;
+
+        // Load ALL matching server-side orders across pagination (never limited to UI page 1)
+        const orderTypes = mode === 'physical' ? ['Physical Class'] : ['Online Course', 'enrollment'];
+        let orderQuery = db
+          .from('orders_v2')
+          .select('id, full_name, email, order_name, order_type, locked_price, paid_amount, remaining_amount, pending_amount, status, deleted, enrollment_id, leads_id')
+          .eq('deleted', false)
+          .in('order_type', orderTypes)
+          .limit(2000);
+
+        if (selectedOrderIds.length > 0) {
+          orderQuery = orderQuery.in('id', selectedOrderIds);
+        }
+
+        const { data: ordersRaw, error: oErr } = await orderQuery;
+        if (oErr) throw oErr;
+
+        // Fetch linked admission confirmation + batch details in bulk
+        const linkMap = new Map<string, { is_confirmed: boolean; batchLabel: string; batchId?: string; batchNo?: string; startDate?: string; timing?: string; venue?: string }>();
+        if (mode === 'online') {
+          const enrIds = (ordersRaw || []).map((o) => o.enrollment_id).filter(Boolean) as string[];
+          if (enrIds.length > 0) {
+            const { data: enrs } = await db
+              .from('enrollments_v2')
+              .select('id, is_confirmed, deleted, batch_id')
+              .in('id', enrIds.slice(0, 1000));
+            const batchIds = Array.from(new Set((enrs || []).map((e) => e.batch_id).filter(Boolean)));
+            const batchMap = new Map<string, { batch_no?: string; start_datetime?: string; timing?: string }>();
+            if (batchIds.length > 0) {
+              const { data: batches } = await db
+                .from('course_batches_v2')
+                .select('id, batch_no, start_datetime, timing')
+                .in('id', batchIds);
+              for (const b of batches || []) batchMap.set(String(b.id), b);
+            }
+            for (const e of enrs || []) {
+              if (e.deleted) continue;
+              const b = e.batch_id ? batchMap.get(String(e.batch_id)) : undefined;
+              linkMap.set(String(e.id), {
+                is_confirmed: Boolean(e.is_confirmed),
+                batchLabel: b?.batch_no ? `Batch ${b.batch_no}` : 'Assigned Batch',
+                batchId: e.batch_id ? String(e.batch_id) : undefined,
+                batchNo: b?.batch_no ? String(b.batch_no) : undefined,
+                startDate: b?.start_datetime ? String(b.start_datetime).slice(0, 10) : undefined,
+                timing: b?.timing || undefined,
+              });
+            }
+          }
+        } else {
+          const leadIds = (ordersRaw || []).map((o) => o.leads_id).filter(Boolean) as string[];
+          if (leadIds.length > 0) {
+            const { data: leads } = await db
+              .from('physical_leads')
+              .select('id, is_confirmed, deleted, status, batch_no, course_id')
+              .in('id', leadIds.slice(0, 1000));
+            for (const l of leads || []) {
+              if (l.deleted || l.status === 'cancelled') continue;
+              linkMap.set(String(l.id), {
+                is_confirmed: Boolean(l.is_confirmed),
+                batchLabel: l.batch_no != null ? `Batch ${l.batch_no}` : 'Assigned Batch',
+                batchNo: l.batch_no != null ? String(l.batch_no) : undefined,
+                venue: 'GyanHub, Near Eyeplex Mall, New Baneshwor, Kathmandu',
+              });
+            }
+          }
+        }
+
+        const eligible: Array<{
+          order: any;
+          email: string;
+          batchLabel: string;
+          startDate: string;
+          timing: string;
+          venue: string;
+          locked: number;
+          paid: number;
+          remaining: number;
+        }> = [];
+        const exclusions: Record<string, number> = {
+          invalid_or_missing_email: 0,
+          booking_status_mismatch: 0,
+          payment_status_mismatch: 0,
+          course_or_batch_mismatch: 0,
+          settled_or_pending_payment: 0,
+          duplicate_email_in_batch: 0,
+        };
+        const seenEmailOrder = new Set<string>();
+
+        for (const o of ordersRaw || []) {
+          const linkId = mode === 'online' ? o.enrollment_id : o.leads_id;
+          const link = linkId ? linkMap.get(String(linkId)) : undefined;
+          const isConfirmed = Boolean(link?.is_confirmed);
+
+          if (courseFilter && !(o.order_name || '').toLowerCase().includes(courseFilter)) {
+            exclusions.course_or_batch_mismatch++;
+            continue;
+          }
+          if (batchId && link?.batchId && link.batchId !== batchId) {
+            exclusions.course_or_batch_mismatch++;
+            continue;
+          }
+          if (batchNo && link?.batchNo !== batchNo) {
+            exclusions.course_or_batch_mismatch++;
+            continue;
+          }
+
+          if (bookingStatus === 'confirmed' && !isConfirmed) {
+            exclusions.booking_status_mismatch++;
+            continue;
+          }
+          if (bookingStatus === 'pending' && isConfirmed) {
+            exclusions.booking_status_mismatch++;
+            continue;
+          }
+
+          const locked = Number(o.locked_price ?? 0);
+          const paid = Number(o.paid_amount ?? 0);
+          const remaining = Math.max(0, Number(o.remaining_amount ?? locked - paid));
+          const pending = Number(o.pending_amount ?? 0);
+
+          if (paymentStatus === 'fully_paid' && !(remaining === 0 && paid > 0)) {
+            exclusions.payment_status_mismatch++;
+            continue;
+          }
+          if (paymentStatus === 'partially_paid' && !(paid > 0 && remaining > 0)) {
+            exclusions.payment_status_mismatch++;
+            continue;
+          }
+          if (paymentStatus === 'unpaid' && !(paid === 0 && remaining > 0)) {
+            exclusions.payment_status_mismatch++;
+            continue;
+          }
+          if (paymentStatus === 'outstanding' && !(remaining > 0)) {
+            exclusions.payment_status_mismatch++;
+            continue;
+          }
+          if (paymentStatus === 'pending_verification' && !(pending > 0)) {
+            exclusions.payment_status_mismatch++;
+            continue;
+          }
+
+          // Financial safety rules for Payment Reminder (M2) & Booking Due (A1)
+          if (templateSlug === 'm2_payment_reminder' && (remaining <= 0 || pending > 0)) {
+            exclusions.settled_or_pending_payment++;
+            continue;
+          }
+
+          const c = classifyEmail(o.email);
+          if (c.validity !== 'valid') {
+            exclusions.invalid_or_missing_email++;
+            continue;
+          }
+
+          // Deduplicate non-financial broadcasts per recipient email (keep per-order for payment reminders)
+          const dedupKey = templateSlug === 'm2_payment_reminder' ? `${c.normalized}:${o.id}` : c.normalized;
+          if (seenEmailOrder.has(dedupKey)) {
+            exclusions.duplicate_email_in_batch++;
+            continue;
+          }
+          seenEmailOrder.add(dedupKey);
+
+          eligible.push({
+            order: o,
+            email: c.normalized,
+            batchLabel: ov.batchLabel || link?.batchLabel || 'Assigned Batch',
+            startDate: ov.startDate || link?.startDate || 'To be announced',
+            timing: ov.timing || link?.timing || 'As scheduled',
+            venue: ov.venue || link?.venue || 'GyanHub, Near Eyeplex Mall, New Baneshwor, Kathmandu',
+            locked,
+            paid,
+            remaining,
+          });
+        }
+
+        const base = getPublicSiteUrl();
+        const buildVars = (item: (typeof eligible)[number]) => {
+          const orientDate = ov.orientationDate || '';
+          const orientTime = ov.orientationTime || '';
+          const orientLabel =
+            orientDate && orientTime
+              ? `${orientDate} · ${orientTime} NPT`
+              : orientDate || 'Confirmed via GyanHub';
+          const calStart = orientDate && orientTime ? `${orientDate}T${orientTime}` : `${item.startDate}T19:00`;
+          const calLoc = mode === 'online' ? ov.orientationLink || 'Online' : item.venue;
+          const calUrl = `${base}/api/email/calendar?title=${encodeURIComponent(`GyanHub Orientation - ${item.order.order_name || 'Course'}`)}&start=${encodeURIComponent(calStart)}&location=${encodeURIComponent(calLoc)}`;
+
+          return {
+            student_name: item.order.full_name || 'Student',
+            course_name: item.order.order_name || 'GyanHub Course',
+            batch_name: item.batchLabel,
+            mode: mode === 'physical' ? 'Physical Class' : 'Live Online',
+            start_date: item.startDate,
+            orientation_datetime: orientLabel,
+            venue_or_link:
+              mode === 'online'
+                ? ov.orientationLink || 'Google Meet link shared in official batch group'
+                : `${item.venue}${ov.mapLink ? ` (${ov.mapLink})` : ''}`,
+            arrival_instructions:
+              ov.instructions ||
+              (mode === 'online'
+                ? 'Please join 10 minutes early with a stable internet connection.'
+                : 'Please arrive 15 minutes early at GyanHub New Baneshwor.'),
+            calendar_url: calUrl,
+            notice_body:
+              ov.noticeBody ||
+              `${ov.updateTitle ? `${ov.updateTitle}: ` : ''}${ov.revisedDate ? `Revised schedule: ${ov.revisedDate} ${ov.revisedTime || ''}. ` : ''}${ov.orientationLink ? `Meeting link: ${ov.orientationLink}. ` : ''}${ov.instructions || ''}`.trim() ||
+              'Please review the updated class schedule with GyanHub support.',
+            agreed_amount: formatNpr(item.locked),
+            received_amount: formatNpr(item.paid),
+            outstanding_amount: formatNpr(item.remaining),
+            payment_instruction:
+              ov.instructions || 'Please complete your remaining balance using the secure button below.',
+            orientation_line_html: orientDate
+              ? `<tr><td style="padding:4px 0;color:#5B6472;">Orientation</td><td style="padding:4px 0;font-weight:600;color:#111827;">${orientLabel}</td></tr>`
+              : '',
+            orientation_line_text: orientDate ? `- Orientation: ${orientLabel}\n` : '',
+            activity_record_url: `${base}/customer-record/${item.order.id}`,
+            pay_remaining_url: `${base}/order?order_id=${item.order.id}&payment_mode=remaining`,
+          };
+        };
+
+        const settings = await getEmailSettings();
+        const todayKey = new Date().toISOString().slice(0, 10);
+        const { data: qRow } = await db
+          .from('email_quota_usage')
+          .select('used_count')
+          .eq('provider', 'resend')
+          .eq('period_type', 'day')
+          .eq('period_key', todayKey)
+          .maybeSingle();
+        const remainingQuota = Math.max(0, settings.resend_daily_cap - (qRow?.used_count ?? 0));
+
+        const spec = DEFAULT_TEMPLATE_BY_SLUG.get(templateSlug);
+        const sampleItem = eligible[0] || {
+          order: { id: 'sample', full_name: 'Aarav Sharma', order_name: courseFilter || 'GyanHub Course' },
+          email: 'infogyanhubofficial@gmail.com',
+          batchLabel: ov.batchLabel || 'Batch 12',
+          startDate: ov.startDate || '2026-12-28',
+          timing: ov.timing || '7:00 PM NPT',
+          venue: ov.venue || 'GyanHub, New Baneshwor, Kathmandu',
+          locked: 15000,
+          paid: 5000,
+          remaining: 10000,
+        };
+        const sampleRendered = spec
+          ? renderBrandedEmail({
+              subjectTemplate: ov.subjectOverride || spec.subject_template,
+              htmlBodyTemplate: spec.html_template,
+              textBodyTemplate: spec.text_template,
+              preheaderTemplate: spec.preheader_template,
+              badgeText: spec.badgeText,
+              badgeTone: spec.badgeTone,
+              senderType: 'transactional',
+              includeActivityDisclaimer: spec.includeActivityDisclaimer,
+              variables: buildVars(sampleItem),
+            })
+          : null;
+
+        if (!isSend) {
+          return NextResponse.json(
+            {
+              ok: true,
+              eligibleCount: eligible.length,
+              excludedCount: Object.values(exclusions).reduce((a, b) => a + b, 0),
+              exclusions,
+              provider: 'resend',
+              remainingDailyQuota: remainingQuota,
+              quotaWarning: eligible.length > remainingQuota
+                ? `Selected audience (${eligible.length}) exceeds today's remaining Resend quota (${remainingQuota}). Excess jobs will queue safely for the next window.`
+                : null,
+              samplePreview: sampleRendered,
+            },
+            { headers: NO_STORE }
+          );
+        }
+
+        // Confirmed send: create campaign audit record + enqueue individual jobs
+        const campName = `${spec?.name || templateSlug} (${mode}${courseFilter ? ` · ${courseFilter}` : ''})`;
+        const { data: camp } = await db
+          .from('email_campaigns')
+          .insert({
+            name: campName.slice(0, 140),
+            template_slug: templateSlug,
+            category: 'manual_service',
+            sender_type: 'transactional',
+            subject_override: ov.subjectOverride || null,
+            filters: { mode, bookingStatus, paymentStatus, courseFilter, batchId, batchNo, selectedCount: selectedOrderIds.length },
+            status: 'sending',
+            total_recipients: eligible.length,
+            excluded_count: Object.values(exclusions).reduce((a, b) => a + b, 0),
+            exclusion_summary: exclusions,
+            created_by: 'registrar_bookings',
+            approved_by: 'registrar_bookings',
+            approved_at: new Date().toISOString(),
+          })
+          .select('id')
+          .single();
+
+        let queued = 0;
+        let skipped = 0;
+        const stamp = Date.now();
+        for (const item of eligible) {
+          const res = await enqueueEmailJob({
+            idempotencyKey:
+              templateSlug === 'm2_payment_reminder'
+                ? `m2_reminder:${item.order.id}:${todayKey}`
+                : `bookings:${camp?.id || stamp}:${item.order.id}`,
+            recipientEmail: item.email,
+            recipientName: item.order.full_name,
+            purpose: 'transactional',
+            campaignId: camp?.id || null,
+            templateSlug,
+            priority: 15,
+            sourceEventType: `bookings_${templateSlug}`,
+            sourceEventId: item.order.id,
+            overrideSubject: ov.subjectOverride || null,
+            variables: buildVars(item),
+          });
+          if (res.enqueued) queued++;
+          else skipped++;
+        }
+
+        return NextResponse.json(
+          { ok: true, campaignId: camp?.id || null, queued, skipped },
+          { headers: NO_STORE }
+        );
       }
 
       default:

@@ -44,7 +44,7 @@ export async function emitAdmissionMilestoneEmail(orderId: string): Promise<void
 
     const { data: order } = await db
       .from('orders_v2')
-      .select('id, full_name, email, order_name, order_type, locked_price, paid_amount, remaining_amount, pending_amount, status, deleted, enrollment_id, leads_id, created_at')
+      .select('id, full_name, email, order_name, order_type, locked_price, paid_amount, remaining_amount, pending_amount, status, deleted, enrollment_id, leads_id, created_at, updated_at')
       .eq('id', orderId)
       .eq('deleted', false)
       .maybeSingle();
@@ -62,8 +62,14 @@ export async function emitAdmissionMilestoneEmail(orderId: string): Promise<void
       explicitMarketingConsent: false,
     });
 
-    // Cutover protection: never fire automated emails for pre-cutover records unless newly updated
+    // Cutover protection: never fire automated emails while global_enabled is OFF
+    // or for historical records whose latest update predates automation_cutover_at.
     if (!settings.global_enabled) return;
+    const cutoverMs = Date.parse(settings.automation_cutover_at || '');
+    const eventMs = Date.parse(order.updated_at || order.created_at || '');
+    if (Number.isFinite(cutoverMs) && Number.isFinite(eventMs) && eventMs < cutoverMs) {
+      return;
+    }
 
     const locked = Number(order.locked_price ?? 0);
     const paid = Number(order.paid_amount ?? 0);

@@ -55,8 +55,7 @@ const DEFAULTS = {
   directorName: "Er. Nischal Subedi",
   directorTitle: "Director | GyanHub",
   instructorTitle: "Course Instructor",
-  logoUrl:
-    "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/LOGO_BG_REMOVED.png",
+  logoUrl: "https://www.gyanhub.com.np/logo.png",
   sealUrl:
     "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/SEAL_FINAL-removebg-preview.png",
   directorSignatureUrl:

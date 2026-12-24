@@ -6,6 +6,7 @@ import { useCommandRefresh } from "@/lib/use-command-refresh";
 import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import BookingsEmailModal, { type BookingsEmailContext } from "@/components/email/BookingsEmailModal";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -907,6 +908,7 @@ function OnlineBookingsView({
   const [confirmedFilter, setConfirmedFilter] =
     useState<StatusFilterOption>("all");
   const [showDueModal, setShowDueModal] = useState(false);
+  const [onlineEmailModal, setOnlineEmailModal] = useState<BookingsEmailContext | null>(null);
 
   const [editingPayment, setEditingPayment] = useState<Enrollment | null>(null);
   const [editLocked, setEditLocked] = useState<number | string>(0);
@@ -1996,6 +1998,21 @@ Confirm only after checking the actual payment records.`
           <div className="flex flex-wrap gap-2 w-full sm:w-auto shrink-0">
             <button
               type="button"
+              onClick={() =>
+                setOnlineEmailModal({
+                  mode: "online",
+                  courseName: selectedCourse.title,
+                  batchNo: selectedBatch === "unassigned" ? undefined : String(selectedBatch),
+                  defaultTemplate: "m1_orientation_reminder",
+                })
+              }
+              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#F26B1D] text-white px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#d95a12] transition-colors whitespace-nowrap"
+            >
+              <Mail size={14} aria-hidden="true" />
+              <span>Send Email</span>
+            </button>
+            <button
+              type="button"
               onClick={async () => {
                 const eligibleIds = courseEnrollments
                   .filter((e) => e.order_id && !e.duplicateInvoice && Number(e.remaining_amount) > 0 && !(e.pending_amount > 0))
@@ -2571,6 +2588,11 @@ Confirm only after checking the actual payment records.`
           </div>
         </div>
       )}
+      <BookingsEmailModal
+        open={Boolean(onlineEmailModal)}
+        context={onlineEmailModal}
+        onClose={() => setOnlineEmailModal(null)}
+      />
     </div>
   );
 }
@@ -2605,6 +2627,7 @@ function PhysicalLeadsView({
   const [confirmedFilter, setConfirmedFilter] =
     useState<StatusFilterOption>("all");
   const [showDueModal, setShowDueModal] = useState(false);
+  const [physicalEmailModal, setPhysicalEmailModal] = useState<BookingsEmailContext | null>(null);
 
   const [editingLead, setEditingLead] = useState<PhysicalLead | null>(null);
   const [editName, setEditName] = useState("");
@@ -3703,6 +3726,21 @@ Confirm only after checking the actual payment records.`
           <div className="flex flex-wrap gap-2 w-full sm:w-auto shrink-0">
             <button
               type="button"
+              onClick={() =>
+                setPhysicalEmailModal({
+                  mode: "physical",
+                  courseName: selectedCourse.title,
+                  batchNo: selectedBatch === "unassigned" ? undefined : String(selectedBatch),
+                  defaultTemplate: "m1_orientation_reminder",
+                })
+              }
+              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#F26B1D] text-white px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#d95a12] transition-colors whitespace-nowrap"
+            >
+              <Mail size={14} aria-hidden="true" />
+              <span>Send Email</span>
+            </button>
+            <button
+              type="button"
               onClick={async () => {
                 const eligibleIds = filteredLeads
                   .filter((l) => l.order_id && !l.duplicateInvoice && Number(l.remaining_amount ?? 0) > 0 && !(Number(l.pending_amount ?? 0) > 0))
@@ -4273,6 +4311,11 @@ Confirm only after checking the actual payment records.`
       )}
 
       {editLeadModalElement}
+      <BookingsEmailModal
+        open={Boolean(physicalEmailModal)}
+        context={physicalEmailModal}
+        onClose={() => setPhysicalEmailModal(null)}
+      />
     </div>
   );
 }

@@ -6,8 +6,7 @@ import HomeClient from "./HomeClient";
 
 import { siteUrl } from '@/lib/site';
 // Keep this for OpenGraph/Social Media previews
-const logoUrl =
-  "https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/GyanHub_logo_website-removebg-preview__1_-removebg-preview.webp";
+const logoUrl = `${siteUrl}/logo.png`;
 
 export const metadata = publicPage('Engineering and technical training in Nepal', 'Explore live online courses, classroom training and recordings from GyanHub.', '/');
 
