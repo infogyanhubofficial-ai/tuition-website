@@ -173,4 +173,13 @@ test('Vercel CPU & Origin Transfer optimizations are enforced across public rout
 
   const monitor = fs.readFileSync(path.join(process.cwd(), 'lib/command-session-monitor.tsx'), 'utf8');
   assert.ok(monitor.includes('300_000') && monitor.includes('document.visibilityState === "visible"'));
+
+  const regRoute = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/registry/route.ts'), 'utf8');
+  assert.ok(regRoute.includes("revalidatePath('/certificate/[certificate_code]', 'page')"));
+
+  const dataRoute = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/data/[table]/route.ts'), 'utf8');
+  assert.ok(dataRoute.includes('PUBLIC_CATALOG_TABLES') && dataRoute.includes("revalidatePath('/')"));
+
+  const m044 = fs.readFileSync(path.join(process.cwd(), 'supabase/migrations/202612240044_zero_cost_email_scheduler.sql'), 'utf8');
+  assert.ok(m044.includes('dispatch_due_email_jobs_if_any') && m044.includes('vault.decrypted_secrets') && m044.includes('*/2 * * * *'));
 });

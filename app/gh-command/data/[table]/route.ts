@@ -1,5 +1,15 @@
 import { NextRequest } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { commandAccess } from '@/lib/command-auth';
+
+const PUBLIC_CATALOG_TABLES = new Set([
+  'course_batches_v2',
+  'online_courses_v2',
+  'online_tutors',
+  'physicalcourses',
+  'reviews',
+  'syllabi_v2',
+]);
 
 // Only the public-schema tables used by the command screens. Never forward a
 // schema, RPC name, credential, host or arbitrary path supplied by a caller.
@@ -37,6 +47,16 @@ async function handle(req:NextRequest,{params}:{params:Promise<{table:string}>})
   for(const key of ['content-type','content-range','range-unit','preference-applied']){
     const value=response.headers.get(key);
     if(value) out.set(key,value);
+  }
+  if (response.ok && !['GET', 'HEAD'].includes(req.method) && PUBLIC_CATALOG_TABLES.has(table)) {
+    try {
+      revalidatePath('/');
+      revalidatePath('/onlinecourse');
+      revalidatePath('/onlinecourse/[courseCode]', 'page');
+      revalidatePath('/offline-class');
+    } catch {
+      // non-fatal cache invalidation
+    }
   }
   return new Response(response.body,{status:response.status,headers:out});
 }

@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { commandAccess } from '@/lib/command-auth';
 import { registryDatabase } from '@/lib/certificate-registry';
 
@@ -20,8 +21,18 @@ export async function POST(request: NextRequest) {
       : await db.from('certificates').select('email').eq('deleted', false).in('email', emails);
   } else if (Array.isArray(ids) && ids.length && ids.every(Number.isSafeInteger)) {
     if (action === 'update' && changes && Object.keys(changes).every(k =>
-      ['name','email','syllabus_id','syllabus_name','issue_date','status','deleted','updated_at'].includes(k)))
+      ['name','email','syllabus_id','syllabus_name','issue_date','status','deleted','updated_at'].includes(k))) {
       result = await db.from('certificates').update(changes).in('id', ids);
+      if (!result.error) {
+        try {
+          revalidatePath('/certificate');
+          revalidatePath('/certificate/[certificate_code]', 'page');
+          revalidatePath('/');
+        } catch {
+          // non-fatal cache invalidation
+        }
+      }
+    }
   }
   if (!result) return new Response(null, { status: 400 });
   return Response.json({ data: result.data, error: result.error && { message: result.error.message } },

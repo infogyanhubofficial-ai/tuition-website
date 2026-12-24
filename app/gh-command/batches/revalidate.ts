@@ -6,5 +6,7 @@ export async function refreshPublishedCourses() {
   await requireCommandPage();
   updateTag('published-online-courses');
   updateTag('published-home');
+  revalidatePath('/');
   revalidatePath('/onlinecourse');
+  revalidatePath('/onlinecourse/[courseCode]', 'page');
 }
