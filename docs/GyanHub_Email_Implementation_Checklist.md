@@ -70,20 +70,23 @@ Status legend: `Not Started` | `In Progress` | `Blocked` | `Implemented Locally`
 - [x] Seeded `M1`–`M7` templates, recipient preview + exclusion summary, `Asia/Kathmandu` scheduling, pause/resume/cancel, 7-day marketing cap, and 72-hour payment reminder cooldown.
 - [x] Added individual **Send Payment Reminder** action in Bookings & Leads (`app/gh-command/bookings/CommandClient.tsx`).
 
-## Milestone 11 · Integrated Verification & Controlled Deployment (M8–M9) — **In Progress**
+## Milestone 11 · Integrated Verification & Controlled Deployment (M8–M9) — **Deployed**
 - [x] `npx tsc --noEmit` (exit 0), `node --test` (29/29 pass, exit 0), `tests/remaining-payment.mjs` (PG19, exit 0), `tests/email-db.mjs` (PG19, exit 0), `npx next build --webpack` (78/78 routes, exit 0).
-- [x] Staged unpromoted Vercel production candidate `dpl_BukcyDZgsaRX1XiYmtvLL42AaYpR` (`1b71040`): verified `POST /api/send-email` = `410 Gone`, unauth `/gh-command/email-management/api` = `401`, `/email-preferences` = `200`, forged `/api/email/worker` = `404`, unsigned Resend/Brevo webhooks = `401`.
-- [x] Installed `RESEND_API_KEY`, `BREVO_API_KEY`, and `EMAIL_SWEEP_SECRET` as Vercel Production Hidden Secrets (`--sensitive`) per owner's decision to retain existing keys for now. **Security recommendation logged:** rotate the previously shared keys after pilot sign-off.
-- [ ] **Owner action (hidden input):** run `.\scripts\apply-email-migrations-prod.ps1` to back up live Supabase and apply Migrations `042` & `043` (local `.env.local` password fails auth). Once done, promote `dpl_BukcyDZgsaRX1XiYmtvLL42AaYpR` and sync `main` / `origin/main`.
+- [x] Verified production backup `pre-email-042-043-20261224-092322.dump` (Dump SHA256 `CAA5ED1EB81A100173E960807B09F58D40871F6F1AD9EF74FDC81E5F3C8D16BE`, DPAPI SHA256 `5F6D4FD5068184D65513C643C146C9F4CCD2CE4E5B54A6B1E18B4158B87A807E`).
+- [x] Applied Migrations `042` & `043` to production Supabase: PRE/POST baseline 100% identical (`1451|5995491.00|4937051.00|1058440.00|2499|19|325|5|144`), EMAIL VERIFY `f|t|0|12|f|f|t`.
+- [x] Installed `RESEND_API_KEY`, `BREVO_API_KEY`, and `EMAIL_SWEEP_SECRET` as Vercel Production Hidden Secrets (`--sensitive`). **Security follow-up:** rotate previously shared Resend/Brevo keys after pilot sign-off.
+- [x] Promoted production release `dpl_5h69SLYRbBRw6t7Uptuzgy8AyAR6` (`READY`, aliased to `https://www.gyanhub.com.np` & `https://gyanhub.com.np`) and synchronized `main` / `origin/main` at `b8f65ec`.
+- [x] Live smoke checks on `https://www.gyanhub.com.np`: `GET /` = 200, `POST /api/send-email` = 410, unauth `/gh-command/email-management/api` = 401, `/email-preferences` = 200, unsigned Resend/Brevo webhooks = 401, unauth `/api/email/sweep` = 401, forged `/api/email/worker` = 404; authenticated `run_sweep` confirmed `skippedGlobalOff: true`.
+- [x] Completed safe centralized contact backfill (zero emails sent): **2,820** unique contacts (`48` marketing subscribed, `2,772` no marketing consent, `0` unsubscribed, `0` suppressed), **6,219** source links across 8 sources (`125` placeholders & `56` invalids excluded).
 
-## Milestone 12 · Pilot Activation (M10) — **In Progress** (7/9 delivered, Brevo transient 522 on M3/M4)
+## Milestone 12 · Pilot Activation (M10) — **In Progress** (at final owner activation checkpoint)
 - [x] Sent synthetic pilot samples to `infogyanhubofficial@gmail.com` only (zero DB mutations):
-  - **A1 (Confirmed Booking Due)** — Resend HTTP 200, ID `01a2a61c-34e3-7e27-acb8-b8dad439ffbb`
-  - **A2 (Fully Enrolled)** — Resend HTTP 200, ID `01a2a61c-3894-7a08-b473-04b2c7238dc6`
-  - **A3 (Recording Purchase)** — Resend HTTP 200, ID `01a2a61c-3c21-7ab5-ad6e-995fa24a2780`
-  - **A4 (Account Welcome)** — Resend HTTP 200, ID `01a2a61c-3fc3-7b98-afc1-5b304527b664`
-  - **A5 (Certificate Ready)** — Resend HTTP 200, ID `01a2a61c-4367-70b4-9e87-6d04e44111cb`
-  - **M1 (Orientation Reminder)** — Resend HTTP 200, ID `01a2a61c-4703-7a53-bb85-b1e23077f5cf`
-  - **M2 (Payment Reminder)** — Resend HTTP 200, ID `01a2a61c-4aa0-79e4-b730-2172ed5f8b5c`
-  - **M3 & M4 (Online/Physical Marketing)** — Brevo `api.brevo.com` returned transient Cloudflare `HTTP 522` (prior smoke test `GH-M04-BREVO-20261223173331` passed with HTTP 201); retry via `--only=M3,M4` or from deployed ERP UI once Brevo edge recovers.
-- [ ] Owner reviews all 9 pilot emails + activates rules individually only after explicit approval.
+  - **A1** — Resend HTTP 200 (`01a2a61c-34e3-7e27-acb8-b8dad439ffbb`)
+  - **A2** — Resend HTTP 200 (`01a2a61c-3894-7a08-b473-04b2c7238dc6`)
+  - **A3** — Resend HTTP 200 (`01a2a61c-3c21-7ab5-ad6e-995fa24a2780`)
+  - **A4** — Resend HTTP 200 (`01a2a61c-3fc3-7b98-afc1-5b304527b664`)
+  - **A5** — Resend HTTP 200 (`01a2a61c-4367-70b4-9e87-6d04e44111cb`)
+  - **M1** — Resend HTTP 200 (`01a2a61c-4703-7a53-bb85-b1e23077f5cf`)
+  - **M2** — Resend HTTP 200 (`01a2a61c-4aa0-79e4-b730-2172ed5f8b5c`)
+  - **M3 & M4 (Brevo)** — `api.brevo.com` experiencing temporary upstream timeout (Cloudflare 522 / 15s abort; earlier smoke test `GH-M04-BREVO-20261223173331` passed HTTP 201). Retry M3/M4 from `/gh-command/email-management` → Templates → "Send Test Email" once Brevo API recovers.
+- [ ] **STOPPED AT ACTIVATION CHECKPOINT:** `global_enabled = false`, `test_mode = true`, all 5 automation rules = `false`. Awaiting owner review of pilot emails & explicit approval to activate rules individually.
