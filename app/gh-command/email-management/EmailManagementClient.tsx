@@ -45,6 +45,9 @@ interface OverviewData {
     queued: number;
     sent: number;
     delivered: number;
+    bounced?: number;
+    complained?: number;
+    delayed?: number;
     failed: number;
     uncertain?: number;
     sentToday?: number;
@@ -424,8 +427,8 @@ export default function EmailManagementClient() {
                 { label: 'Unsubscribed / Suppressed', val: overview.metrics.unsubscribed + overview.metrics.invalidOrSuppressed },
                 { label: 'Sent Today (Accepted)', val: overview.metrics.sentToday ?? 0 },
                 { label: 'Delivered Today (Webhook)', val: overview.metrics.deliveredToday ?? 0 },
-                { label: 'Pending Queue', val: overview.metrics.queued },
-                { label: 'Failed / Uncertain', val: `${overview.metrics.failed} / ${overview.metrics.uncertain ?? 0}` },
+                { label: 'Bounced / Complained / Delayed', val: `${overview.metrics.bounced ?? 0} / ${overview.metrics.complained ?? 0} / ${overview.metrics.delayed ?? 0}` },
+                { label: 'Pending / Failed / Uncertain', val: `${overview.metrics.queued} / ${overview.metrics.failed} / ${overview.metrics.uncertain ?? 0}` },
               ].map((m) => (
                 <div key={m.label} className="bg-white rounded-xl border border-slate-200 p-4">
                   <div className="text-xs text-slate-500">{m.label}</div>
