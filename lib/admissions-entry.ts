@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import "server-only";
 import { registryDatabase } from "@/lib/certificate-registry";
+import { upsertContactWithSource } from "@/lib/email/contacts";
 import {
   fail,
   headers,
@@ -177,10 +178,25 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
         400,
         "Check the course, batch and admission details, then refresh.",
       );
-    if (!error && (append ? typeof data === "string" : data === true))
+    if (!error && (append ? typeof data === "string" : data === true)) {
+      if (!append && typeof input.address === "string" && input.address.trim()) {
+        try {
+          await upsertContactWithSource({
+            email: input.address,
+            displayName: typeof input.learner === "string" ? input.learner : null,
+            studentName: typeof input.learner === "string" ? input.learner : null,
+            sourceType: input.kind === "physical" ? "physical_lead" : "enrollment",
+            sourceRecordId: `desk:${Date.now()}:${input.address.trim().toLowerCase()}`,
+            explicitMarketingConsent: false,
+          });
+        } catch {
+          // Never block admission creation
+        }
+      }
       return NextResponse.json(append ? { notes: data } : { ok: true }, {
         headers,
       });
+    }
   } catch {
     // Never return database details.
   }

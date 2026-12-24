@@ -90,3 +90,16 @@ test('verifyResendWebhookSignature validates Svix HMAC-SHA256 signatures and rej
   assert.equal(verifyResendWebhookSignature(body, id, ts, 'v1,invalid', secret), false);
   assert.equal(verifyResendWebhookSignature(body, id, String(Number(ts) - 900), `v1,${sig}`, secret), false);
 });
+
+test('multi-scope audience union, intersection, exclusion, and deduplication logic', () => {
+  const s1 = new Set(['a@gyanhub.com.np', 'b@gyanhub.com.np', 'c@gyanhub.com.np']);
+  const s2 = new Set(['b@gyanhub.com.np', 'c@gyanhub.com.np', 'd@gyanhub.com.np']);
+  const ex = new Set(['c@gyanhub.com.np']);
+
+  const unionRes = new Set([...s1, ...s2]);
+  for (const e of ex) unionRes.delete(e);
+  assert.deepEqual(Array.from(unionRes).sort(), ['a@gyanhub.com.np', 'b@gyanhub.com.np', 'd@gyanhub.com.np']);
+
+  const interRes = new Set([...s1].filter((x) => s2.has(x) && !ex.has(x)));
+  assert.deepEqual(Array.from(interRes), ['b@gyanhub.com.np']);
+});

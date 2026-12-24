@@ -23,6 +23,7 @@ import { syncUnsubscribeToBrevo } from '@/lib/email/providers';
 import { getPublicSiteUrl } from '@/lib/email/tokens';
 import { renderBrandedEmail } from '@/lib/email/design-system';
 import { DEFAULT_EMAIL_TEMPLATES, DEFAULT_TEMPLATE_BY_SLUG } from '@/lib/email/default-templates';
+import { resolveAudience, type AudienceDefinition } from '@/lib/email/audiences';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -215,15 +216,47 @@ export async function GET(req: NextRequest) {
         .from('email_campaigns')
         .select('*')
         .order('created_at', { ascending: false })
-        .limit(50);
+        .limit(60);
       if (error) throw error;
-      return NextResponse.json({ campaigns: data || [] }, { headers: NO_STORE });
+      const all = data || [];
+      const savedAudiences = all.filter((c) => Boolean(c.filters?.isSavedAudience));
+      const campaigns = all.filter((c) => !c.filters?.isSavedAudience);
+
+      // Attach live job progress counts per campaign
+      const campIds = campaigns.map((c) => c.id);
+      const progressByCamp: Record<string, { queued: number; sent: number; delivered: number; failed: number }> = {};
+      if (campIds.length > 0) {
+        const { data: jobRows } = await db
+          .from('email_jobs')
+          .select('campaign_id, status')
+          .in('campaign_id', campIds.slice(0, 60));
+        for (const j of jobRows || []) {
+          if (!j.campaign_id) continue;
+          const p = progressByCamp[j.campaign_id] || { queued: 0, sent: 0, delivered: 0, failed: 0 };
+          if (j.status === 'queued' || j.status === 'processing') p.queued++;
+          else if (j.status === 'delivered') p.delivered++;
+          else if (j.status === 'sent') p.sent++;
+          else if (j.status === 'failed' || j.status === 'dead_letter' || j.status === 'uncertain') p.failed++;
+          progressByCamp[j.campaign_id] = p;
+        }
+      }
+
+      return NextResponse.json(
+        {
+          campaigns: campaigns.map((c) => ({ ...c, progress: progressByCamp[c.id] || { queued: 0, sent: 0, delivered: 0, failed: 0 } })),
+          savedAudiences,
+        },
+        { headers: NO_STORE }
+      );
     }
 
     if (view === 'deliveries') {
       const page = Math.max(1, Number(req.nextUrl.searchParams.get('page') || 1));
       const pageSize = 30;
       const status = req.nextUrl.searchParams.get('status') || '';
+      const provider = req.nextUrl.searchParams.get('provider') || '';
+      const q = (req.nextUrl.searchParams.get('q') || '').trim();
+      const dateFrom = (req.nextUrl.searchParams.get('from') || '').trim();
 
       let query = db
         .from('email_jobs')
@@ -235,6 +268,16 @@ export async function GET(req: NextRequest) {
         .range((page - 1) * pageSize, page * pageSize - 1);
 
       if (status) query = query.eq('status', status);
+      if (provider === 'resend' || provider === 'brevo') query = query.eq('provider', provider);
+      if (q) {
+        query = query.or(
+          `recipient_email.ilike.%${q}%,recipient_name.ilike.%${q}%,template_slug.ilike.%${q}%,provider_message_id.ilike.%${q}%`
+        );
+      }
+      if (dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) {
+        query = query.gte('created_at', `${dateFrom}T00:00:00.000Z`);
+      }
+
       const { data, count, error } = await query;
       if (error) throw error;
       return NextResponse.json({ jobs: data || [], total: count ?? 0, page, pageSize }, { headers: NO_STORE });
@@ -513,53 +556,116 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true, results }, { headers: NO_STORE });
       }
 
+      case 'preview_audience': {
+        const def: AudienceDefinition = {
+          purpose: body.purpose === 'transactional' ? 'transactional' : 'marketing',
+          matchMode: body.matchMode === 'intersection' ? 'intersection' : 'union',
+          includeScopes: Array.isArray(body.includeScopes) ? body.includeScopes : [],
+          excludeScopes: Array.isArray(body.excludeScopes) ? body.excludeScopes : [],
+          manualEmails: Array.isArray(body.manualEmails) ? body.manualEmails : [],
+        };
+        const resolved = await resolveAudience(def);
+        return NextResponse.json(
+          {
+            ok: true,
+            eligibleCount: resolved.eligible.length,
+            excludedCount: resolved.excludedCount,
+            exclusions: resolved.exclusions,
+          },
+          { headers: NO_STORE }
+        );
+      }
+
+      case 'save_audience': {
+        const name = String(body.name || '').trim();
+        if (!name) return NextResponse.json({ error: 'Audience name is required' }, { status: 400 });
+        const def: AudienceDefinition = {
+          purpose: body.purpose === 'transactional' ? 'transactional' : 'marketing',
+          matchMode: body.matchMode === 'intersection' ? 'intersection' : 'union',
+          includeScopes: Array.isArray(body.includeScopes) ? body.includeScopes : [],
+          excludeScopes: Array.isArray(body.excludeScopes) ? body.excludeScopes : [],
+          manualEmails: Array.isArray(body.manualEmails) ? body.manualEmails : [],
+        };
+        const resolved = await resolveAudience(def);
+        const { data: saved, error } = await db
+          .from('email_campaigns')
+          .insert({
+            name: name.slice(0, 120),
+            template_slug: 'saved_audience',
+            category: def.purpose === 'marketing' ? 'manual_marketing' : 'manual_service',
+            sender_type: def.purpose,
+            filters: { ...def, isSavedAudience: true },
+            status: 'draft',
+            total_recipients: resolved.eligible.length,
+            excluded_count: resolved.excludedCount,
+            exclusion_summary: resolved.exclusions,
+            created_by: 'registrar',
+          })
+          .select('*')
+          .single();
+        if (error) throw error;
+        return NextResponse.json({ ok: true, audience: saved }, { headers: NO_STORE });
+      }
+
+      case 'delete_audience': {
+        const audienceId = String(body.audienceId || '');
+        if (!audienceId) return NextResponse.json({ error: 'Missing audienceId' }, { status: 400 });
+        await db.from('email_campaigns').delete().eq('id', audienceId).eq('status', 'draft');
+        return NextResponse.json({ ok: true }, { headers: NO_STORE });
+      }
+
+      case 'save_draft': {
+        const name = String(body.name || '').trim();
+        const templateSlug = String(body.templateSlug || 'm3_online_marketing').trim();
+        const purpose = body.purpose === 'transactional' ? 'transactional' : 'marketing';
+        if (!name) return NextResponse.json({ error: 'Draft name is required' }, { status: 400 });
+        const { data: draft, error } = await db
+          .from('email_campaigns')
+          .insert({
+            name: name.slice(0, 140),
+            template_slug: templateSlug,
+            category: purpose === 'marketing' ? 'manual_marketing' : 'manual_service',
+            sender_type: purpose,
+            subject_override: body.subjectOverride ? String(body.subjectOverride) : null,
+            html_override: body.htmlOverride ? String(body.htmlOverride) : null,
+            text_override: body.textOverride ? String(body.textOverride) : null,
+            filters: {
+              matchMode: body.matchMode === 'intersection' ? 'intersection' : 'union',
+              includeScopes: Array.isArray(body.includeScopes) ? body.includeScopes : [],
+              excludeScopes: Array.isArray(body.excludeScopes) ? body.excludeScopes : [],
+              manualEmails: Array.isArray(body.manualEmails) ? body.manualEmails : [],
+              courseFilter: String(body.courseFilter || ''),
+            },
+            status: 'draft',
+            created_by: 'registrar',
+          })
+          .select('*')
+          .single();
+        if (error) throw error;
+        return NextResponse.json({ ok: true, draft }, { headers: NO_STORE });
+      }
+
       case 'preview_campaign': {
         const purpose = body.purpose === 'transactional' ? 'transactional' : 'marketing';
-        const courseFilter = String(body.courseFilter || '').trim().toLowerCase();
-
-        const { data: contacts } = await db
-          .from('email_contacts')
-          .select('id, email_normalized, display_name, marketing_status, global_suppressed, validity_status, email_contact_sources(course_ref, source_type)')
-          .limit(5000);
-
-        let eligible = 0;
-        const exclusions: Record<string, number> = {
-          suppressed: 0,
-          invalid: 0,
-          no_marketing_consent: 0,
-          course_mismatch: 0,
-        };
-
-        for (const c of contacts || []) {
-          if (c.validity_status !== 'valid') {
-            exclusions.invalid++;
-            continue;
-          }
-          if (c.global_suppressed) {
-            exclusions.suppressed++;
-            continue;
-          }
-          if (purpose === 'marketing' && c.marketing_status !== 'subscribed') {
-            exclusions.no_marketing_consent++;
-            continue;
-          }
-          if (courseFilter) {
-            const sources = (c.email_contact_sources || []) as Array<{ course_ref?: string | null }>;
-            const matched = sources.some((s) => (s.course_ref || '').toLowerCase().includes(courseFilter));
-            if (!matched) {
-              exclusions.course_mismatch++;
-              continue;
-            }
-          }
-          eligible++;
-        }
+        const includeScopes = Array.isArray(body.includeScopes) && body.includeScopes.length > 0
+          ? body.includeScopes
+          : body.courseFilter
+          ? [{ type: 'course', value: String(body.courseFilter) }]
+          : [{ type: purpose === 'marketing' ? 'marketing_subscribers' : 'all_eligible_service' }];
+        const resolved = await resolveAudience({
+          purpose,
+          matchMode: body.matchMode === 'intersection' ? 'intersection' : 'union',
+          includeScopes,
+          excludeScopes: Array.isArray(body.excludeScopes) ? body.excludeScopes : [],
+          manualEmails: Array.isArray(body.manualEmails) ? body.manualEmails : [],
+        });
 
         return NextResponse.json(
           {
             ok: true,
-            eligible,
-            excludedTotal: Object.values(exclusions).reduce((a, b) => a + b, 0),
-            exclusions,
+            eligible: resolved.eligible.length,
+            excludedTotal: resolved.excludedCount,
+            exclusions: resolved.exclusions,
           },
           { headers: NO_STORE }
         );
@@ -569,7 +675,11 @@ export async function POST(req: NextRequest) {
         const name = String(body.name || '').trim();
         const templateSlug = String(body.templateSlug || '').trim();
         const purpose = body.purpose === 'transactional' ? 'transactional' : 'marketing';
-        const courseFilter = String(body.courseFilter || '').trim().toLowerCase();
+        const includeScopes = Array.isArray(body.includeScopes) && body.includeScopes.length > 0
+          ? body.includeScopes
+          : body.courseFilter
+          ? [{ type: 'course', value: String(body.courseFilter) }]
+          : [{ type: purpose === 'marketing' ? 'marketing_subscribers' : 'all_eligible_service' }];
         const scheduledLocal = typeof body.scheduledKathmandu === 'string' && body.scheduledKathmandu.trim()
           ? kathmanduLocalToUtcIso(body.scheduledKathmandu)
           : null;
@@ -577,6 +687,14 @@ export async function POST(req: NextRequest) {
         if (!name || !templateSlug) {
           return NextResponse.json({ error: 'Campaign name and template are required' }, { status: 400 });
         }
+
+        const resolved = await resolveAudience({
+          purpose,
+          matchMode: body.matchMode === 'intersection' ? 'intersection' : 'union',
+          includeScopes,
+          excludeScopes: Array.isArray(body.excludeScopes) ? body.excludeScopes : [],
+          manualEmails: Array.isArray(body.manualEmails) ? body.manualEmails : [],
+        });
 
         const { data: campaign, error: cErr } = await db
           .from('email_campaigns')
@@ -588,7 +706,11 @@ export async function POST(req: NextRequest) {
             subject_override: body.subjectOverride ? String(body.subjectOverride) : null,
             html_override: body.htmlOverride ? String(body.htmlOverride) : null,
             text_override: body.textOverride ? String(body.textOverride) : null,
-            filters: { courseFilter },
+            filters: {
+              matchMode: body.matchMode === 'intersection' ? 'intersection' : 'union',
+              includeScopes,
+              excludeScopes: Array.isArray(body.excludeScopes) ? body.excludeScopes : [],
+            },
             status: scheduledLocal ? 'scheduled' : 'sending',
             scheduled_for: scheduledLocal,
             timezone: 'Asia/Kathmandu',
@@ -600,35 +722,14 @@ export async function POST(req: NextRequest) {
           .single();
         if (cErr) throw cErr;
 
-        const { data: contacts } = await db
-          .from('email_contacts')
-          .select('id, email_normalized, display_name, marketing_status, global_suppressed, validity_status, email_contact_sources(course_ref)')
-          .limit(5000);
-
         let enqueued = 0;
-        let excluded = 0;
+        let excluded = resolved.excludedCount;
 
-        for (const c of contacts || []) {
-          if (c.validity_status !== 'valid' || c.global_suppressed) {
-            excluded++;
-            continue;
-          }
-          if (purpose === 'marketing' && c.marketing_status !== 'subscribed') {
-            excluded++;
-            continue;
-          }
-          if (courseFilter) {
-            const sources = (c.email_contact_sources || []) as Array<{ course_ref?: string | null }>;
-            if (!sources.some((s) => (s.course_ref || '').toLowerCase().includes(courseFilter))) {
-              excluded++;
-              continue;
-            }
-          }
-
+        for (const r of resolved.eligible) {
           const res = await enqueueEmailJob({
-            idempotencyKey: `campaign:${campaign.id}:contact:${c.id}`,
-            recipientEmail: c.email_normalized,
-            recipientName: c.display_name || 'Student',
+            idempotencyKey: `campaign:${campaign.id}:email:${r.email}`,
+            recipientEmail: r.email,
+            recipientName: r.name,
             purpose,
             campaignId: campaign.id,
             templateSlug,
@@ -638,7 +739,7 @@ export async function POST(req: NextRequest) {
             overrideText: campaign.text_override,
             variables: {
               ...(typeof body.variables === 'object' && body.variables ? body.variables : {}),
-              student_name: c.display_name || 'Student',
+              student_name: r.name,
             },
           });
           if (res.enqueued) enqueued++;

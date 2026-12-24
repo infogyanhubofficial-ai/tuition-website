@@ -1,5 +1,6 @@
 
 import { NextRequest, NextResponse } from 'next/server';
+import { upsertContactWithSource } from '@/lib/email/contacts';
 import { registryDatabase } from '@/lib/certificate-registry';
 import { studentSession } from '@/lib/student-session';
 import { getGuestSessionHash } from '@/lib/guest-checkout';
@@ -133,6 +134,23 @@ export async function POST(request: NextRequest) {
         'The reservation could not be completed.',
         503
       );
+    }
+
+    // Non-blocking sync of newly created customer email into centralized email_contacts (service-only, never auto-opts into marketing)
+    try {
+      if (typeof body?.email === 'string' && body.email.trim()) {
+        await upsertContactWithSource({
+          email: body.email,
+          displayName: typeof body.full_name === 'string' ? body.full_name : null,
+          studentName: typeof body.full_name === 'string' ? body.full_name : null,
+          sourceType: 'order',
+          sourceRecordId: String(result.data),
+          courseRef: typeof body.course_name === 'string' ? body.course_name : null,
+          explicitMarketingConsent: false,
+        });
+      }
+    } catch {
+      // Never affect booking reservation
     }
 
     return NextResponse.json(

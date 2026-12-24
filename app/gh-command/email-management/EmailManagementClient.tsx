@@ -26,6 +26,7 @@ import {
 type TabKey =
   | 'overview'
   | 'contacts'
+  | 'audiences'
   | 'templates'
   | 'automations'
   | 'campaigns'
@@ -103,9 +104,10 @@ interface OverviewData {
 const TABS: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
   { key: 'overview', label: 'Overview', icon: <Mail size={15} /> },
   { key: 'contacts', label: 'Contacts', icon: <Users size={15} /> },
+  { key: 'audiences', label: 'Audiences', icon: <Users size={15} /> },
   { key: 'templates', label: 'Templates', icon: <FileText size={15} /> },
   { key: 'automations', label: 'Automations', icon: <Zap size={15} /> },
-  { key: 'campaigns', label: 'Campaigns', icon: <Send size={15} /> },
+  { key: 'campaigns', label: 'Compose & Campaigns', icon: <Send size={15} /> },
   { key: 'scheduled', label: 'Scheduled', icon: <Clock size={15} /> },
   { key: 'deliveries', label: 'Delivery History', icon: <History size={15} /> },
   { key: 'suppressed', label: 'Suppressed', icon: <ShieldOff size={15} /> },
@@ -147,18 +149,35 @@ export default function EmailManagementClient() {
   } | null>(null);
   const [templateVersions, setTemplateVersions] = useState<any[]>([]);
 
-  // Campaigns state
+  // Campaigns & Audiences state
   const [campaigns, setCampaigns] = useState<any[]>([]);
+  const [savedAudiences, setSavedAudiences] = useState<any[]>([]);
+  const [audName, setAudName] = useState('');
+  const [audPurpose, setAudPurpose] = useState<'marketing' | 'transactional'>('marketing');
+  const [audMatchMode, setAudMatchMode] = useState<'union' | 'intersection'>('union');
+  const [audInclude, setAudInclude] = useState<string[]>(['marketing_subscribers']);
+  const [audExclude, setAudExclude] = useState<string[]>([]);
+  const [audCourseVal, setAudCourseVal] = useState('');
+  const [audPreview, setAudPreview] = useState<any>(null);
+
   const [campName, setCampName] = useState('');
   const [campSlug, setCampSlug] = useState('m3_online_marketing');
   const [campPurpose, setCampPurpose] = useState<'marketing' | 'transactional'>('marketing');
+  const [campMatchMode, setCampMatchMode] = useState<'union' | 'intersection'>('union');
+  const [campInclude, setCampInclude] = useState<string[]>(['marketing_subscribers']);
+  const [campExclude, setCampExclude] = useState<string[]>([]);
   const [campCourseFilter, setCampCourseFilter] = useState('');
+  const [campManualEmails, setCampManualEmails] = useState('');
+  const [campSubjectOverride, setCampSubjectOverride] = useState('');
   const [campScheduleKtm, setCampScheduleKtm] = useState('');
   const [campPreview, setCampPreview] = useState<any>(null);
 
   // Deliveries state
   const [jobs, setJobs] = useState<any[]>([]);
   const [jobStatusFilter, setJobStatusFilter] = useState('');
+  const [jobProviderFilter, setJobProviderFilter] = useState('');
+  const [jobSearch, setJobSearch] = useState('');
+  const [jobDateFrom, setJobDateFrom] = useState('');
 
   // Settings form state
   const [settingsForm, setSettingsForm] = useState<OverviewData['settings'] | null>(null);
@@ -234,16 +253,22 @@ export default function EmailManagementClient() {
   const loadCampaigns = useCallback(async () => {
     const res = await fetch('/gh-command/email-management/api?view=campaigns');
     const data = await res.json();
-    if (res.ok) setCampaigns(data.campaigns || []);
+    if (res.ok) {
+      setCampaigns(data.campaigns || []);
+      setSavedAudiences(data.savedAudiences || []);
+    }
   }, []);
 
   const loadDeliveries = useCallback(async () => {
     const params = new URLSearchParams({ view: 'deliveries', page: '1' });
     if (jobStatusFilter) params.set('status', jobStatusFilter);
+    if (jobProviderFilter) params.set('provider', jobProviderFilter);
+    if (jobSearch.trim()) params.set('q', jobSearch.trim());
+    if (jobDateFrom) params.set('from', jobDateFrom);
     const res = await fetch(`/gh-command/email-management/api?${params.toString()}`);
     const data = await res.json();
     if (res.ok) setJobs(data.jobs || []);
-  }, [jobStatusFilter]);
+  }, [jobStatusFilter, jobProviderFilter, jobSearch, jobDateFrom]);
 
   useEffect(() => {
     loadOverview();
@@ -253,7 +278,7 @@ export default function EmailManagementClient() {
     if (tab === 'contacts') loadContacts('contacts');
     if (tab === 'suppressed') loadContacts('suppressed');
     if (tab === 'templates') loadTemplates();
-    if (tab === 'campaigns' || tab === 'scheduled') loadCampaigns();
+    if (tab === 'campaigns' || tab === 'scheduled' || tab === 'audiences') loadCampaigns();
     if (tab === 'deliveries') loadDeliveries();
   }, [tab, loadContacts, loadTemplates, loadCampaigns, loadDeliveries]);
 
@@ -942,13 +967,207 @@ export default function EmailManagementClient() {
           </div>
         )}
 
+        {/* AUDIENCES TAB */}
+        {tab === 'audiences' && (
+          <div className="space-y-5">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 text-xs">
+              <h2 className="text-sm font-bold text-slate-900">Create Reusable Audience (Multi-Scope Include / Exclude)</h2>
+              <p className="text-slate-600">
+                Combine multiple recipient scopes using Union (OR) or Intersection (AND) with exclusion rules and automatic deduplication. Selecting marketing purpose strictly enforces explicit marketing consent.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input
+                  value={audName}
+                  onChange={(e) => setAudName(e.target.value)}
+                  placeholder="Audience name (e.g. Confirmed Civil Subscribers)"
+                  className="rounded-lg border border-slate-300 px-3 py-2"
+                />
+                <select
+                  value={audPurpose}
+                  onChange={(e) => setAudPurpose(e.target.value as 'marketing' | 'transactional')}
+                  className="rounded-lg border border-slate-300 px-3 py-2"
+                >
+                  <option value="marketing">Marketing Purpose (Enforces Consent)</option>
+                  <option value="transactional">Service / Operational Purpose</option>
+                </select>
+                <select
+                  value={audMatchMode}
+                  onChange={(e) => setAudMatchMode(e.target.value as 'union' | 'intersection')}
+                  className="rounded-lg border border-slate-300 px-3 py-2"
+                >
+                  <option value="union">Union (OR — any included scope)</option>
+                  <option value="intersection">Intersection (AND — must match all)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                  <div className="font-semibold text-slate-800">Include Scopes</div>
+                  {[
+                    ['marketing_subscribers', 'Marketing Subscribers'],
+                    ['confirmed_bookings', 'Confirmed Bookings'],
+                    ['pending_bookings', 'Pending Bookings'],
+                    ['fully_paid', 'Fully Paid Students'],
+                    ['outstanding_payment', 'Outstanding Payment Students'],
+                    ['recording_purchasers', 'Recording Purchasers'],
+                    ['certificate_holders', 'Certificate Holders'],
+                    ['registered_users', 'Registered Website Users'],
+                    ['imported_contacts', 'Imported Contacts'],
+                    ['all_eligible_service', 'All Eligible Contacts (Service Only)'],
+                  ].map(([k, lbl]) => (
+                    <label key={k} className="flex items-center gap-2 text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={audInclude.includes(k)}
+                        onChange={(e) =>
+                          setAudInclude(e.target.checked ? [...audInclude, k] : audInclude.filter((x) => x !== k))
+                        }
+                      />
+                      {lbl}
+                    </label>
+                  ))}
+                  <input
+                    value={audCourseVal}
+                    onChange={(e) => setAudCourseVal(e.target.value)}
+                    placeholder="Optional Course keyword scope (e.g. Civil, Revit)"
+                    className="mt-2 w-full rounded border border-slate-300 px-2.5 py-1.5 bg-white"
+                  />
+                </div>
+
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                  <div className="font-semibold text-slate-800">Exclude Scopes</div>
+                  {[
+                    ['fully_paid', 'Exclude Fully Paid'],
+                    ['confirmed_bookings', 'Exclude Confirmed Bookings'],
+                    ['certificate_holders', 'Exclude Certificate Holders'],
+                    ['recording_purchasers', 'Exclude Recording Purchasers'],
+                  ].map(([k, lbl]) => (
+                    <label key={k} className="flex items-center gap-2 text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={audExclude.includes(k)}
+                        onChange={(e) =>
+                          setAudExclude(e.target.checked ? [...audExclude, k] : audExclude.filter((x) => x !== k))
+                        }
+                      />
+                      {lbl}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    const inc = audInclude.map((t) => ({ type: t }));
+                    if (audCourseVal.trim()) inc.push({ type: 'course', value: audCourseVal.trim() } as any);
+                    const r = await postAction({
+                      action: 'preview_audience',
+                      purpose: audPurpose,
+                      matchMode: audMatchMode,
+                      includeScopes: inc,
+                      excludeScopes: audExclude.map((t) => ({ type: t })),
+                    });
+                    if (r) setAudPreview(r);
+                  }}
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white font-medium hover:bg-slate-50"
+                >
+                  Preview Audience Count
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !audName.trim()}
+                  onClick={async () => {
+                    const inc = audInclude.map((t) => ({ type: t }));
+                    if (audCourseVal.trim()) inc.push({ type: 'course', value: audCourseVal.trim() } as any);
+                    const r = await postAction({
+                      action: 'save_audience',
+                      name: audName,
+                      purpose: audPurpose,
+                      matchMode: audMatchMode,
+                      includeScopes: inc,
+                      excludeScopes: audExclude.map((t) => ({ type: t })),
+                    });
+                    if (r) {
+                      setBanner({ type: 'ok', text: `Saved reusable audience "${audName}".` });
+                      setAudName('');
+                      loadCampaigns();
+                    }
+                  }}
+                  className="px-4 py-2 rounded-lg bg-[#12326B] text-white font-medium hover:bg-[#0C2350] disabled:opacity-50"
+                >
+                  Save Reusable Audience
+                </button>
+              </div>
+
+              {audPreview && (
+                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                  Eligible Deduplicated Recipients: <strong className="text-emerald-700">{audPreview.eligibleCount}</strong> ·
+                  Excluded: <strong>{audPreview.excludedCount}</strong> (No marketing consent:{' '}
+                  {audPreview.exclusions?.no_marketing_consent ?? 0}, Suppressed:{' '}
+                  {audPreview.exclusions?.globally_suppressed ?? 0})
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <div className="p-4 border-b border-slate-200 text-sm font-bold text-slate-900">Saved Reusable Audiences</div>
+              <div className="divide-y divide-slate-100 text-xs">
+                {savedAudiences.map((a) => (
+                  <div key={a.id} className="p-4 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-slate-900">{a.name}</div>
+                      <div className="text-slate-500">
+                        Purpose: {a.sender_type} · Mode: {a.filters?.matchMode || 'union'} · Last count:{' '}
+                        <strong>{a.total_recipients}</strong> eligible
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCampPurpose(a.sender_type === 'transactional' ? 'transactional' : 'marketing');
+                          setCampMatchMode(a.filters?.matchMode === 'intersection' ? 'intersection' : 'union');
+                          setCampInclude((a.filters?.includeScopes || []).filter((s: any) => s.type !== 'course').map((s: any) => s.type));
+                          setCampExclude((a.filters?.excludeScopes || []).map((s: any) => s.type));
+                          const cf = (a.filters?.includeScopes || []).find((s: any) => s.type === 'course')?.value || '';
+                          setCampCourseFilter(cf);
+                          setTab('campaigns');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-medium"
+                      >
+                        Use in Compose
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await postAction({ action: 'delete_audience', audienceId: a.id });
+                          loadCampaigns();
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-red-200 text-red-700"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {savedAudiences.length === 0 && (
+                  <div className="p-6 text-center text-slate-500">No saved audiences yet. Create one above to reuse across campaigns.</div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* CAMPAIGNS TAB */}
         {tab === 'campaigns' && (
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <h2 className="text-sm font-bold text-slate-900">Manual Campaign &amp; Reminder Composer</h2>
+            <h2 className="text-sm font-bold text-slate-900">Compose Email &amp; Campaign Manager</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Campaign Name</label>
+                <label className="block font-medium text-slate-700 mb-1">Campaign / Draft Name</label>
                 <input
                   value={campName}
                   onChange={(e) => setCampName(e.target.value)}
@@ -976,6 +1195,26 @@ export default function EmailManagementClient() {
                 </select>
               </div>
               <div>
+                <label className="block font-medium text-slate-700 mb-1">Subject Override (optional)</label>
+                <input
+                  value={campSubjectOverride}
+                  onChange={(e) => setCampSubjectOverride(e.target.value)}
+                  placeholder="Leave blank to use template default subject"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Match Mode</label>
+                <select
+                  value={campMatchMode}
+                  onChange={(e) => setCampMatchMode(e.target.value as 'union' | 'intersection')}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                >
+                  <option value="union">Union (OR)</option>
+                  <option value="intersection">Intersection (AND)</option>
+                </select>
+              </div>
+              <div>
                 <label className="block font-medium text-slate-700 mb-1">Course Interest Filter (optional)</label>
                 <input
                   value={campCourseFilter}
@@ -993,6 +1232,15 @@ export default function EmailManagementClient() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </div>
+              <div className="sm:col-span-2">
+                <label className="block font-medium text-slate-700 mb-1">Additional Manual Recipients (comma-separated, optional)</label>
+                <input
+                  value={campManualEmails}
+                  onChange={(e) => setCampManualEmails(e.target.value)}
+                  placeholder="email1@domain.com, email2@domain.com"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono"
+                />
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -1000,10 +1248,15 @@ export default function EmailManagementClient() {
                 type="button"
                 disabled={busy}
                 onClick={async () => {
+                  const inc = campInclude.map((t) => ({ type: t }));
+                  if (campCourseFilter.trim()) inc.push({ type: 'course', value: campCourseFilter.trim() } as any);
                   const r = await postAction({
                     action: 'preview_campaign',
                     purpose: campPurpose,
-                    courseFilter: campCourseFilter,
+                    matchMode: campMatchMode,
+                    includeScopes: inc,
+                    excludeScopes: campExclude.map((t) => ({ type: t })),
+                    manualEmails: campManualEmails.split(',').map((s) => s.trim()).filter(Boolean),
                   });
                   if (r) setCampPreview(r);
                 }}
@@ -1015,13 +1268,46 @@ export default function EmailManagementClient() {
                 type="button"
                 disabled={busy || !campName.trim()}
                 onClick={async () => {
+                  const inc = campInclude.map((t) => ({ type: t }));
+                  if (campCourseFilter.trim()) inc.push({ type: 'course', value: campCourseFilter.trim() } as any);
+                  const r = await postAction({
+                    action: 'save_draft',
+                    name: campName,
+                    templateSlug: campSlug,
+                    purpose: campPurpose,
+                    matchMode: campMatchMode,
+                    includeScopes: inc,
+                    excludeScopes: campExclude.map((t) => ({ type: t })),
+                    subjectOverride: campSubjectOverride || undefined,
+                    courseFilter: campCourseFilter,
+                    manualEmails: campManualEmails.split(',').map((s) => s.trim()).filter(Boolean),
+                  });
+                  if (r) {
+                    setBanner({ type: 'ok', text: `Saved draft "${campName}".` });
+                    loadCampaigns();
+                  }
+                }}
+                className="px-3.5 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-medium hover:bg-slate-100 disabled:opacity-50"
+              >
+                Save Draft
+              </button>
+              <button
+                type="button"
+                disabled={busy || !campName.trim()}
+                onClick={async () => {
                   if (!window.confirm(`Queue campaign "${campName}" for individual delivery?`)) return;
+                  const inc = campInclude.map((t) => ({ type: t }));
+                  if (campCourseFilter.trim()) inc.push({ type: 'course', value: campCourseFilter.trim() } as any);
                   const r = await postAction({
                     action: 'launch_campaign',
                     name: campName,
                     templateSlug: campSlug,
                     purpose: campPurpose,
-                    courseFilter: campCourseFilter,
+                    matchMode: campMatchMode,
+                    includeScopes: inc,
+                    excludeScopes: campExclude.map((t) => ({ type: t })),
+                    subjectOverride: campSubjectOverride || undefined,
+                    manualEmails: campManualEmails.split(',').map((s) => s.trim()).filter(Boolean),
                     scheduledKathmandu: campScheduleKtm || undefined,
                   });
                   if (r) {
@@ -1083,6 +1369,11 @@ export default function EmailManagementClient() {
                         <td className="px-4 py-2.5 capitalize">{c.status}</td>
                         <td className="px-4 py-2.5">
                           {c.total_recipients} / {c.excluded_count}
+                          {c.progress && (
+                            <div className="text-[11px] text-slate-500">
+                              Q:{c.progress.queued} · S:{c.progress.sent} · D:{c.progress.delivered} · F:{c.progress.failed}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-2.5">
                           {c.scheduled_for ? new Date(c.scheduled_for).toLocaleString() : 'Immediate'}
@@ -1136,22 +1427,52 @@ export default function EmailManagementClient() {
         {/* DELIVERY HISTORY TAB */}
         {tab === 'deliveries' && (
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-2">
-              <div className="text-sm font-bold text-slate-900">Delivery History</div>
-              <select
-                value={jobStatusFilter}
-                onChange={(e) => setJobStatusFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-              >
-                <option value="">All statuses</option>
-                <option value="queued">Queued</option>
-                <option value="sent">Sent</option>
-                <option value="delivered">Delivered</option>
-                <option value="suppressed">Suppressed</option>
-                <option value="failed">Failed</option>
-                <option value="dead_letter">Dead Letter</option>
-                <option value="uncertain">Uncertain</option>
-              </select>
+            <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-bold text-slate-900">Searchable Delivery History &amp; Queue</div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <input
+                  value={jobSearch}
+                  onChange={(e) => setJobSearch(e.target.value)}
+                  placeholder="Search email, template, msg ID..."
+                  className="rounded-lg border border-slate-300 px-3 py-1.5"
+                />
+                <select
+                  value={jobProviderFilter}
+                  onChange={(e) => setJobProviderFilter(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                >
+                  <option value="">All providers</option>
+                  <option value="resend">Resend</option>
+                  <option value="brevo">Brevo</option>
+                </select>
+                <select
+                  value={jobStatusFilter}
+                  onChange={(e) => setJobStatusFilter(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                >
+                  <option value="">All statuses</option>
+                  <option value="queued">Queued</option>
+                  <option value="sent">Sent (Accepted)</option>
+                  <option value="delivered">Delivered (Webhook)</option>
+                  <option value="suppressed">Suppressed</option>
+                  <option value="failed">Failed</option>
+                  <option value="dead_letter">Dead Letter</option>
+                  <option value="uncertain">Uncertain (Reconcile First)</option>
+                </select>
+                <input
+                  type="date"
+                  value={jobDateFrom}
+                  onChange={(e) => setJobDateFrom(e.target.value)}
+                  className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                />
+                <button
+                  type="button"
+                  onClick={() => loadDeliveries()}
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium"
+                >
+                  Search
+                </button>
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">

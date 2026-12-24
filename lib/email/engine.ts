@@ -319,10 +319,18 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
       }
     }
 
-    // 4. Atomic quota reservation (zero paid overage!)
+    // 4. Atomic quota reservation (zero paid overage + transactional headroom!)
+    // Reserve 25 Resend daily sends exclusively for automatic transactional rules (e.g. A2_FULLY_ENROLLED)
+    // so large manual campaigns can never starve automatic enrollment confirmations.
+    const RESEND_AUTO_HEADROOM = 25;
     const provider: EmailProviderName = job.provider === 'brevo' ? 'brevo' : 'resend';
     const { dayKey, monthKey } = utcPeriodKeys();
-    const dailyCap = provider === 'resend' ? settings.resend_daily_cap : settings.brevo_daily_cap;
+    const isAutoRule = Boolean(job.rule_key);
+    const rawDailyCap = provider === 'resend' ? settings.resend_daily_cap : settings.brevo_daily_cap;
+    const dailyCap =
+      provider === 'resend' && !isAutoRule
+        ? Math.max(0, rawDailyCap - RESEND_AUTO_HEADROOM)
+        : rawDailyCap;
     const monthlyCap = provider === 'resend' ? settings.resend_monthly_cap : settings.brevo_monthly_cap;
 
     const { data: reserved } = await db.rpc('reserve_email_quota', {
