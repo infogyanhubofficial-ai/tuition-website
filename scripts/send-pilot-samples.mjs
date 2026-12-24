@@ -104,8 +104,12 @@ async function sendOne(item) {
   return { code: item.code, provider: 'brevo', status: res.status, id: body.messageId || null, error: body.message || null };
 }
 
+const onlyArg = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+const onlySet = onlyArg ? new Set(onlyArg.split(',').map((s) => s.trim().toUpperCase())) : null;
+const selected = onlySet ? samples.filter((s) => onlySet.has(s.code)) : samples;
+
 const results = [];
-for (const s of samples) {
+for (const s of selected) {
   results.push(await sendOne(s));
   await new Promise((r) => setTimeout(r, 600));
 }
