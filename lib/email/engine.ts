@@ -1,7 +1,9 @@
 import 'server-only';
 import crypto from 'node:crypto';
 import { registryDatabase } from '@/lib/certificate-registry';
-import { classifyEmail, renderEmailContent } from './normalize';
+import { classifyEmail } from './normalize';
+import { renderBrandedEmail } from './design-system';
+import { DEFAULT_TEMPLATE_BY_SLUG } from './default-templates';
 import { sendViaProvider, type EmailProviderName } from './providers';
 import { dispatchEmailWorker } from './dispatch';
 import { buildUnsubscribeUrls } from './tokens';
@@ -139,12 +141,18 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
     preferences_url: urls.preferencesUrl,
   };
 
-  const rendered = renderEmailContent(
-    input.overrideSubject || tpl.subject_template,
-    input.overrideHtml || tpl.html_template,
-    input.overrideText || tpl.text_template,
-    vars
-  );
+  const spec = DEFAULT_TEMPLATE_BY_SLUG.get(tpl.slug);
+  const rendered = renderBrandedEmail({
+    subjectTemplate: input.overrideSubject || tpl.subject_template,
+    htmlBodyTemplate: input.overrideHtml || tpl.html_template,
+    textBodyTemplate: input.overrideText || tpl.text_template,
+    preheaderTemplate: spec?.preheader_template,
+    badgeText: spec?.badgeText,
+    badgeTone: spec?.badgeTone,
+    senderType: tpl.sender_type === 'marketing' ? 'marketing' : 'transactional',
+    includeActivityDisclaimer: spec?.includeActivityDisclaimer ?? false,
+    variables: vars,
+  });
 
   const provider: EmailProviderName = input.purpose === 'marketing' ? 'brevo' : 'resend';
   const defaultPriority = input.purpose === 'marketing' ? 80 : 20;
@@ -485,12 +493,19 @@ export async function sendAllowlistedTestEmail(input: {
   if (!tpl) throw new Error('Template not found');
 
   const provider: EmailProviderName = tpl.sender_type === 'marketing' ? 'brevo' : 'resend';
-  const rendered = renderEmailContent(
-    `[TEST] ${input.overrideSubject || tpl.subject_template}`,
-    input.overrideHtml || tpl.html_template,
-    input.overrideText || tpl.text_template,
-    input.variables || {}
-  );
+  const spec = DEFAULT_TEMPLATE_BY_SLUG.get(tpl.slug);
+  const mergedVars = { ...(spec?.sample_variables || {}), ...(input.variables || {}) };
+  const rendered = renderBrandedEmail({
+    subjectTemplate: `[PILOT] ${input.overrideSubject || tpl.subject_template}`,
+    htmlBodyTemplate: input.overrideHtml || tpl.html_template,
+    textBodyTemplate: input.overrideText || tpl.text_template,
+    preheaderTemplate: spec?.preheader_template,
+    badgeText: spec?.badgeText,
+    badgeTone: spec?.badgeTone,
+    senderType: tpl.sender_type === 'marketing' ? 'marketing' : 'transactional',
+    includeActivityDisclaimer: spec?.includeActivityDisclaimer ?? false,
+    variables: mergedVars,
+  });
 
   const result = await sendViaProvider({
     provider,

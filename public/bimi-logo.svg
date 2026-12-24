@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 512 512" width="512" height="512">
+  <title>GyanHub</title>
+  <rect x="0" y="0" width="512" height="512" fill="#FFFFFF"/>
+  <!-- Graduation Cap Crown -->
+  <polygon points="256,82 436,158 256,232 76,158" fill="#12326B"/>
+  <!-- Cap Center Button & Tassel -->
+  <circle cx="256" cy="156" r="14" fill="#FFFFFF"/>
+  <path d="M256,156 L138,200 L138,274" fill="none" stroke="#F26B1D" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="138" cy="284" r="16" fill="#F26B1D"/>
+  <!-- Cap Base Left (Navy) & Right (Orange) -->
+  <path d="M168,210 L256,248 L256,318 C224,296 196,282 168,274 Z" fill="#1E4B94"/>
+  <path d="M344,210 L256,248 L256,318 C288,296 316,282 344,274 Z" fill="#F26B1D"/>
+  <!-- Open Book Pages -->
+  <path d="M84,334 C144,316 208,324 256,368 C304,324 368,316 428,334 L414,368 C358,354 302,360 256,404 C210,360 154,354 98,368 Z" fill="#12326B"/>
+  <path d="M108,308 C156,296 208,306 250,342 C202,318 150,314 102,324 Z" fill="#F26B1D"/>
+  <path d="M404,308 C356,296 304,306 262,342 C310,318 362,314 410,324 Z" fill="#1E90FF"/>
+</svg>

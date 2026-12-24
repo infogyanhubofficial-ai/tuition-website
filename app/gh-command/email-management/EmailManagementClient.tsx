@@ -133,6 +133,15 @@ export default function EmailManagementClient() {
   const [editHtml, setEditHtml] = useState('');
   const [editText, setEditText] = useState('');
   const [testRecipient, setTestRecipient] = useState('infogyanhubofficial@gmail.com');
+  const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
+  const [renderedPreview, setRenderedPreview] = useState<{
+    subject: string;
+    preheader: string;
+    html: string;
+    missingPlaceholders: string[];
+    brokenLinks: string[];
+  } | null>(null);
+  const [templateVersions, setTemplateVersions] = useState<any[]>([]);
 
   // Campaigns state
   const [campaigns, setCampaigns] = useState<any[]>([]);
@@ -244,6 +253,33 @@ export default function EmailManagementClient() {
     if (tab === 'deliveries') loadDeliveries();
   }, [tab, loadContacts, loadTemplates, loadCampaigns, loadDeliveries]);
 
+  const loadTemplatePreview = useCallback(
+    async (slug: string, subj: string, html: string, txt: string) => {
+      if (!slug) return;
+      const res = await fetch('/gh-command/email-management/api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'preview_template',
+          slug,
+          subject_template: subj,
+          html_template: html,
+          text_template: txt,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.preview) setRenderedPreview(data.preview);
+    },
+    []
+  );
+
+  const loadTemplateVersions = useCallback(async (slug: string) => {
+    if (!slug) return;
+    const res = await fetch(`/gh-command/email-management/api?view=template_versions&slug=${encodeURIComponent(slug)}`);
+    const data = await res.json();
+    if (res.ok) setTemplateVersions(data.versions || []);
+  }, []);
+
   const selectTemplate = (slug: string) => {
     setSelectedSlug(slug);
     const t = templates.find((x) => x.slug === slug);
@@ -251,6 +287,8 @@ export default function EmailManagementClient() {
       setEditSubject(t.subject_template);
       setEditHtml(t.html_template);
       setEditText(t.text_template);
+      loadTemplatePreview(slug, t.subject_template, t.html_template, t.text_template);
+      loadTemplateVersions(slug);
     }
   };
 
@@ -708,21 +746,57 @@ export default function EmailManagementClient() {
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Sandboxed Live HTML Preview (Sample Data)</label>
-                  <iframe
-                    title="Template Preview"
-                    sandbox=""
-                    srcDoc={editHtml
-                      .replace(/\{\{\s*student_name\s*\}\}/g, 'Aarav Sharma')
-                      .replace(/\{\{\s*course_name\s*\}\}/g, 'Civil Engineering License Prep')
-                      .replace(/\{\{\s*batch_name\s*\}\}/g, 'Batch 12')
-                      .replace(/\{\{\s*mode\s*\}\}/g, 'Live Online')
-                      .replace(/\{\{\s*start_date\s*\}\}/g, '2026-12-28')
-                      .replace(/\{\{\s*agreed_amount\s*\}\}/g, '15,000')
-                      .replace(/\{\{\s*received_amount\s*\}\}/g, '5,000')
-                      .replace(/\{\{\s*outstanding_amount\s*\}\}/g, '10,000')}
-                    className="w-full h-48 rounded-lg border border-slate-200 bg-white"
-                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label className="font-medium text-slate-700">Live Branded Email Preview (Exact Delivery Renderer)</label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewMode('desktop')}
+                        className={`px-2.5 py-1 rounded border text-[11px] font-medium ${previewMode === 'desktop' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300'}`}
+                      >
+                        Desktop (620px)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewMode('mobile')}
+                        className={`px-2.5 py-1 rounded border text-[11px] font-medium ${previewMode === 'mobile' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300'}`}
+                      >
+                        Mobile (375px)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => loadTemplatePreview(selectedSlug, editSubject, editHtml, editText)}
+                        className="px-2.5 py-1 rounded border border-blue-300 text-blue-700 bg-blue-50 text-[11px] font-medium"
+                      >
+                        Refresh Preview
+                      </button>
+                    </div>
+                  </div>
+                  {renderedPreview && (
+                    <div className="mb-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] space-y-1">
+                      <div><strong>Subject:</strong> {renderedPreview.subject}</div>
+                      <div className="text-slate-600"><strong>Preheader:</strong> {renderedPreview.preheader}</div>
+                      {renderedPreview.missingPlaceholders.length > 0 && (
+                        <div className="text-amber-700 font-semibold">
+                          Missing sample placeholders: {renderedPreview.missingPlaceholders.join(', ')}
+                        </div>
+                      )}
+                      {renderedPreview.brokenLinks.length > 0 && (
+                        <div className="text-red-700 font-semibold">
+                          Broken / non-HTTPS links detected: {renderedPreview.brokenLinks.join(', ')}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex justify-center bg-slate-100 rounded-xl p-3 border border-slate-200 overflow-x-auto">
+                    <iframe
+                      title="Template Preview"
+                      sandbox=""
+                      srcDoc={renderedPreview?.html || editHtml}
+                      style={{ width: previewMode === 'mobile' ? 375 : 640, height: 520 }}
+                      className="rounded-lg border border-slate-300 bg-white shadow-sm"
+                    />
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-2">
                   <button
@@ -739,11 +813,32 @@ export default function EmailManagementClient() {
                       if (r) {
                         setBanner({ type: 'ok', text: `Saved ${selectedSlug} v${r.template.version}.` });
                         loadTemplates();
+                        loadTemplateVersions(selectedSlug);
                       }
                     }}
                     className="px-4 py-2 rounded-lg bg-slate-900 text-white font-medium hover:bg-slate-800 disabled:opacity-50"
                   >
                     Save New Version
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || !selectedSlug}
+                    onClick={async () => {
+                      if (!window.confirm(`Restore default GyanHub branded template for ${selectedSlug}?`)) return;
+                      const r = await postAction({ action: 'restore_default_template', slug: selectedSlug });
+                      if (r?.template) {
+                        setEditSubject(r.template.subject_template);
+                        setEditHtml(r.template.html_template);
+                        setEditText(r.template.text_template);
+                        setBanner({ type: 'ok', text: `Restored ${selectedSlug} to default (v${r.template.version}).` });
+                        loadTemplates();
+                        loadTemplatePreview(selectedSlug, r.template.subject_template, r.template.html_template, r.template.text_template);
+                        loadTemplateVersions(selectedSlug);
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Restore Default
                   </button>
 
                   <input
@@ -763,18 +858,6 @@ export default function EmailManagementClient() {
                         overrideSubject: editSubject,
                         overrideHtml: editHtml,
                         overrideText: editText,
-                        variables: {
-                          student_name: 'Test Student',
-                          course_name: 'Civil Engineering License Prep',
-                          batch_name: 'Batch 12',
-                          mode: 'Live Online',
-                          start_date: '2026-12-28',
-                          agreed_amount: '15,000',
-                          received_amount: '5,000',
-                          outstanding_amount: '10,000',
-                          activity_record_url: 'https://gyanhub.com.np/dashboard',
-                          pay_remaining_url: 'https://gyanhub.com.np/order',
-                        },
                       });
                       if (r) {
                         setBanner({
@@ -789,7 +872,28 @@ export default function EmailManagementClient() {
                   >
                     Send Test Email
                   </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (!window.confirm(`Send all 12 branded pilot templates to allowlisted inbox ${testRecipient}?`)) return;
+                      const r = await postAction({ action: 'send_all_test_templates', recipientEmail: testRecipient });
+                      if (r?.results) {
+                        const okCount = r.results.filter((x: any) => x.outcome === 'accepted').length;
+                        setBanner({ type: okCount === r.results.length ? 'ok' : 'err', text: `Sent ${okCount}/${r.results.length} pilot templates to ${testRecipient}.` });
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-lg bg-orange-600 text-white font-medium hover:bg-orange-700 disabled:opacity-50"
+                  >
+                    Send All 12 Test Templates
+                  </button>
                 </div>
+                {templateVersions.length > 0 && (
+                  <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+                    <strong>Version history:</strong>{' '}
+                    {templateVersions.map((v) => `v${v.version}${v.is_active ? ' (active)' : ''}`).join(' · ')}
+                  </div>
+                )}
               </div>
             </div>
           </div>

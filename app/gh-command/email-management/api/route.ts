@@ -20,6 +20,8 @@ import {
 } from '@/lib/email/normalize';
 import { syncUnsubscribeToBrevo } from '@/lib/email/providers';
 import { getPublicSiteUrl } from '@/lib/email/tokens';
+import { renderBrandedEmail } from '@/lib/email/design-system';
+import { DEFAULT_EMAIL_TEMPLATES, DEFAULT_TEMPLATE_BY_SLUG } from '@/lib/email/default-templates';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -177,6 +179,19 @@ export async function GET(req: NextRequest) {
         .order('version', { ascending: false });
       if (error) throw error;
       return NextResponse.json({ templates: data || [] }, { headers: NO_STORE });
+    }
+
+    if (view === 'template_versions') {
+      const slug = (req.nextUrl.searchParams.get('slug') || '').trim();
+      if (!slug) return NextResponse.json({ error: 'Missing slug' }, { status: 400 });
+      const { data, error } = await db
+        .from('email_templates')
+        .select('id, slug, version, name, subject_template, is_active, created_at')
+        .eq('slug', slug)
+        .order('version', { ascending: false })
+        .limit(20);
+      if (error) throw error;
+      return NextResponse.json({ versions: data || [] }, { headers: NO_STORE });
     }
 
     if (view === 'campaigns') {
@@ -378,6 +393,108 @@ export async function POST(req: NextRequest) {
           overrideText: body.overrideText ? String(body.overrideText) : undefined,
         });
         return NextResponse.json({ ok: result.outcome === 'accepted', result }, { headers: NO_STORE });
+      }
+
+      case 'preview_template': {
+        const slug = String(body.slug || '').trim();
+        const spec = DEFAULT_TEMPLATE_BY_SLUG.get(slug);
+        const senderType = body.senderType === 'marketing' || spec?.sender_type === 'marketing' ? 'marketing' : 'transactional';
+        const variables = {
+          ...(spec?.sample_variables || {}),
+          ...(typeof body.variables === 'object' && body.variables ? body.variables : {}),
+        };
+        const rendered = renderBrandedEmail({
+          subjectTemplate: String(body.subject_template || spec?.subject_template || ''),
+          htmlBodyTemplate: String(body.html_template || spec?.html_template || ''),
+          textBodyTemplate: String(body.text_template || spec?.text_template || ''),
+          preheaderTemplate: spec?.preheader_template,
+          badgeText: spec?.badgeText,
+          badgeTone: spec?.badgeTone,
+          senderType,
+          includeActivityDisclaimer: spec?.includeActivityDisclaimer ?? false,
+          variables,
+        });
+        return NextResponse.json({ ok: true, preview: rendered }, { headers: NO_STORE });
+      }
+
+      case 'restore_default_template': {
+        const slug = String(body.slug || '').trim();
+        const spec = DEFAULT_TEMPLATE_BY_SLUG.get(slug);
+        if (!spec) return NextResponse.json({ error: 'Unknown default template slug' }, { status: 404 });
+
+        const { data: latest } = await db
+          .from('email_templates')
+          .select('version')
+          .eq('slug', slug)
+          .order('version', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        await db.from('email_templates').update({ is_active: false }).eq('slug', slug);
+        const { data: created, error } = await db
+          .from('email_templates')
+          .insert({
+            slug: spec.slug,
+            version: (latest?.version ?? 0) + 1,
+            name: spec.name,
+            category: spec.category,
+            sender_type: spec.sender_type,
+            language: 'en',
+            subject_template: spec.subject_template,
+            html_template: spec.html_template,
+            text_template: spec.text_template,
+            variables: spec.required_variables,
+            is_active: true,
+          })
+          .select('*')
+          .single();
+        if (error) throw error;
+        return NextResponse.json({ ok: true, template: created }, { headers: NO_STORE });
+      }
+
+      case 'upgrade_all_default_templates': {
+        let upgraded = 0;
+        for (const spec of DEFAULT_EMAIL_TEMPLATES) {
+          const { data: latest } = await db
+            .from('email_templates')
+            .select('version')
+            .eq('slug', spec.slug)
+            .order('version', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          await db.from('email_templates').update({ is_active: false }).eq('slug', spec.slug);
+          const { error } = await db.from('email_templates').insert({
+            slug: spec.slug,
+            version: (latest?.version ?? 0) + 1,
+            name: spec.name,
+            category: spec.category,
+            sender_type: spec.sender_type,
+            language: 'en',
+            subject_template: spec.subject_template,
+            html_template: spec.html_template,
+            text_template: spec.text_template,
+            variables: spec.required_variables,
+            is_active: true,
+          });
+          if (error) throw error;
+          upgraded++;
+        }
+        return NextResponse.json({ ok: true, upgraded }, { headers: NO_STORE });
+      }
+
+      case 'send_all_test_templates': {
+        const recipient = String(body.recipientEmail || 'infogyanhubofficial@gmail.com');
+        const results = [];
+        for (const spec of DEFAULT_EMAIL_TEMPLATES) {
+          const r = await sendAllowlistedTestEmail({
+            templateSlug: spec.slug,
+            recipientEmail: recipient,
+            variables: spec.sample_variables,
+          });
+          results.push({ slug: spec.slug, name: spec.name, ...r });
+        }
+        return NextResponse.json({ ok: true, results }, { headers: NO_STORE });
       }
 
       case 'preview_campaign': {
