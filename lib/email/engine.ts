@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { registryDatabase } from '@/lib/certificate-registry';
 import { classifyEmail, renderEmailContent } from './normalize';
 import { sendViaProvider, type EmailProviderName } from './providers';
+import { dispatchEmailWorker } from './dispatch';
 import { buildUnsubscribeUrls } from './tokens';
 
 export interface EmailSettings {
@@ -177,6 +178,10 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
   if (error) {
     if (error.code === '23505') return { enqueued: false, reason: 'duplicate_idempotency_key' };
     throw error;
+  }
+
+  if (settings.global_enabled) {
+    await dispatchEmailWorker(input.ruleKey || input.templateSlug);
   }
 
   return { enqueued: true, jobId: inserted.id };

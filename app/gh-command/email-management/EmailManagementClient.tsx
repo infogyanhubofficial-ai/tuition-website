@@ -450,8 +450,28 @@ export default function EmailManagementClient() {
               <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
                 <h2 className="text-sm font-bold text-slate-900">Import Contacts (CSV / Pasted List)</h2>
                 <p className="text-xs text-slate-600">
-                  Paste one email per line (optionally <code>email, Name</code> or <code>Name &lt;email&gt;</code>). Imports never reverse existing unsubscribes.
+                  Upload a CSV file or paste one email per line (optionally <code>email, Name</code> or <code>Name &lt;email&gt;</code>). Imports never reverse existing unsubscribes.
                 </p>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 cursor-pointer font-medium text-slate-700">
+                    Upload CSV / TXT
+                    <input
+                      type="file"
+                      accept=".csv,.txt,text/csv,text/plain"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const text = await file.text();
+                        const lines = text.split(/\r?\n/).filter((l) => l.trim() && !/^email[,;\t]/i.test(l.trim()));
+                        setPastedImport(lines.join('\n'));
+                        setImportSource(file.name.replace(/\.[^.]+$/, '').slice(0, 50) || 'csv_upload');
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <span className="text-slate-500">Supports CSV columns: email, name</span>
+                </div>
                 <textarea
                   rows={4}
                   value={pastedImport}
@@ -685,6 +705,23 @@ export default function EmailManagementClient() {
                     value={editText}
                     onChange={(e) => setEditText(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 p-2.5 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Sandboxed Live HTML Preview (Sample Data)</label>
+                  <iframe
+                    title="Template Preview"
+                    sandbox=""
+                    srcDoc={editHtml
+                      .replace(/\{\{\s*student_name\s*\}\}/g, 'Aarav Sharma')
+                      .replace(/\{\{\s*course_name\s*\}\}/g, 'Civil Engineering License Prep')
+                      .replace(/\{\{\s*batch_name\s*\}\}/g, 'Batch 12')
+                      .replace(/\{\{\s*mode\s*\}\}/g, 'Live Online')
+                      .replace(/\{\{\s*start_date\s*\}\}/g, '2026-12-28')
+                      .replace(/\{\{\s*agreed_amount\s*\}\}/g, '15,000')
+                      .replace(/\{\{\s*received_amount\s*\}\}/g, '5,000')
+                      .replace(/\{\{\s*outstanding_amount\s*\}\}/g, '10,000')}
+                    className="w-full h-48 rounded-lg border border-slate-200 bg-white"
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-2">

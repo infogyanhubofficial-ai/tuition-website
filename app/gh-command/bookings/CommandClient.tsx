@@ -1993,7 +1993,36 @@ Confirm only after checking the actual payment records.`
           <p className="text-xs text-[#5B6472]">
             Export scope: <strong className="text-[#111827]">{selectedCourse.title}</strong> ({selectedBatch === "unassigned" ? "Unassigned" : `Batch ${selectedBatch}`}, filter: {confirmedFilter}, {courseEnrollments.length} rows)
           </p>
-          <div className="flex gap-2 w-full sm:w-auto shrink-0">
+          <div className="flex flex-wrap gap-2 w-full sm:w-auto shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                const eligibleIds = courseEnrollments
+                  .filter((e) => e.order_id && !e.duplicateInvoice && Number(e.remaining_amount) > 0 && !(e.pending_amount > 0))
+                  .map((e) => e.order_id as string);
+                if (eligibleIds.length === 0) {
+                  alert("No eligible outstanding online admissions in current filter.");
+                  return;
+                }
+                if (!confirm(`Queue payment reminder emails for ${eligibleIds.length} eligible outstanding online admission(s)?`)) return;
+                try {
+                  const r = await fetch("/gh-command/email-management/api", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "send_payment_reminders", orderIds: eligibleIds }),
+                  });
+                  const d = await r.json();
+                  if (!r.ok) throw new Error(d.error || "Bulk reminder failed");
+                  alert(`Queued ${d.queued} reminder(s), skipped ${d.skipped?.length ?? 0}.`);
+                } catch (err: unknown) {
+                  alert(err instanceof Error ? err.message : "Bulk reminder failed");
+                }
+              }}
+              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#FEFCE8] text-[#854D0E] border border-[#FDE047] px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#FEF08A] transition-colors whitespace-nowrap"
+            >
+              <Mail size={14} aria-hidden="true" />
+              <span>Bulk Remind Due</span>
+            </button>
             <button
               type="button"
               onClick={handleCopyContactsCSV}
@@ -3671,7 +3700,36 @@ Confirm only after checking the actual payment records.`
           <p className="text-xs text-[#5B6472]">
             Export scope: <strong className="text-[#111827]">{selectedCourse.title}</strong> ({selectedBatch === "unassigned" ? "Unassigned" : `Batch ${selectedBatch}`}, filter: {confirmedFilter}, {filteredLeads.length} rows)
           </p>
-          <div className="flex gap-2 w-full sm:w-auto shrink-0">
+          <div className="flex flex-wrap gap-2 w-full sm:w-auto shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                const eligibleIds = filteredLeads
+                  .filter((l) => l.order_id && !l.duplicateInvoice && Number(l.remaining_amount ?? 0) > 0 && !(Number(l.pending_amount ?? 0) > 0))
+                  .map((l) => l.order_id as string);
+                if (eligibleIds.length === 0) {
+                  alert("No eligible outstanding physical admissions in current filter.");
+                  return;
+                }
+                if (!confirm(`Queue payment reminder emails for ${eligibleIds.length} eligible outstanding physical admission(s)?`)) return;
+                try {
+                  const r = await fetch("/gh-command/email-management/api", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "send_payment_reminders", orderIds: eligibleIds }),
+                  });
+                  const d = await r.json();
+                  if (!r.ok) throw new Error(d.error || "Bulk reminder failed");
+                  alert(`Queued ${d.queued} reminder(s), skipped ${d.skipped?.length ?? 0}.`);
+                } catch (err: unknown) {
+                  alert(err instanceof Error ? err.message : "Bulk reminder failed");
+                }
+              }}
+              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#FEFCE8] text-[#854D0E] border border-[#FDE047] px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#FEF08A] transition-colors whitespace-nowrap"
+            >
+              <Mail size={14} aria-hidden="true" />
+              <span>Bulk Remind Due</span>
+            </button>
             <button
               type="button"
               onClick={handleCopyContactsCSV}
@@ -3986,6 +4044,32 @@ Confirm only after checking the actual payment records.`
                             >
                               <FileText size={15} aria-hidden="true" />
                             </a>
+                          )}
+                          {lead.order_id && !lead.duplicateInvoice && Number(lead.remaining_amount ?? 0) > 0 && !(Number(lead.pending_amount ?? 0) > 0) && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!confirm(`Queue payment reminder email for ${lead.full_name} (NPR ${lead.remaining_amount} remaining)?`)) return;
+                                try {
+                                  const r = await fetch("/gh-command/email-management/api", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ action: "send_payment_reminders", orderIds: [lead.order_id] }),
+                                  });
+                                  const d = await r.json();
+                                  if (!r.ok) throw new Error(d.error || "Failed to queue reminder");
+                                  if (d.queued > 0) alert("Payment reminder queued in Email Management.");
+                                  else alert(`Skipped: ${d.skipped?.[0]?.reason || "ineligible"}`);
+                                } catch (err: unknown) {
+                                  alert(err instanceof Error ? err.message : "Failed to queue reminder");
+                                }
+                              }}
+                              title="Send Payment Reminder Email"
+                              aria-label={`Send Payment Reminder to ${lead.full_name}`}
+                              className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#FEFCE8] hover:bg-[#FEF08A] text-[#854D0E] border border-[#FDE047] transition-colors"
+                            >
+                              <Mail size={15} aria-hidden="true" />
+                            </button>
                           )}
                           <button
                             type="button"

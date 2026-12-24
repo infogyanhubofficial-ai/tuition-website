@@ -5,6 +5,11 @@
       "experimentalTriggers": [
         { "type": "queue/v2beta", "topic": "certificate-render", "retryAfterSeconds": 30 }
       ]
+    },
+    "app/api/email/worker/route.ts": {
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "email-delivery", "retryAfterSeconds": 30 }
+      ]
     }
   }
 }

@@ -422,5 +422,43 @@ export async function syncOperationalSourcesToContacts(actor = 'registrar_sync')
       }))
   );
 
+  // Also sync confirmed Supabase Auth users (paginated)
+  try {
+    const db = registryDatabase();
+    const authItems: Array<{ email: string; name?: string | null; sourceType: ContactSourceType; sourceRecordId: string }> = [];
+    for (let page = 1; page <= 20; page++) {
+      const { data: list } = await db.auth.admin.listUsers({ page, perPage: 200 });
+      const users = list?.users || [];
+      for (const u of users) {
+        if (u.email && u.email_confirmed_at) {
+          authItems.push({
+            email: u.email,
+            name: (u.user_metadata?.full_name as string | undefined) || (u.user_metadata?.name as string | undefined) || null,
+            sourceType: 'auth_user',
+            sourceRecordId: u.id,
+          });
+        }
+      }
+      if (users.length < 200) break;
+    }
+    await track('auth_users', authItems);
+  } catch {
+    summary.auth_users = { scanned: 0, linked: 0, skipped: 0 };
+  }
+
+  const inquiries = await fetchAllRows<{ id: string | number; email?: string; name?: string }>(
+    'contact_inquiries',
+    'id,email,name'
+  );
+  await track(
+    'contact_inquiries',
+    inquiries.map((r) => ({
+      email: r.email,
+      name: r.name,
+      sourceType: 'contact_inquiry',
+      sourceRecordId: String(r.id),
+    }))
+  );
+
   return summary;
 }
