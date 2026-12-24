@@ -143,10 +143,17 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
   };
 
   const spec = DEFAULT_TEMPLATE_BY_SLUG.get(tpl.slug);
+  // Ensure Orientation emails automatically use the upgraded 2-button (Join Orientation + Add to Google Calendar) template
+  // even when the database still holds the pre-2.1 single-.ics HTML version.
+  const useUpgradedOrientation =
+    tpl.slug === 'm1_orientation_reminder' &&
+    Boolean(spec) &&
+    !String(tpl.html_template || '').includes('{{google_calendar_url}}');
+
   const rendered = renderBrandedEmail({
     subjectTemplate: input.overrideSubject || tpl.subject_template,
-    htmlBodyTemplate: input.overrideHtml || tpl.html_template,
-    textBodyTemplate: input.overrideText || tpl.text_template,
+    htmlBodyTemplate: input.overrideHtml || (useUpgradedOrientation ? spec!.html_template : tpl.html_template),
+    textBodyTemplate: input.overrideText || (useUpgradedOrientation ? spec!.text_template : tpl.text_template),
     preheaderTemplate: spec?.preheader_template,
     badgeText: spec?.badgeText,
     badgeTone: spec?.badgeTone,
@@ -604,11 +611,15 @@ export async function sendAllowlistedTestEmail(input: {
 
   const provider: EmailProviderName = tpl.sender_type === 'marketing' ? 'brevo' : 'resend';
   const spec = DEFAULT_TEMPLATE_BY_SLUG.get(tpl.slug);
+  const useUpgradedOrientation =
+    tpl.slug === 'm1_orientation_reminder' &&
+    Boolean(spec) &&
+    !String(tpl.html_template || '').includes('{{google_calendar_url}}');
   const mergedVars = { ...(spec?.sample_variables || {}), ...(input.variables || {}) };
   const rendered = renderBrandedEmail({
     subjectTemplate: `[PILOT] ${input.overrideSubject || tpl.subject_template}`,
-    htmlBodyTemplate: input.overrideHtml || tpl.html_template,
-    textBodyTemplate: input.overrideText || tpl.text_template,
+    htmlBodyTemplate: input.overrideHtml || (useUpgradedOrientation ? spec!.html_template : tpl.html_template),
+    textBodyTemplate: input.overrideText || (useUpgradedOrientation ? spec!.text_template : tpl.text_template),
     preheaderTemplate: spec?.preheader_template,
     badgeText: spec?.badgeText,
     badgeTone: spec?.badgeTone,

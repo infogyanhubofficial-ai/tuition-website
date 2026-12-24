@@ -362,26 +362,36 @@ export const DEFAULT_EMAIL_TEMPLATES: DefaultTemplateSpec[] = [
 
 <p style="margin:0 0 20px 0;font-size:14px;color:#334155;" class="gh-muted">{{arrival_instructions}}</p>
 
-<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px 0;">
   <tr>
-    <td>
-      <a href="{{calendar_url}}" class="gh-btn" style="display:inline-block;padding:12px 22px;background-color:#12326B;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">
-        Add to Calendar (.ics)
+    <td style="padding:0 10px 10px 0;">
+      <a href="{{join_orientation_url}}" class="gh-btn" style="display:inline-block;padding:13px 22px;background-color:#F26B1D;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">
+        Join Orientation &rarr;
+      </a>
+    </td>
+    <td style="padding:0 0 10px 0;">
+      <a href="{{google_calendar_url}}" class="gh-btn" style="display:inline-block;padding:13px 22px;background-color:#12326B;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">
+        Add to Google Calendar
       </a>
     </td>
   </tr>
-</table>`.trim(),
-    text_template: `Dear {{student_name}},\n\nOrientation Reminder for {{course_name}} ({{batch_name}}):\n- Date & Time: {{orientation_datetime}}\n- Mode: {{mode}}\n- Venue / Meeting Link: {{venue_or_link}}\n\n{{arrival_instructions}}\n\nAdd to Calendar: {{calendar_url}}`,
-    required_variables: ['student_name', 'course_name', 'batch_name', 'mode', 'orientation_datetime', 'venue_or_link', 'arrival_instructions', 'calendar_url'],
+</table>
+<p style="margin:0;font-size:12.5px;color:#5B6472;" class="gh-muted">
+  Using Outlook or Apple Calendar? <a href="{{calendar_url}}" style="color:#12326B;font-weight:600;text-decoration:underline;" class="gh-link">Download .ics calendar file</a>
+</p>`.trim(),
+    text_template: `Dear {{student_name}},\n\nOrientation Details for {{course_name}} ({{batch_name}}):\n- Date & Time: {{orientation_datetime}}\n- Mode: {{mode}}\n- Venue / Meeting Link: {{venue_or_link}}\n\n{{arrival_instructions}}\n\nJoin Orientation: {{join_orientation_url}}\nAdd to Google Calendar: {{google_calendar_url}}\nOther Calendars (.ics): {{calendar_url}}`,
+    required_variables: ['student_name', 'course_name', 'batch_name', 'mode', 'orientation_datetime', 'venue_or_link', 'arrival_instructions', 'join_orientation_url', 'google_calendar_url', 'calendar_url'],
     sample_variables: {
       student_name: 'Aarav Sharma',
       course_name: 'Civil Engineering License Preparation',
       batch_name: 'Batch 12',
       mode: 'Live Online',
-      orientation_datetime: '2026-12-27 · 7:00 PM NPT',
-      venue_or_link: 'Google Meet link shared in official batch WhatsApp group',
+      orientation_datetime: 'Poush 12, 2083 (Sunday), 7:00 PM – 8:00 PM',
+      venue_or_link: 'https://meet.google.com/gyanhub-orientation',
       arrival_instructions: 'Please join 10 minutes early with a stable internet connection and notebook ready.',
-      calendar_url: `${SITE}/api/email/calendar?title=GyanHub%20Orientation%20-%20Civil%20Engineering&start=2026-12-27T19:00&location=Online`,
+      join_orientation_url: 'https://meet.google.com/gyanhub-orientation',
+      google_calendar_url: 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=Civil+Engineering+License+Preparation+Orientation+%28Batch+12%29+%E2%80%94+GyanHub&dates=20261227T190000%2F20261227T200000&ctz=Asia%2FKathmandu&location=https%3A%2F%2Fmeet.google.com%2Fgyanhub-orientation',
+      calendar_url: `${SITE}/api/email/calendar?title=GyanHub%20Orientation%20-%20Civil%20Engineering&start=2026-12-27T19:00&duration=60&location=https%3A%2F%2Fmeet.google.com%2Fgyanhub-orientation`,
     },
   },
   {

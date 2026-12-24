@@ -282,3 +282,24 @@ export function bsDateAnd12hTimeToUtcIso(
 export function todayBsParts(): BsDateParts {
   return dateToBsParts(new Date()) || { year: 2083, month: 9, day: 9, weekday: 4 };
 }
+
+/**
+ * Formats Orientation Date + Start–End Time in Bikram Sambat and 12-hour AM/PM:
+ * e.g. `Poush 12, 2083 (Sunday), 7:00 PM – 8:00 PM`
+ */
+export function formatOrientationDateTimeRange(
+  adDate: string | null | undefined,
+  startTime24: string | null | undefined,
+  endTime24?: string | null | undefined
+): string {
+  const dateStr = (adDate || '').trim();
+  const bsDate = dateStr ? formatBsDate(dateStr, { includeWeekday: true, fallback: dateStr }) : '';
+  const start12 = format24hTimeTo12h(startTime24 || '');
+  const end12 = format24hTimeTo12h(endTime24 || '');
+
+  const timeRange = start12 && end12 ? `${start12} – ${end12}` : start12;
+  if (bsDate && timeRange) return `${bsDate}, ${timeRange}`;
+  if (bsDate) return bsDate;
+  if (timeRange) return timeRange;
+  return 'Confirmed via GyanHub';
+}

@@ -6,11 +6,18 @@ import {
   formatBsDate,
   format24hTimeTo12h,
   formatBsDateTime,
+  formatOrientationDateTimeRange,
   bsPartsToAdIsoDate,
   bsDateAnd12hTimeToUtcIso,
   dateToBsParts,
   getDaysInBsMonth,
 } from '../lib/email/nepali-date.ts';
+import {
+  buildGoogleCalendarUrl,
+  buildIcsCalendarUrl,
+  sanitizeOrientationUrl,
+} from '../lib/email/google-calendar.ts';
+import { DEFAULT_TEMPLATE_BY_SLUG } from '../lib/email/default-templates.ts';
 
 test('Nepali calendar (Bikram Sambat) conversions and English/Nepali formatting are accurate', () => {
   // 2026-12-24 AD is Poush 9, 2083 (Thursday)
@@ -93,4 +100,62 @@ test('BookingsEmailModal exposes exactly 3 templates, editable content, and Sche
   assert.ok(src.includes('Schedule for Later'));
   assert.ok(src.includes('NepaliDatePicker'));
   assert.ok(src.includes('Time12hPicker'));
+  assert.ok(src.includes('orientationEndTime'));
+  assert.ok(src.includes('courseNameOverride'));
+});
+
+test('Google Calendar URL generator encodes Asia/Kathmandu start/end times, course/batch, Meet link, and instructions', () => {
+  const adDate = bsPartsToAdIsoDate(2083, 9, 12); // Poush 12, 2083 -> 2026-12-27
+  assert.equal(adDate, '2026-12-27');
+
+  const gcal = buildGoogleCalendarUrl({
+    courseName: 'Procurement & E-Bidding',
+    batchName: 'Batch 12',
+    adDate,
+    startTime24: '19:00',
+    endTime24: '20:30',
+    joinUrl: 'https://meet.google.com/abc-defg-hij',
+    instructions: 'Join 10 minutes early with notebook.',
+  });
+  const u = new URL(gcal);
+  assert.equal(u.origin, 'https://calendar.google.com');
+  assert.equal(u.searchParams.get('action'), 'TEMPLATE');
+  assert.equal(u.searchParams.get('ctz'), 'Asia/Kathmandu');
+  assert.equal(u.searchParams.get('dates'), '20261227T190000/20261227T203000');
+  assert.equal(u.searchParams.get('location'), 'https://meet.google.com/abc-defg-hij');
+  assert.ok(u.searchParams.get('text')?.includes('Procurement & E-Bidding'));
+  assert.ok(u.searchParams.get('text')?.includes('Batch 12'));
+  assert.ok(u.searchParams.get('details')?.includes('https://meet.google.com/abc-defg-hij'));
+  assert.ok(u.searchParams.get('details')?.includes('Join 10 minutes early'));
+
+  // Secondary .ics fallback preserves exact 90-minute duration
+  const ics = buildIcsCalendarUrl('https://www.gyanhub.com.np', {
+    courseName: 'Procurement & E-Bidding',
+    batchName: 'Batch 12',
+    adDate,
+    startTime24: '19:00',
+    endTime24: '20:30',
+    joinUrl: 'https://meet.google.com/abc-defg-hij',
+  });
+  assert.ok(ics.includes('/api/email/calendar?'));
+  assert.ok(ics.includes('duration=90'));
+
+  // Orientation time range in Nepali BS + AM/PM
+  assert.equal(
+    formatOrientationDateTimeRange(adDate, '19:00', '20:30'),
+    'Poush 12, 2083 (Sunday), 7:00 PM – 8:30 PM'
+  );
+
+  // URL sanitization rejects unsafe protocols
+  assert.equal(sanitizeOrientationUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeOrientationUrl('https://meet.google.com/abc-defg-hij'), 'https://meet.google.com/abc-defg-hij');
+
+  // Orientation template includes both Join Orientation and Add to Google Calendar buttons + .ics fallback
+  const tpl = DEFAULT_TEMPLATE_BY_SLUG.get('m1_orientation_reminder');
+  assert.ok(tpl);
+  assert.ok(tpl.html_template.includes('Join Orientation'));
+  assert.ok(tpl.html_template.includes('{{join_orientation_url}}'));
+  assert.ok(tpl.html_template.includes('Add to Google Calendar'));
+  assert.ok(tpl.html_template.includes('{{google_calendar_url}}'));
+  assert.ok(tpl.html_template.includes('Download .ics calendar file'));
 });

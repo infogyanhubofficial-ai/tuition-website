@@ -187,6 +187,13 @@ export default function EmailManagementClient() {
   const [campSubjectOverride, setCampSubjectOverride] = useState('');
   const [campScheduleKtm, setCampScheduleKtm] = useState('');
   const [campPreview, setCampPreview] = useState<any>(null);
+  const [campOrientCourse, setCampOrientCourse] = useState('');
+  const [campOrientBatch, setCampOrientBatch] = useState('');
+  const [campOrientDate, setCampOrientDate] = useState('');
+  const [campOrientStart, setCampOrientStart] = useState('19:00');
+  const [campOrientEnd, setCampOrientEnd] = useState('20:00');
+  const [campOrientLink, setCampOrientLink] = useState('');
+  const [campOrientInstr, setCampOrientInstr] = useState('');
 
   // Deliveries state
   const [jobs, setJobs] = useState<any[]>([]);
@@ -1197,6 +1204,71 @@ export default function EmailManagementClient() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono"
                 />
               </div>
+
+              {campSlug === 'm1_orientation_reminder' && (
+                <div className="sm:col-span-2 p-4 rounded-xl bg-blue-50/60 border border-blue-200 space-y-3">
+                  <div className="font-bold text-[#0D2350]">
+                    Orientation Event &amp; Google Calendar Settings
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Course Name</label>
+                      <input
+                        value={campOrientCourse}
+                        onChange={(e) => setCampOrientCourse(e.target.value)}
+                        placeholder={campCourseFilter || 'e.g. Civil Engineering License Preparation'}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-1.5 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Batch Label</label>
+                      <input
+                        value={campOrientBatch}
+                        onChange={(e) => setCampOrientBatch(e.target.value)}
+                        placeholder="e.g. Batch 12"
+                        className="w-full rounded-lg border border-slate-300 px-3 py-1.5 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Orientation Date (Nepali BS)</label>
+                      <NepaliDatePicker
+                        value={campOrientDate}
+                        onChange={setCampOrientDate}
+                        placeholder="Select Nepali date"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block font-medium text-slate-700 mb-1">Start Time</label>
+                        <Time12hPicker value={campOrientStart} onChange={setCampOrientStart} className="w-full" />
+                      </div>
+                      <div>
+                        <label className="block font-medium text-slate-700 mb-1">End Time</label>
+                        <Time12hPicker value={campOrientEnd} onChange={setCampOrientEnd} className="w-full" />
+                      </div>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block font-medium text-slate-700 mb-1">Google Meet / Orientation Joining Link</label>
+                      <input
+                        value={campOrientLink}
+                        onChange={(e) => setCampOrientLink(e.target.value)}
+                        placeholder="https://meet.google.com/xxx-xxxx-xxx"
+                        className="w-full rounded-lg border border-slate-300 px-3 py-1.5 bg-white"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block font-medium text-slate-700 mb-1">Additional Instructions</label>
+                      <textarea
+                        rows={2}
+                        value={campOrientInstr}
+                        onChange={(e) => setCampOrientInstr(e.target.value)}
+                        placeholder="Optional joining instructions..."
+                        className="w-full rounded-lg border border-slate-300 px-3 py-1.5 bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -1258,6 +1330,18 @@ export default function EmailManagementClient() {
                     action: 'launch_campaign',
                     name: campName,
                     templateSlug: campSlug,
+                    orientation:
+                      campSlug === 'm1_orientation_reminder'
+                        ? {
+                            courseName: campOrientCourse || campCourseFilter,
+                            batchName: campOrientBatch,
+                            orientationDate: campOrientDate,
+                            startTime: campOrientStart,
+                            endTime: campOrientEnd,
+                            joinUrl: campOrientLink,
+                            instructions: campOrientInstr,
+                          }
+                        : undefined,
                     purpose: campPurpose,
                     matchMode: campMatchMode,
                     includeScopes: inc,

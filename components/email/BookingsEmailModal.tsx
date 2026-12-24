@@ -79,8 +79,10 @@ export default function BookingsEmailModal({
   const [courseFilter, setCourseFilter] = useState<string>('');
 
   // Orientation & batch fields (stored internally as Gregorian YYYY-MM-DD + 24h HH:MM; displayed in BS + 12h AM/PM)
+  const [courseNameOverride, setCourseNameOverride] = useState<string>('');
   const [orientationDate, setOrientationDate] = useState<string>('');
   const [orientationTime, setOrientationTime] = useState<string>('19:00');
+  const [orientationEndTime, setOrientationEndTime] = useState<string>('20:00');
   const [orientationLink, setOrientationLink] = useState<string>('');
   const [venue, setVenue] = useState<string>('GyanHub, Near Eyeplex Mall, New Baneshwor, Kathmandu');
   const [mapLink, setMapLink] = useState<string>('https://maps.app.goo.gl/5ejsLX3YUsPtJjgQ9');
@@ -132,6 +134,7 @@ export default function BookingsEmailModal({
     setShowExcluded(false);
     setScheduleMode('now');
     setCourseFilter(context.courseName || '');
+    setCourseNameOverride(context.courseName || '');
     setStartDate(context.startDate || '');
     setTiming(context.timing || '19:00');
     setBatchLabel(context.batchNo ? `Batch ${context.batchNo}` : '');
@@ -175,8 +178,10 @@ export default function BookingsEmailModal({
         mainMessageOverride,
         extraParagraphs,
         closingOverride,
+        courseNameOverride,
         orientationDate,
         orientationTime,
+        orientationEndTime,
         orientationLink,
         venue,
         mapLink,
@@ -199,8 +204,10 @@ export default function BookingsEmailModal({
       mainMessageOverride,
       extraParagraphs,
       closingOverride,
+      courseNameOverride,
       orientationDate,
       orientationTime,
+      orientationEndTime,
       orientationLink,
       venue,
       mapLink,
@@ -486,24 +493,21 @@ export default function BookingsEmailModal({
                     : 'Batch & Optional Orientation Details'}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-slate-600 mb-1">Course Name (auto-inherited, editable)</label>
+                    <input
+                      value={courseNameOverride}
+                      onChange={(e) => setCourseNameOverride(e.target.value)}
+                      placeholder="e.g. Civil Engineering License Preparation"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
+                    />
+                  </div>
                   <div>
-                    <label className="block text-slate-600 mb-1">Orientation Date (BS)</label>
+                    <label className="block text-slate-600 mb-1">Orientation Date (Nepali BS)</label>
                     <NepaliDatePicker
                       value={orientationDate}
                       onChange={setOrientationDate}
                       placeholder="Select Nepali date"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 mb-1">Orientation Time (AM/PM)</label>
-                    <Time12hPicker value={orientationTime} onChange={setOrientationTime} className="w-full" />
-                  </div>
-                  <div>
-                    <label className="block text-slate-600 mb-1">Class Start Date (BS)</label>
-                    <NepaliDatePicker
-                      value={startDate}
-                      onChange={setStartDate}
-                      placeholder="Select class start date"
                     />
                   </div>
                   <div>
@@ -515,16 +519,37 @@ export default function BookingsEmailModal({
                       className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
                     />
                   </div>
+                  <div>
+                    <label className="block text-slate-600 mb-1">Start Time (AM/PM)</label>
+                    <Time12hPicker value={orientationTime} onChange={setOrientationTime} className="w-full" />
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 mb-1">End Time (AM/PM)</label>
+                    <Time12hPicker value={orientationEndTime} onChange={setOrientationEndTime} className="w-full" />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-slate-600 mb-1">Class Start Date (Nepali BS, optional)</label>
+                    <NepaliDatePicker
+                      value={startDate}
+                      onChange={setStartDate}
+                      placeholder="Select class start date"
+                    />
+                  </div>
                 </div>
                 {context.mode === 'online' ? (
                   <div>
-                    <label className="block text-slate-600 mb-1">Google Meet / Orientation URL</label>
+                    <label className="block text-slate-600 mb-1">Google Meet / Orientation Joining Link</label>
                     <input
                       value={orientationLink}
                       onChange={(e) => setOrientationLink(e.target.value)}
-                      placeholder="https://meet.google.com/..."
+                      placeholder="https://meet.google.com/xxx-xxxx-xxx"
                       className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
                     />
+                    {orientationLink.trim() && !/^https?:\/\/\S+/i.test(orientationLink.trim()) && (
+                      <p className="text-[11px] text-red-600 mt-1">
+                        Enter a valid URL starting with https:// so the Join Orientation and Google Calendar links work.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-2">

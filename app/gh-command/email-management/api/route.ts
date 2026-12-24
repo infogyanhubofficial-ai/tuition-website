@@ -19,7 +19,12 @@ import {
   parsePastedEmails,
   safeCsvCell,
 } from '@/lib/email/normalize';
-import { formatBsDate, format24hTimeTo12h } from '@/lib/email/nepali-date';
+import { formatBsDate, format24hTimeTo12h, formatOrientationDateTimeRange } from '@/lib/email/nepali-date';
+import {
+  buildGoogleCalendarUrl,
+  buildIcsCalendarUrl,
+  sanitizeOrientationUrl,
+} from '@/lib/email/google-calendar';
 import { syncUnsubscribeToBrevo } from '@/lib/email/providers';
 import { getPublicSiteUrl } from '@/lib/email/tokens';
 import { buildShareablePaymentUrl } from '@/lib/email/payment-link';
@@ -890,6 +895,42 @@ export async function POST(req: NextRequest) {
         let enqueued = 0;
         let excluded = resolved.excludedCount;
 
+        // Build dynamic Google Calendar + Join Orientation variables when sending/scheduling M1 Orientation from Email Management
+        const baseSite = getPublicSiteUrl();
+        const extraVars: Record<string, string> = {};
+        if (templateSlug === 'm1_orientation_reminder' && body.orientation && typeof body.orientation === 'object') {
+          const o = body.orientation as Record<string, string>;
+          const oCourse = (o.courseName || String(body.courseFilter || '') || 'GyanHub Course').trim();
+          const oBatch = (o.batchName || 'Assigned Batch').trim();
+          const oDate = (o.orientationDate || '').trim();
+          const oStart = (o.startTime || '19:00').trim();
+          const oEnd = (o.endTime || '20:00').trim();
+          const oJoinRaw = (o.joinUrl || '').trim();
+          if (oJoinRaw && !sanitizeOrientationUrl(oJoinRaw)) {
+            return NextResponse.json({ error: 'Invalid orientation joining URL (must start with https:// or http://).' }, { status: 400 });
+          }
+          const oJoin = sanitizeOrientationUrl(oJoinRaw);
+          const oInstr = (o.instructions || 'Please join 10 minutes early with a stable internet connection.').trim();
+          const calInput = {
+            courseName: oCourse,
+            batchName: oBatch,
+            adDate: oDate,
+            startTime24: oStart,
+            endTime24: oEnd,
+            joinUrl: oJoin,
+            instructions: oInstr,
+          };
+          extraVars.course_name = oCourse;
+          extraVars.batch_name = oBatch;
+          extraVars.mode = o.mode === 'physical' ? 'Physical Class' : 'Live Online';
+          extraVars.orientation_datetime = formatOrientationDateTimeRange(oDate, oStart, oEnd);
+          extraVars.venue_or_link = oJoin || o.venue || 'Google Meet link shared in official batch group';
+          extraVars.arrival_instructions = oInstr;
+          extraVars.join_orientation_url = oJoin || `${baseSite}/dashboard`;
+          extraVars.google_calendar_url = buildGoogleCalendarUrl(calInput);
+          extraVars.calendar_url = buildIcsCalendarUrl(baseSite, calInput);
+        }
+
         for (const r of resolved.eligible) {
           const res = await enqueueEmailJob({
             idempotencyKey: `campaign:${campaign.id}:email:${r.email}`,
@@ -904,6 +945,7 @@ export async function POST(req: NextRequest) {
             overrideText: campaign.text_override,
             variables: {
               ...(typeof body.variables === 'object' && body.variables ? body.variables : {}),
+              ...extraVars,
               student_name: r.name,
             },
           });
@@ -1349,50 +1391,64 @@ export async function POST(req: NextRequest) {
         };
 
         const buildVars = (item: (typeof eligible)[number]) => {
+          const effectiveCourseName = (ov.courseNameOverride || '').trim() || item.order.order_name || 'GyanHub Course';
           const orientDateIso = ov.orientationDate || '';
-          const orientDateBs = orientDateIso ? formatBsDate(orientDateIso, { fallback: orientDateIso }) : '';
-          const orientTime12 = format24hTimeTo12h(ov.orientationTime || '');
-          const orientLabel =
-            orientDateBs && orientTime12
-              ? `${orientDateBs}, ${orientTime12}`
-              : orientDateBs || 'Confirmed via GyanHub';
-          const calStart =
-            orientDateIso && ov.orientationTime
-              ? `${orientDateIso}T${ov.orientationTime}`
-              : `${item.startDateIso || '2026-12-28'}T19:00`;
-          const calLoc = mode === 'online' ? ov.orientationLink || 'Online' : item.venue;
-          const calUrl = `${base}/api/email/calendar?title=${encodeURIComponent(`GyanHub Orientation - ${item.order.order_name || 'Course'}`)}&start=${encodeURIComponent(calStart)}&location=${encodeURIComponent(calLoc)}`;
+          const orientStartTime = ov.orientationTime || '19:00';
+          const orientEndTime = ov.orientationEndTime || '20:00';
+          const orientLabel = formatOrientationDateTimeRange(orientDateIso, orientStartTime, orientEndTime);
+          const safeJoinUrl = sanitizeOrientationUrl(ov.orientationLink);
+          const safeMapUrl = sanitizeOrientationUrl(ov.mapLink);
+          const effectiveInstructions =
+            ov.instructions ||
+            (mode === 'online'
+              ? 'Please join 10 minutes early with a stable internet connection.'
+              : 'Please arrive 15 minutes early at GyanHub New Baneshwor.');
+
+          const calInput = {
+            courseName: effectiveCourseName,
+            batchName: item.batchLabel,
+            adDate: orientDateIso || item.startDateIso || '2026-12-28',
+            startTime24: orientStartTime,
+            endTime24: orientEndTime,
+            joinUrl: mode === 'online' ? safeJoinUrl : safeMapUrl,
+            venue: mode === 'physical' ? item.venue : undefined,
+            instructions: effectiveInstructions,
+          };
+          const googleCalUrl = buildGoogleCalendarUrl(calInput);
+          const icsCalUrl = buildIcsCalendarUrl(base, calInput);
+          const joinBtnUrl =
+            mode === 'online'
+              ? safeJoinUrl || `${base}/dashboard`
+              : safeMapUrl || `${base}/company/contact`;
 
           return {
             student_name: item.order.full_name || 'Student',
-            course_name: item.order.order_name || 'GyanHub Course',
+            course_name: effectiveCourseName,
             batch_name: item.batchLabel,
             mode: mode === 'physical' ? 'Physical Class' : 'Live Online',
             start_date: item.startDate,
             orientation_datetime: orientLabel,
             venue_or_link:
               mode === 'online'
-                ? ov.orientationLink || 'Google Meet link shared in official batch group'
-                : `${item.venue}${ov.mapLink ? ` (${ov.mapLink})` : ''}`,
-            arrival_instructions:
-              ov.instructions ||
-              (mode === 'online'
-                ? 'Please join 10 minutes early with a stable internet connection.'
-                : 'Please arrive 15 minutes early at GyanHub New Baneshwor.'),
-            calendar_url: calUrl,
+                ? safeJoinUrl || 'Google Meet link shared in official batch group'
+                : `${item.venue}${safeMapUrl ? ` (${safeMapUrl})` : ''}`,
+            arrival_instructions: effectiveInstructions,
+            join_orientation_url: joinBtnUrl,
+            google_calendar_url: googleCalUrl,
+            calendar_url: icsCalUrl,
             notice_body:
               ov.noticeBody ||
-              `${ov.updateTitle ? `${ov.updateTitle}: ` : ''}${ov.revisedDate ? `Revised schedule: ${formatBsDate(ov.revisedDate)} ${format24hTimeTo12h(ov.revisedTime || '')}. ` : ''}${ov.orientationLink ? `Meeting link: ${ov.orientationLink}. ` : ''}${ov.instructions || ''}`.trim() ||
+              `${ov.updateTitle ? `${ov.updateTitle}: ` : ''}${ov.revisedDate ? `Revised schedule: ${formatBsDate(ov.revisedDate)} ${format24hTimeTo12h(ov.revisedTime || '')}. ` : ''}${safeJoinUrl ? `Meeting link: ${safeJoinUrl}. ` : ''}${ov.instructions || ''}`.trim() ||
               'Please review the updated class schedule with GyanHub support.',
             agreed_amount: formatNpr(item.locked),
             received_amount: formatNpr(item.paid),
             outstanding_amount: formatNpr(item.remaining),
             payment_instruction:
               ov.instructions || 'Please complete your remaining balance using the secure button below.',
-            orientation_line_html: orientDateBs
+            orientation_line_html: orientDateIso
               ? `<tr><td style="padding:4px 0;color:#5B6472;">Orientation</td><td style="padding:4px 0;font-weight:600;color:#111827;">${orientLabel}</td></tr>`
               : '',
-            orientation_line_text: orientDateBs ? `- Orientation: ${orientLabel}\n` : '',
+            orientation_line_text: orientDateIso ? `- Orientation: ${orientLabel}\n` : '',
             activity_record_url: `${base}/customer-record/${item.order.id}`,
             pay_remaining_url:
               item.order.id && item.order.id !== 'sample'
