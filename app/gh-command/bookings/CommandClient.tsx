@@ -2003,42 +2003,16 @@ Confirm only after checking the actual payment records.`
                   mode: "online",
                   courseName: selectedCourse.title,
                   batchNo: selectedBatch === "unassigned" ? undefined : String(selectedBatch),
-                  defaultTemplate: "m1_orientation_reminder",
+                  bookingStatus: confirmedFilter === "confirmed_due" || confirmedFilter === "fully_paid" ? "confirmed" : confirmedFilter === "pending" ? "pending" : "all",
+                  paymentStatus: confirmedFilter === "fully_paid" ? "fully_paid" : confirmedFilter === "confirmed_due" ? "outstanding" : "all",
+                  searchQuery: searchQuery.trim() || undefined,
+                  defaultTemplate: "m2_payment_reminder",
                 })
               }
-              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#F26B1D] text-white px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#d95a12] transition-colors whitespace-nowrap"
+              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#F26B1D] text-white px-4 py-2 rounded-lg text-xs font-bold hover:bg-[#d95a12] transition-colors whitespace-nowrap"
             >
               <Mail size={14} aria-hidden="true" />
               <span>Send Email</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const eligibleIds = courseEnrollments
-                  .filter((e) => e.order_id && !e.duplicateInvoice && Number(e.remaining_amount) > 0 && !(e.pending_amount > 0))
-                  .map((e) => e.order_id as string);
-                if (eligibleIds.length === 0) {
-                  alert("No eligible outstanding online admissions in current filter.");
-                  return;
-                }
-                if (!confirm(`Queue payment reminder emails for ${eligibleIds.length} eligible outstanding online admission(s)?`)) return;
-                try {
-                  const r = await fetch("/gh-command/email-management/api", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action: "send_payment_reminders", orderIds: eligibleIds }),
-                  });
-                  const d = await r.json();
-                  if (!r.ok) throw new Error(d.error || "Bulk reminder failed");
-                  alert(`Queued ${d.queued} reminder(s), skipped ${d.skipped?.length ?? 0}.`);
-                } catch (err: unknown) {
-                  alert(err instanceof Error ? err.message : "Bulk reminder failed");
-                }
-              }}
-              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#FEFCE8] text-[#854D0E] border border-[#FDE047] px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#FEF08A] transition-colors whitespace-nowrap"
-            >
-              <Mail size={14} aria-hidden="true" />
-              <span>Bulk Remind Due</span>
             </button>
             <button
               type="button"
@@ -3731,42 +3705,16 @@ Confirm only after checking the actual payment records.`
                   mode: "physical",
                   courseName: selectedCourse.title,
                   batchNo: selectedBatch === "unassigned" ? undefined : String(selectedBatch),
-                  defaultTemplate: "m1_orientation_reminder",
+                  bookingStatus: confirmedFilter === "confirmed_due" || confirmedFilter === "fully_paid" ? "confirmed" : confirmedFilter === "pending" ? "pending" : "all",
+                  paymentStatus: confirmedFilter === "fully_paid" ? "fully_paid" : confirmedFilter === "confirmed_due" ? "outstanding" : "all",
+                  searchQuery: searchQuery.trim() || undefined,
+                  defaultTemplate: "m2_payment_reminder",
                 })
               }
-              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#F26B1D] text-white px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#d95a12] transition-colors whitespace-nowrap"
+              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#F26B1D] text-white px-4 py-2 rounded-lg text-xs font-bold hover:bg-[#d95a12] transition-colors whitespace-nowrap"
             >
               <Mail size={14} aria-hidden="true" />
               <span>Send Email</span>
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const eligibleIds = filteredLeads
-                  .filter((l) => l.order_id && !l.duplicateInvoice && Number(l.remaining_amount ?? 0) > 0 && !(Number(l.pending_amount ?? 0) > 0))
-                  .map((l) => l.order_id as string);
-                if (eligibleIds.length === 0) {
-                  alert("No eligible outstanding physical admissions in current filter.");
-                  return;
-                }
-                if (!confirm(`Queue payment reminder emails for ${eligibleIds.length} eligible outstanding physical admission(s)?`)) return;
-                try {
-                  const r = await fetch("/gh-command/email-management/api", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action: "send_payment_reminders", orderIds: eligibleIds }),
-                  });
-                  const d = await r.json();
-                  if (!r.ok) throw new Error(d.error || "Bulk reminder failed");
-                  alert(`Queued ${d.queued} reminder(s), skipped ${d.skipped?.length ?? 0}.`);
-                } catch (err: unknown) {
-                  alert(err instanceof Error ? err.message : "Bulk reminder failed");
-                }
-              }}
-              className="min-h-[44px] flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 bg-[#FEFCE8] text-[#854D0E] border border-[#FDE047] px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-[#FEF08A] transition-colors whitespace-nowrap"
-            >
-              <Mail size={14} aria-hidden="true" />
-              <span>Bulk Remind Due</span>
             </button>
             <button
               type="button"

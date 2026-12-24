@@ -4,6 +4,7 @@ import { upsertContactWithSource } from './contacts';
 import { enqueueEmailJob, getEmailSettings } from './engine';
 import { formatNpr } from './normalize';
 import { getPublicSiteUrl } from './tokens';
+import { buildShareablePaymentUrl } from './payment-link';
 
 async function isRuleActive(ruleKey: string): Promise<boolean> {
   try {
@@ -145,7 +146,7 @@ export async function emitAdmissionMilestoneEmail(orderId: string): Promise<void
 
     const base = getPublicSiteUrl();
     const recordUrl = `${base}/customer-record/${order.id}`;
-    const payUrl = `${base}/order?order_id=${order.id}&payment_mode=remaining`;
+    const payUrl = buildShareablePaymentUrl(order.id);
 
     // Evaluate A2 (Fully Enrolled) FIRST — never send both A1 and A2 on initial full payment!
     if (remaining === 0 && paid > 0 && order.status === 'verified') {

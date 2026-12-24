@@ -141,6 +141,22 @@ function RecordView({
       setNotice("Copy the link from your browser’s address bar.");
     }
   }
+  async function copyPayLink() {
+    if (!order) return;
+    try {
+      const res = await fetch("/api/pay-remaining/link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: order.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.url) throw new Error(data.error || "Unable to create payment link.");
+      await navigator.clipboard.writeText(data.url);
+      setNotice("Shareable payment link copied! Anyone with this link can pay the remaining balance without logging in.");
+    } catch {
+      setNotice("Unable to copy shareable payment link right now.");
+    }
+  }
   return (
     <div className="ar">
       <nav aria-label="Activity Record actions">
@@ -169,6 +185,16 @@ function RecordView({
           <a href={"/order?order_id=" + encodeURIComponent(order.id) + "&payment_mode=remaining"}>
             Pay Remaining Amount
           </a>
+          <button type="button" onClick={copyPayLink}>
+            Share Payment Link
+          </button>
+        </div>
+      ) : login && order.remaining_amount > 0 && !(order.pending_amount > 0) ? (
+        <div className="ar-payment">
+          <span>Outstanding balance <strong>{npr(order.remaining_amount)}</strong></span>
+          <button type="button" onClick={copyPayLink}>
+            Copy Shareable Payment Link
+          </button>
         </div>
       ) : !login && order.paymentAction === "contact" ? (
         <p role="status">Please contact GyanHub Administration to correct your booking details before paying.</p>

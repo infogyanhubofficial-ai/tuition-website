@@ -27,16 +27,28 @@ export interface AudienceDefinition {
   includeScopes: AudienceScopeRule[];
   excludeScopes?: AudienceScopeRule[];
   manualEmails?: string[];
+  excludedEmails?: string[];
+  audienceType?: 'dynamic' | 'fixed';
+  fixedEmails?: string[];
+  description?: string;
 }
 
 export interface ResolvedRecipient {
   contactId: string | null;
   email: string;
   name: string;
+  courses: string[];
+  batches: string[];
+  sources: string[];
+  marketingStatus: string;
+  eligible: boolean;
+  exclusionReason?: string;
 }
 
 export interface AudienceResolutionResult {
   eligible: ResolvedRecipient[];
+  excluded: ResolvedRecipient[];
+  totalMatched: number;
   excludedCount: number;
   exclusions: Record<string, number>;
 }
@@ -105,6 +117,14 @@ export async function resolveAudience(def: AudienceDefinition): Promise<Audience
 
   const contactByEmail = new Map(contacts.map((c) => [c.email_normalized, c]));
   const emailByContactId = new Map(contacts.map((c) => [c.id, c.email_normalized]));
+  const metaByContactId = new Map<string, { courses: Set<string>; batches: Set<string>; sources: Set<string> }>();
+  for (const src of sources) {
+    const m = metaByContactId.get(src.contact_id) || { courses: new Set(), batches: new Set(), sources: new Set() };
+    m.sources.add(src.source_type);
+    if (src.course_ref) m.courses.add(src.course_ref);
+    if (src.batch_ref) m.batches.add(src.batch_ref);
+    metaByContactId.set(src.contact_id, m);
+  }
 
   // Lazy-load orders/enrollments/leads only if needed by any scope
   const allScopes = [...(def.includeScopes || []), ...(def.excludeScopes || [])];
@@ -254,7 +274,10 @@ export async function resolveAudience(def: AudienceDefinition): Promise<Audience
     return s;
   };
 
-  const includeSets = (def.includeScopes || []).map(evalScope);
+  const includeSets =
+    def.audienceType === 'fixed' && Array.isArray(def.fixedEmails) && def.fixedEmails.length > 0
+      ? [new Set(def.fixedEmails.map((e) => classifyEmail(e).normalized).filter(Boolean))]
+      : (def.includeScopes || []).map(evalScope);
   const excludeSets = (def.excludeScopes || []).map(evalScope);
   const combined = combineScopeEmailSets(includeSets, excludeSets, def.matchMode || 'union');
 
@@ -264,47 +287,68 @@ export async function resolveAudience(def: AudienceDefinition): Promise<Audience
     if (c.validity === 'valid') combined.add(c.normalized);
   }
 
+  const manuallyExcluded = new Set((def.excludedEmails || []).map((e) => classifyEmail(e).normalized).filter(Boolean));
+
   const eligible: ResolvedRecipient[] = [];
+  const excluded: ResolvedRecipient[] = [];
   const exclusions: Record<string, number> = {
     globally_suppressed: 0,
     no_marketing_consent: 0,
     invalid_or_placeholder: 0,
+    manually_excluded: 0,
   };
 
   for (const email of combined) {
     const rec = contactByEmail.get(email);
+    const meta = rec ? metaByContactId.get(rec.id) : undefined;
+    const baseRow: Omit<ResolvedRecipient, 'eligible' | 'exclusionReason'> = {
+      contactId: rec?.id || null,
+      email,
+      name: rec?.display_name || 'Student',
+      courses: meta ? Array.from(meta.courses).slice(0, 4) : [],
+      batches: meta ? Array.from(meta.batches).slice(0, 3) : [],
+      sources: meta ? Array.from(meta.sources) : ['manual'],
+      marketingStatus: rec?.marketing_status || 'unknown',
+    };
+
+    if (manuallyExcluded.has(email)) {
+      exclusions.manually_excluded++;
+      excluded.push({ ...baseRow, eligible: false, exclusionReason: 'Excluded by Registrar' });
+      continue;
+    }
+
     if (rec) {
       if (rec.validity_status !== 'valid') {
         exclusions.invalid_or_placeholder++;
+        excluded.push({ ...baseRow, eligible: false, exclusionReason: 'Invalid / placeholder address' });
         continue;
       }
       if (rec.global_suppressed) {
         exclusions.globally_suppressed++;
+        excluded.push({ ...baseRow, eligible: false, exclusionReason: 'Globally suppressed (bounce/complaint)' });
         continue;
       }
-      // HARD GUARD: Selecting any scope (even all_eligible_service) NEVER bypasses marketing consent!
       if (def.purpose === 'marketing' && rec.marketing_status !== 'subscribed') {
         exclusions.no_marketing_consent++;
+        excluded.push({ ...baseRow, eligible: false, exclusionReason: 'No marketing consent' });
         continue;
       }
-      eligible.push({
-        contactId: rec.id,
-        email,
-        name: rec.display_name || 'Student',
-      });
+      eligible.push({ ...baseRow, eligible: true });
     } else {
-      // Manual email not yet in email_contacts: allowed for transactional only, blocked for marketing without consent!
       if (def.purpose === 'marketing') {
         exclusions.no_marketing_consent++;
+        excluded.push({ ...baseRow, eligible: false, exclusionReason: 'No marketing consent' });
         continue;
       }
-      eligible.push({ contactId: null, email, name: 'Student' });
+      eligible.push({ ...baseRow, eligible: true });
     }
   }
 
   return {
     eligible,
-    excludedCount: Object.values(exclusions).reduce((a, b) => a + b, 0),
+    excluded,
+    totalMatched: combined.size,
+    excludedCount: excluded.length,
     exclusions,
   };
 }

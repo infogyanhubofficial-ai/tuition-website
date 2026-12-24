@@ -21,6 +21,7 @@ import {
 } from '@/lib/email/normalize';
 import { syncUnsubscribeToBrevo } from '@/lib/email/providers';
 import { getPublicSiteUrl } from '@/lib/email/tokens';
+import { buildShareablePaymentUrl } from '@/lib/email/payment-link';
 import { renderBrandedEmail } from '@/lib/email/design-system';
 import { DEFAULT_EMAIL_TEMPLATES, DEFAULT_TEMPLATE_BY_SLUG } from '@/lib/email/default-templates';
 import { resolveAudience, type AudienceDefinition } from '@/lib/email/audiences';
@@ -572,14 +573,35 @@ export async function POST(req: NextRequest) {
           includeScopes: Array.isArray(body.includeScopes) ? body.includeScopes : [],
           excludeScopes: Array.isArray(body.excludeScopes) ? body.excludeScopes : [],
           manualEmails: Array.isArray(body.manualEmails) ? body.manualEmails : [],
+          excludedEmails: Array.isArray(body.excludedEmails) ? body.excludedEmails : [],
+          audienceType: body.audienceType === 'fixed' ? 'fixed' : 'dynamic',
+          fixedEmails: Array.isArray(body.fixedEmails) ? body.fixedEmails : [],
         };
         const resolved = await resolveAudience(def);
+        const search = String(body.search || '').trim().toLowerCase();
+        const page = Math.max(1, Number(body.page || 1));
+        const pageSize = Math.min(100, Math.max(10, Number(body.pageSize || 25)));
+
+        const allRows = [...resolved.eligible, ...resolved.excluded].filter((r) => {
+          if (!search) return true;
+          return (
+            r.email.includes(search) ||
+            r.name.toLowerCase().includes(search) ||
+            r.courses.some((c) => c.toLowerCase().includes(search))
+          );
+        });
+
         return NextResponse.json(
           {
             ok: true,
+            totalMatched: resolved.totalMatched,
             eligibleCount: resolved.eligible.length,
             excludedCount: resolved.excludedCount,
             exclusions: resolved.exclusions,
+            rows: allRows.slice((page - 1) * pageSize, page * pageSize),
+            totalFilteredRows: allRows.length,
+            page,
+            pageSize,
           },
           { headers: NO_STORE }
         );
@@ -588,14 +610,23 @@ export async function POST(req: NextRequest) {
       case 'save_audience': {
         const name = String(body.name || '').trim();
         if (!name) return NextResponse.json({ error: 'Audience name is required' }, { status: 400 });
+        const audienceType = body.audienceType === 'fixed' ? 'fixed' : 'dynamic';
         const def: AudienceDefinition = {
           purpose: body.purpose === 'transactional' ? 'transactional' : 'marketing',
           matchMode: body.matchMode === 'intersection' ? 'intersection' : 'union',
           includeScopes: Array.isArray(body.includeScopes) ? body.includeScopes : [],
           excludeScopes: Array.isArray(body.excludeScopes) ? body.excludeScopes : [],
           manualEmails: Array.isArray(body.manualEmails) ? body.manualEmails : [],
+          excludedEmails: Array.isArray(body.excludedEmails) ? body.excludedEmails : [],
+          audienceType,
+          description: body.description ? String(body.description).slice(0, 240) : undefined,
         };
         const resolved = await resolveAudience(def);
+        const storedFilters = {
+          ...def,
+          isSavedAudience: true,
+          fixedEmails: audienceType === 'fixed' ? resolved.eligible.map((r) => r.email) : [],
+        };
         const { data: saved, error } = await db
           .from('email_campaigns')
           .insert({
@@ -603,7 +634,7 @@ export async function POST(req: NextRequest) {
             template_slug: 'saved_audience',
             category: def.purpose === 'marketing' ? 'manual_marketing' : 'manual_service',
             sender_type: def.purpose,
-            filters: { ...def, isSavedAudience: true },
+            filters: storedFilters,
             status: 'draft',
             total_recipients: resolved.eligible.length,
             excluded_count: resolved.excludedCount,
@@ -614,6 +645,25 @@ export async function POST(req: NextRequest) {
           .single();
         if (error) throw error;
         return NextResponse.json({ ok: true, audience: saved }, { headers: NO_STORE });
+      }
+
+      case 'reschedule_campaign': {
+        const campaignId = String(body.campaignId || '');
+        const utcIso = kathmanduLocalToUtcIso(String(body.scheduledKathmandu || ''));
+        if (!campaignId || !utcIso) {
+          return NextResponse.json({ error: 'Valid campaign ID and Nepal time schedule are required' }, { status: 400 });
+        }
+        await db
+          .from('email_campaigns')
+          .update({ scheduled_for: utcIso, status: 'scheduled', updated_at: new Date().toISOString() })
+          .eq('id', campaignId)
+          .in('status', ['draft', 'scheduled', 'paused']);
+        await db
+          .from('email_jobs')
+          .update({ scheduled_at: utcIso, next_attempt_at: utcIso, updated_at: new Date().toISOString() })
+          .eq('campaign_id', campaignId)
+          .eq('status', 'queued');
+        return NextResponse.json({ ok: true, scheduled_for: utcIso }, { headers: NO_STORE });
       }
 
       case 'delete_audience': {
@@ -838,7 +888,7 @@ export async function POST(req: NextRequest) {
               received_amount: formatNpr(paid),
               outstanding_amount: formatNpr(remaining),
               activity_record_url: `${base}/customer-record/${o.id}`,
-              pay_remaining_url: `${base}/order?order_id=${o.id}&payment_mode=remaining`,
+              pay_remaining_url: buildShareablePaymentUrl(o.id),
             },
           });
 
@@ -1119,7 +1169,9 @@ export async function POST(req: NextRequest) {
               : '',
             orientation_line_text: orientDate ? `- Orientation: ${orientLabel}\n` : '',
             activity_record_url: `${base}/customer-record/${item.order.id}`,
-            pay_remaining_url: `${base}/order?order_id=${item.order.id}&payment_mode=remaining`,
+            pay_remaining_url: item.order.id && item.order.id !== 'sample'
+              ? buildShareablePaymentUrl(item.order.id)
+              : `${base}/order`,
           };
         };
 

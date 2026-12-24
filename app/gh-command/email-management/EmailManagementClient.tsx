@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import AudienceWizard from '@/components/email/AudienceWizard';
 import {
   Mail,
   Users,
@@ -10,17 +11,24 @@ import {
   Send,
   Clock,
   History,
-  ShieldOff,
   Settings,
   RefreshCw,
   Download,
   ExternalLink,
   CheckCircle2,
   AlertTriangle,
-  ArrowLeft,
   Play,
   Pause,
   XCircle,
+  Wallet,
+  ShoppingCart,
+  Layers,
+  CalendarDays,
+  Award,
+  Star,
+  Menu,
+  X,
+  Plus,
 } from 'lucide-react';
 
 type TabKey =
@@ -104,21 +112,34 @@ interface OverviewData {
   }>;
 }
 
+const REGISTRAR_NAV = [
+  { label: 'ERP & Accounts', href: '/gh-command', icon: <Wallet size={16} /> },
+  { label: 'Orders', href: '/gh-command/orders', icon: <ShoppingCart size={16} /> },
+  { label: 'Batch Management', href: '/gh-command/batches', icon: <Layers size={16} /> },
+  { label: 'Bookings & Leads', href: '/gh-command/bookings', icon: <CalendarDays size={16} /> },
+  { label: 'Certificates', href: '/gh-command/certificate', icon: <Award size={16} /> },
+  { label: 'Reviews', href: '/gh-command/review', icon: <Star size={16} /> },
+  { label: 'VAT', href: '/gh-command/tax', icon: <FileText size={16} /> },
+  { label: 'CRM', href: '/gh-command/crm', icon: <Users size={16} /> },
+  { label: 'Email Management', href: '/gh-command/email-management', icon: <Mail size={16} />, active: true },
+];
+
 const TABS: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
-  { key: 'overview', label: 'Overview', icon: <Mail size={15} /> },
-  { key: 'contacts', label: 'Contacts', icon: <Users size={15} /> },
-  { key: 'audiences', label: 'Audiences', icon: <Users size={15} /> },
-  { key: 'templates', label: 'Templates', icon: <FileText size={15} /> },
-  { key: 'automations', label: 'Automations', icon: <Zap size={15} /> },
-  { key: 'campaigns', label: 'Compose & Campaigns', icon: <Send size={15} /> },
-  { key: 'scheduled', label: 'Scheduled', icon: <Clock size={15} /> },
-  { key: 'deliveries', label: 'Delivery History', icon: <History size={15} /> },
-  { key: 'suppressed', label: 'Suppressed', icon: <ShieldOff size={15} /> },
-  { key: 'settings', label: 'Settings', icon: <Settings size={15} /> },
+  { key: 'overview', label: 'Overview', icon: <Mail size={14} /> },
+  { key: 'contacts', label: 'Contacts', icon: <Users size={14} /> },
+  { key: 'audiences', label: 'Audiences', icon: <Users size={14} /> },
+  { key: 'campaigns', label: 'Compose & Campaigns', icon: <Send size={14} /> },
+  { key: 'scheduled', label: 'Scheduled Emails', icon: <Clock size={14} /> },
+  { key: 'templates', label: 'Templates', icon: <FileText size={14} /> },
+  { key: 'automations', label: 'Automations', icon: <Zap size={14} /> },
+  { key: 'deliveries', label: 'Email History', icon: <History size={14} /> },
+  { key: 'settings', label: 'Settings', icon: <Settings size={14} /> },
 ];
 
 export default function EmailManagementClient() {
   const [tab, setTab] = useState<TabKey>('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [campStatusTab, setCampStatusTab] = useState<string>('all');
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -325,23 +346,65 @@ export default function EmailManagementClient() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-[#F7F9FC] text-[#111827] flex">
+      {/* Shared Registrar Left Sidebar (Desktop + Mobile Drawer) */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-40 bg-slate-900/50 lg:hidden" onClick={() => setSidebarOpen(false)} />
+      )}
+      <aside
+        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-60 bg-[#12326B] text-white flex flex-col shrink-0 transition-transform ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        <div className="px-4 py-4 border-b border-white/10 flex items-center justify-between">
+          <Link href="/gh-command" className="flex items-center gap-2.5">
+            <img src="/logo.png" alt="GyanHub" className="w-8 h-8 rounded-lg bg-white p-0.5 object-contain" />
+            <div>
+              <div className="text-sm font-extrabold leading-tight">GyanHub ERP</div>
+              <div className="text-[10px] text-blue-200">Registrar Command</div>
+            </div>
+          </Link>
+          <button type="button" onClick={() => setSidebarOpen(false)} className="lg:hidden p-1 text-blue-200">
+            <X size={18} />
+          </button>
+        </div>
+        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+          {REGISTRAR_NAV.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                item.active
+                  ? 'bg-[#F26B1D] text-white shadow-sm'
+                  : 'text-blue-100 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </Link>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="flex-1 min-w-0 flex flex-col">
       {/* Top Bar */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
+      <header className="bg-white border-b border-[#DCE3ED] sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Link
-              href="/gh-command"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50"
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700"
+              aria-label="Open menu"
             >
-              <ArrowLeft size={14} /> ERP Home
-            </Link>
+              <Menu size={18} />
+            </button>
             <div>
-              <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <Mail size={18} className="text-blue-600" /> Email Management
+              <h1 className="text-lg font-bold text-[#12326B] flex items-center gap-2">
+                <Mail size={18} className="text-[#F26B1D]" /> Email Management
               </h1>
-              <p className="text-xs text-slate-500">
-                Centralized Supabase contacts, consent, Resend (admin@) &amp; Brevo (info@)
+              <p className="text-xs text-[#5B6472]">
+                Audiences, campaigns, templates &amp; automated student notifications
               </p>
             </div>
           </div>
@@ -357,9 +420,9 @@ export default function EmailManagementClient() {
               >
                 {overview.settings.global_enabled
                   ? overview.settings.test_mode
-                    ? 'SENDING ON (TEST ALLOWLIST)'
-                    : 'LIVE SENDING ON'
-                  : 'GLOBAL SENDING OFF'}
+                    ? 'TEST ALLOWLIST'
+                    : 'OPERATIONAL'
+                  : 'PAUSED (KILL SWITCH)'}
               </span>
             )}
             <a
@@ -368,7 +431,7 @@ export default function EmailManagementClient() {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
             >
-              Open Official Gmail <ExternalLink size={13} />
+              Gmail Inbox <ExternalLink size={13} />
             </a>
             <button
               type="button"
@@ -380,17 +443,17 @@ export default function EmailManagementClient() {
           </div>
         </div>
 
-        {/* Tab Strip */}
+        {/* Section Tabs */}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto border-t border-slate-100">
           {TABS.map((t) => (
             <button
               key={t.key}
               type="button"
               onClick={() => setTab(t.key)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-colors ${
                 tab === t.key
-                  ? 'border-blue-600 text-blue-700'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
+                  ? 'border-[#F26B1D] text-[#12326B]'
+                  : 'border-transparent text-[#5B6472] hover:text-[#111827]'
               }`}
             >
               {t.icon}
@@ -400,7 +463,7 @@ export default function EmailManagementClient() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         {banner && (
           <div
             className={`p-3.5 rounded-xl border text-sm flex items-center gap-2 ${
@@ -419,6 +482,38 @@ export default function EmailManagementClient() {
         {/* OVERVIEW TAB */}
         {tab === 'overview' && overview && (
           <div className="space-y-6">
+            {/* Primary Quick Actions */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setTab('campaigns')}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F26B1D] text-white text-xs font-bold hover:bg-[#d95a12]"
+              >
+                <Send size={14} /> Compose Email
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('audiences')}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#12326B] text-white text-xs font-bold hover:bg-[#0C2350]"
+              >
+                <Plus size={14} /> Create Audience
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('scheduled')}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-[#DCE3ED] text-[#12326B] text-xs font-semibold hover:bg-[#EEF4FD]"
+              >
+                <Clock size={14} /> Scheduled Emails
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('automations')}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-[#DCE3ED] text-[#12326B] text-xs font-semibold hover:bg-[#EEF4FD]"
+              >
+                <Zap size={14} /> Automations ({overview.rules.filter((r) => r.enabled).length} Active)
+              </button>
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
                 { label: 'Total Unique Contacts', val: overview.metrics.totalContacts },
@@ -970,161 +1065,31 @@ export default function EmailManagementClient() {
           </div>
         )}
 
-        {/* AUDIENCES TAB */}
+        {/* AUDIENCES TAB (4-Step Guided Wizard) */}
         {tab === 'audiences' && (
-          <div className="space-y-5">
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 text-xs">
-              <h2 className="text-sm font-bold text-slate-900">Create Reusable Audience (Multi-Scope Include / Exclude)</h2>
-              <p className="text-slate-600">
-                Combine multiple recipient scopes using Union (OR) or Intersection (AND) with exclusion rules and automatic deduplication. Selecting marketing purpose strictly enforces explicit marketing consent.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <input
-                  value={audName}
-                  onChange={(e) => setAudName(e.target.value)}
-                  placeholder="Audience name (e.g. Confirmed Civil Subscribers)"
-                  className="rounded-lg border border-slate-300 px-3 py-2"
-                />
-                <select
-                  value={audPurpose}
-                  onChange={(e) => setAudPurpose(e.target.value as 'marketing' | 'transactional')}
-                  className="rounded-lg border border-slate-300 px-3 py-2"
-                >
-                  <option value="marketing">Marketing Purpose (Enforces Consent)</option>
-                  <option value="transactional">Service / Operational Purpose</option>
-                </select>
-                <select
-                  value={audMatchMode}
-                  onChange={(e) => setAudMatchMode(e.target.value as 'union' | 'intersection')}
-                  className="rounded-lg border border-slate-300 px-3 py-2"
-                >
-                  <option value="union">Union (OR — any included scope)</option>
-                  <option value="intersection">Intersection (AND — must match all)</option>
-                </select>
-              </div>
+          <div className="space-y-6">
+            <AudienceWizard
+              onSaved={() => {
+                setBanner({ type: 'ok', text: 'Reusable audience saved.' });
+                loadCampaigns();
+              }}
+            />
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
-                  <div className="font-semibold text-slate-800">Include Scopes</div>
-                  {[
-                    ['marketing_subscribers', 'Marketing Subscribers'],
-                    ['confirmed_bookings', 'Confirmed Bookings'],
-                    ['pending_bookings', 'Pending Bookings'],
-                    ['fully_paid', 'Fully Paid Students'],
-                    ['outstanding_payment', 'Outstanding Payment Students'],
-                    ['recording_purchasers', 'Recording Purchasers'],
-                    ['certificate_holders', 'Certificate Holders'],
-                    ['registered_users', 'Registered Website Users'],
-                    ['imported_contacts', 'Imported Contacts'],
-                    ['all_eligible_service', 'All Eligible Contacts (Service Only)'],
-                  ].map(([k, lbl]) => (
-                    <label key={k} className="flex items-center gap-2 text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={audInclude.includes(k)}
-                        onChange={(e) =>
-                          setAudInclude(e.target.checked ? [...audInclude, k] : audInclude.filter((x) => x !== k))
-                        }
-                      />
-                      {lbl}
-                    </label>
-                  ))}
-                  <input
-                    value={audCourseVal}
-                    onChange={(e) => setAudCourseVal(e.target.value)}
-                    placeholder="Optional Course keyword scope (e.g. Civil, Revit)"
-                    className="mt-2 w-full rounded border border-slate-300 px-2.5 py-1.5 bg-white"
-                  />
-                </div>
-
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
-                  <div className="font-semibold text-slate-800">Exclude Scopes</div>
-                  {[
-                    ['fully_paid', 'Exclude Fully Paid'],
-                    ['confirmed_bookings', 'Exclude Confirmed Bookings'],
-                    ['certificate_holders', 'Exclude Certificate Holders'],
-                    ['recording_purchasers', 'Exclude Recording Purchasers'],
-                  ].map(([k, lbl]) => (
-                    <label key={k} className="flex items-center gap-2 text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={audExclude.includes(k)}
-                        onChange={(e) =>
-                          setAudExclude(e.target.checked ? [...audExclude, k] : audExclude.filter((x) => x !== k))
-                        }
-                      />
-                      {lbl}
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    const inc = audInclude.map((t) => ({ type: t }));
-                    if (audCourseVal.trim()) inc.push({ type: 'course', value: audCourseVal.trim() } as any);
-                    const r = await postAction({
-                      action: 'preview_audience',
-                      purpose: audPurpose,
-                      matchMode: audMatchMode,
-                      includeScopes: inc,
-                      excludeScopes: audExclude.map((t) => ({ type: t })),
-                    });
-                    if (r) setAudPreview(r);
-                  }}
-                  className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white font-medium hover:bg-slate-50"
-                >
-                  Preview Audience Count
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || !audName.trim()}
-                  onClick={async () => {
-                    const inc = audInclude.map((t) => ({ type: t }));
-                    if (audCourseVal.trim()) inc.push({ type: 'course', value: audCourseVal.trim() } as any);
-                    const r = await postAction({
-                      action: 'save_audience',
-                      name: audName,
-                      purpose: audPurpose,
-                      matchMode: audMatchMode,
-                      includeScopes: inc,
-                      excludeScopes: audExclude.map((t) => ({ type: t })),
-                    });
-                    if (r) {
-                      setBanner({ type: 'ok', text: `Saved reusable audience "${audName}".` });
-                      setAudName('');
-                      loadCampaigns();
-                    }
-                  }}
-                  className="px-4 py-2 rounded-lg bg-[#12326B] text-white font-medium hover:bg-[#0C2350] disabled:opacity-50"
-                >
-                  Save Reusable Audience
-                </button>
-              </div>
-
-              {audPreview && (
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                  Eligible Deduplicated Recipients: <strong className="text-emerald-700">{audPreview.eligibleCount}</strong> ·
-                  Excluded: <strong>{audPreview.excludedCount}</strong> (No marketing consent:{' '}
-                  {audPreview.exclusions?.no_marketing_consent ?? 0}, Suppressed:{' '}
-                  {audPreview.exclusions?.globally_suppressed ?? 0})
-                </div>
-              )}
-            </div>
-
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <div className="p-4 border-b border-slate-200 text-sm font-bold text-slate-900">Saved Reusable Audiences</div>
+            <div className="bg-white rounded-2xl border border-[#DCE3ED] overflow-hidden">
+              <div className="p-4 border-b border-[#DCE3ED] text-sm font-bold text-[#12326B]">Saved Reusable Audiences</div>
               <div className="divide-y divide-slate-100 text-xs">
                 {savedAudiences.map((a) => (
                   <div key={a.id} className="p-4 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="font-bold text-slate-900">{a.name}</div>
-                      <div className="text-slate-500">
-                        Purpose: {a.sender_type} · Mode: {a.filters?.matchMode || 'union'} · Last count:{' '}
-                        <strong>{a.total_recipients}</strong> eligible
+                      <div className="font-bold text-[#111827] flex items-center gap-2">
+                        <span>{a.name}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#EEF4FD] text-[#12326B] uppercase">
+                          {a.filters?.audienceType || 'dynamic'}
+                        </span>
+                      </div>
+                      <div className="text-[#5B6472] mt-0.5">
+                        {a.filters?.description ? `${a.filters.description} · ` : ''}
+                        Purpose: {a.sender_type} · Last verified count: <strong>{a.total_recipients}</strong> eligible
                       </div>
                     </div>
                     <div className="flex gap-2">
@@ -1139,7 +1104,7 @@ export default function EmailManagementClient() {
                           setCampCourseFilter(cf);
                           setTab('campaigns');
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-medium"
+                        className="px-3 py-1.5 rounded-lg bg-[#EEF4FD] border border-[#C2CEE0] text-[#12326B] font-semibold"
                       >
                         Use in Compose
                       </button>
@@ -1157,7 +1122,7 @@ export default function EmailManagementClient() {
                   </div>
                 ))}
                 {savedAudiences.length === 0 && (
-                  <div className="p-6 text-center text-slate-500">No saved audiences yet. Create one above to reuse across campaigns.</div>
+                  <div className="p-6 text-center text-[#5B6472]">No saved audiences yet. Use the 4-step wizard above to create one.</div>
                 )}
               </div>
             </div>
@@ -1346,25 +1311,59 @@ export default function EmailManagementClient() {
 
         {/* SCHEDULED / CAMPAIGNS LIST */}
         {(tab === 'scheduled' || tab === 'campaigns') && (
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="p-4 border-b border-slate-200 text-sm font-bold text-slate-900">
-              {tab === 'scheduled' ? 'Scheduled & Active Campaigns' : 'Recent Campaigns'}
+          <div className="bg-white rounded-2xl border border-[#DCE3ED] overflow-hidden">
+            <div className="p-4 border-b border-[#DCE3ED] flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-bold text-[#12326B]">
+                {tab === 'scheduled' ? 'Upcoming Scheduled Emails (Nepal Time)' : 'Campaigns & Drafts'}
+              </div>
+              {tab === 'campaigns' && (
+                <div className="flex flex-wrap gap-1 text-[11px]">
+                  {[
+                    ['all', 'All'],
+                    ['draft', 'Drafts'],
+                    ['scheduled', 'Scheduled'],
+                    ['sending', 'In Progress'],
+                    ['completed', 'Completed'],
+                    ['paused', 'Paused'],
+                    ['cancelled', 'Cancelled'],
+                  ].map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setCampStatusTab(k)}
+                      className={`px-2.5 py-1 rounded-full font-semibold border ${
+                        campStatusTab === k
+                          ? 'bg-[#12326B] text-white border-[#12326B]'
+                          : 'bg-white text-[#5B6472] border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <thead className="bg-[#F7F9FC] text-[#5B6472] border-b border-[#DCE3ED]">
                   <tr>
                     <th className="px-4 py-2.5">Name</th>
                     <th className="px-4 py-2.5">Template</th>
                     <th className="px-4 py-2.5">Status</th>
-                    <th className="px-4 py-2.5">Queued / Excluded</th>
-                    <th className="px-4 py-2.5">Scheduled (UTC)</th>
+                    <th className="px-4 py-2.5">Recipients / Progress</th>
+                    <th className="px-4 py-2.5">Scheduled (NPT)</th>
                     <th className="px-4 py-2.5 text-right">Controls</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {campaigns
-                    .filter((c) => (tab === 'scheduled' ? ['scheduled', 'sending', 'paused'].includes(c.status) : true))
+                    .filter((c) =>
+                      tab === 'scheduled'
+                        ? ['scheduled', 'sending', 'paused'].includes(c.status)
+                        : campStatusTab === 'all'
+                        ? true
+                        : c.status === campStatusTab
+                    )
                     .map((c) => (
                       <tr key={c.id}>
                         <td className="px-4 py-2.5 font-medium">{c.name}</td>
@@ -1379,9 +1378,28 @@ export default function EmailManagementClient() {
                           )}
                         </td>
                         <td className="px-4 py-2.5">
-                          {c.scheduled_for ? new Date(c.scheduled_for).toLocaleString() : 'Immediate'}
+                          {c.scheduled_for
+                            ? new Date(c.scheduled_for).toLocaleString('en-NP', { timeZone: 'Asia/Kathmandu' })
+                            : 'Immediate'}
                         </td>
                         <td className="px-4 py-2.5 text-right space-x-1">
+                          {['scheduled', 'paused', 'draft'].includes(c.status) && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextKtm = window.prompt('Enter new Nepal Time schedule (YYYY-MM-DDTHH:mm):', '');
+                                if (!nextKtm) return;
+                                const r = await postAction({ action: 'reschedule_campaign', campaignId: c.id, scheduledKathmandu: nextKtm });
+                                if (r) {
+                                  setBanner({ type: 'ok', text: `Rescheduled "${c.name}".` });
+                                  loadCampaigns();
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-blue-200 text-blue-700"
+                            >
+                              <Clock size={12} /> Reschedule
+                            </button>
+                          )}
                           {c.status === 'sending' || c.status === 'scheduled' ? (
                             <button
                               type="button"
@@ -1630,6 +1648,7 @@ export default function EmailManagementClient() {
           </div>
         )}
       </main>
+      </div>
     </div>
   );
 }

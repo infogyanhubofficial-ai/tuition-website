@@ -8,12 +8,15 @@ export interface BookingsEmailContext {
   courseName?: string;
   batchId?: string;
   batchNo?: string;
+  bookingStatus?: 'all' | 'confirmed' | 'pending';
+  paymentStatus?: 'all' | 'fully_paid' | 'partially_paid' | 'unpaid' | 'outstanding' | 'pending_verification';
+  searchQuery?: string;
   startDate?: string;
   timing?: string;
   venue?: string;
   selectedOrderIds?: string[];
   selectedLabel?: string;
-  defaultTemplate?: 'm1_orientation_reminder' | 'm5_schedule_notice' | 'm2_payment_reminder' | 'a1_booking_confirmed_due';
+  defaultTemplate?: 'm2_payment_reminder' | 'orientation_schedule' | 'm1_orientation_reminder';
 }
 
 export default function BookingsEmailModal({
@@ -25,7 +28,9 @@ export default function BookingsEmailModal({
   context: BookingsEmailContext | null;
   onClose: () => void;
 }) {
-  const [templateSlug, setTemplateSlug] = useState<string>('m1_orientation_reminder');
+  const [templateChoice, setTemplateChoice] = useState<'m2_payment_reminder' | 'orientation_schedule' | 'm1_orientation_reminder'>('m2_payment_reminder');
+  const templateSlug = templateChoice === 'm2_payment_reminder' ? 'm2_payment_reminder' : 'm1_orientation_reminder';
+  const [subjectOverride, setSubjectOverride] = useState<string>('');
   const [bookingStatus, setBookingStatus] = useState<string>('confirmed');
   const [paymentStatus, setPaymentStatus] = useState<string>('all');
   const [courseFilter, setCourseFilter] = useState<string>('');
@@ -51,14 +56,16 @@ export default function BookingsEmailModal({
 
   useEffect(() => {
     if (!open || !context) return;
-    setTemplateSlug(context.defaultTemplate || 'm1_orientation_reminder');
+    const initialTpl = context.defaultTemplate || 'm2_payment_reminder';
+    setTemplateChoice(initialTpl);
+    setSubjectOverride(initialTpl === 'orientation_schedule' ? 'Orientation Schedule: {{course_name}} ({{batch_name}}) | GyanHub' : '');
     setCourseFilter(context.courseName || '');
     setStartDate(context.startDate || '');
     setTiming(context.timing || '');
     setBatchLabel(context.batchNo ? `Batch ${context.batchNo}` : '');
     if (context.venue) setVenue(context.venue);
-    setBookingStatus(context.selectedOrderIds?.length ? 'all' : 'confirmed');
-    setPaymentStatus(context.defaultTemplate === 'm2_payment_reminder' ? 'outstanding' : 'all');
+    setBookingStatus(context.selectedOrderIds?.length ? 'all' : context.bookingStatus || 'all');
+    setPaymentStatus(initialTpl === 'm2_payment_reminder' ? 'outstanding' : context.paymentStatus || 'all');
     setFeedback(null);
     setPreviewData(null);
   }, [open, context]);
@@ -75,6 +82,7 @@ export default function BookingsEmailModal({
       selectedOrderIds: context?.selectedOrderIds || [],
       templateSlug,
       overrides: {
+        subjectOverride,
         orientationDate,
         orientationTime,
         orientationLink,
@@ -179,22 +187,83 @@ export default function BookingsEmailModal({
               </div>
             )}
 
+            {/* Inherited Active Filters Summary */}
+            {!isSelectedMode && (
+              <div className="p-3 rounded-xl bg-[#EEF4FD] border border-[#C2CEE0] space-y-1.5">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#12326B]">
+                  Inherited From Bookings &amp; Leads Table (All Server Pages)
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-[#C2CEE0] font-semibold text-[#12326B]">
+                    Mode: {context.mode === 'physical' ? 'Physical' : 'Online'}
+                  </span>
+                  {courseFilter && (
+                    <span className="px-2 py-0.5 rounded-full bg-white border border-[#C2CEE0] font-semibold text-[#12326B]">
+                      Course: {courseFilter}
+                    </span>
+                  )}
+                  {context.batchNo && (
+                    <span className="px-2 py-0.5 rounded-full bg-white border border-[#C2CEE0] font-semibold text-[#12326B]">
+                      Batch: {context.batchNo}
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-[#C2CEE0] font-semibold text-[#12326B]">
+                    Booking: {bookingStatus}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-[#C2CEE0] font-semibold text-[#12326B]">
+                    Payment: {paymentStatus.replace('_', ' ')}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Email Template</label>
-                <select
-                  value={templateSlug}
-                  onChange={(e) => {
-                    setTemplateSlug(e.target.value);
-                    if (e.target.value === 'm2_payment_reminder') setPaymentStatus('outstanding');
-                  }}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                >
-                  <option value="m1_orientation_reminder">M1 · Orientation Reminder (with .ics Calendar)</option>
-                  <option value="m5_schedule_notice">M5 · Schedule Update / Reschedule Notice</option>
-                  <option value="m2_payment_reminder">M2 · Payment Reminder (Auto Verified Balance)</option>
-                  <option value="a1_booking_confirmed_due">A1 · Booking Confirmation (Manual)</option>
-                </select>
+                <label className="block font-semibold text-slate-700 mb-1">Choose Template (Bookings &amp; Leads)</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { key: 'm2_payment_reminder', title: 'Due Payment', desc: 'Shareable no-login pay link' },
+                    { key: 'orientation_schedule', title: 'Orientation Schedule', desc: 'Announce date & Meet/venue' },
+                    { key: 'm1_orientation_reminder', title: 'Orientation Reminder', desc: 'Reminder + .ics calendar' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => {
+                        const k = opt.key as 'm2_payment_reminder' | 'orientation_schedule' | 'm1_orientation_reminder';
+                        setTemplateChoice(k);
+                        if (k === 'm2_payment_reminder') {
+                          setPaymentStatus('outstanding');
+                          setSubjectOverride('');
+                        } else if (k === 'orientation_schedule') {
+                          setPaymentStatus('all');
+                          setSubjectOverride('Orientation Schedule: {{course_name}} ({{batch_name}}) | GyanHub');
+                        } else {
+                          setPaymentStatus('all');
+                          setSubjectOverride('');
+                        }
+                      }}
+                      className={`text-left p-2.5 rounded-xl border transition-colors ${
+                        templateChoice === opt.key
+                          ? 'bg-[#EEF4FD] border-[#12326B] text-[#12326B]'
+                          : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <div className="font-bold text-xs">{opt.title}</div>
+                      <div className="text-[10.5px] text-slate-500 mt-0.5">{opt.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 mb-1">Editable Subject (optional)</label>
+                <input
+                  value={subjectOverride}
+                  onChange={(e) => setSubjectOverride(e.target.value)}
+                  placeholder="Leave blank to use default branded subject"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                />
               </div>
 
               {!isSelectedMode && (
@@ -240,7 +309,7 @@ export default function BookingsEmailModal({
             </div>
 
             {/* Template-specific editable fields */}
-            {(templateSlug === 'm1_orientation_reminder' || templateSlug === 'a1_booking_confirmed_due') && (
+            {templateSlug === 'm1_orientation_reminder' && (
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <div className="font-bold text-slate-800">Orientation &amp; Batch Details (Campaign Override Only)</div>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -282,18 +351,6 @@ export default function BookingsEmailModal({
                   <label className="block text-slate-600 mb-1">Additional Instructions (optional)</label>
                   <textarea rows={2} value={instructions} onChange={(e) => setInstructions(e.target.value)} className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
                 </div>
-              </div>
-            )}
-
-            {templateSlug === 'm5_schedule_notice' && (
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <div className="font-bold text-slate-800">Schedule Update Details</div>
-                <input value={updateTitle} onChange={(e) => setUpdateTitle(e.target.value)} placeholder="Update Title (e.g. Holiday Reschedule)" className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
-                <div className="grid grid-cols-2 gap-2.5">
-                  <input type="date" value={revisedDate} onChange={(e) => setRevisedDate(e.target.value)} className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
-                  <input value={revisedTime} onChange={(e) => setRevisedTime(e.target.value)} placeholder="Revised Time (e.g. 7:30 PM NPT)" className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
-                </div>
-                <textarea rows={3} value={noticeBody} onChange={(e) => setNoticeBody(e.target.value)} placeholder="Explain the schedule change clearly..." className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5" />
               </div>
             )}
 
