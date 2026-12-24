@@ -776,69 +776,86 @@ export async function POST(req: NextRequest) {
           : [];
         const ov = (typeof body.overrides === 'object' && body.overrides ? body.overrides : {}) as Record<string, string>;
 
-        // Load ALL matching server-side orders across pagination (never limited to UI page 1)
+        // Load ALL matching server-side orders across pagination (1,000/page)
         const orderTypes = mode === 'physical' ? ['Physical Class'] : ['Online Course', 'enrollment'];
-        let orderQuery = db
-          .from('orders_v2')
-          .select('id, full_name, email, order_name, order_type, locked_price, paid_amount, remaining_amount, pending_amount, status, deleted, enrollment_id, leads_id')
-          .eq('deleted', false)
-          .in('order_type', orderTypes)
-          .limit(2000);
-
+        const ordersRaw: any[] = [];
         if (selectedOrderIds.length > 0) {
-          orderQuery = orderQuery.in('id', selectedOrderIds);
-        }
-
-        const { data: ordersRaw, error: oErr } = await orderQuery;
-        if (oErr) throw oErr;
-
-        // Fetch linked admission confirmation + batch details in bulk
-        const linkMap = new Map<string, { is_confirmed: boolean; batchLabel: string; batchId?: string; batchNo?: string; startDate?: string; timing?: string; venue?: string }>();
-        if (mode === 'online') {
-          const enrIds = (ordersRaw || []).map((o) => o.enrollment_id).filter(Boolean) as string[];
-          if (enrIds.length > 0) {
-            const { data: enrs } = await db
-              .from('enrollments_v2')
-              .select('id, is_confirmed, deleted, batch_id')
-              .in('id', enrIds.slice(0, 1000));
-            const batchIds = Array.from(new Set((enrs || []).map((e) => e.batch_id).filter(Boolean)));
-            const batchMap = new Map<string, { batch_no?: string; start_datetime?: string; timing?: string }>();
-            if (batchIds.length > 0) {
-              const { data: batches } = await db
-                .from('course_batches_v2')
-                .select('id, batch_no, start_datetime, timing')
-                .in('id', batchIds);
-              for (const b of batches || []) batchMap.set(String(b.id), b);
-            }
-            for (const e of enrs || []) {
-              if (e.deleted) continue;
-              const b = e.batch_id ? batchMap.get(String(e.batch_id)) : undefined;
-              linkMap.set(String(e.id), {
-                is_confirmed: Boolean(e.is_confirmed),
-                batchLabel: b?.batch_no ? `Batch ${b.batch_no}` : 'Assigned Batch',
-                batchId: e.batch_id ? String(e.batch_id) : undefined,
-                batchNo: b?.batch_no ? String(b.batch_no) : undefined,
-                startDate: b?.start_datetime ? String(b.start_datetime).slice(0, 10) : undefined,
-                timing: b?.timing || undefined,
-              });
-            }
+          for (let i = 0; i < selectedOrderIds.length; i += 150) {
+            const { data, error: oErr } = await db
+              .from('orders_v2')
+              .select('id, full_name, email, order_name, order_type, locked_price, paid_amount, remaining_amount, pending_amount, status, deleted, enrollment_id, leads_id')
+              .eq('deleted', false)
+              .in('order_type', orderTypes)
+              .in('id', selectedOrderIds.slice(i, i + 150));
+            if (oErr) throw oErr;
+            if (data) ordersRaw.push(...data);
           }
         } else {
-          const leadIds = (ordersRaw || []).map((o) => o.leads_id).filter(Boolean) as string[];
-          if (leadIds.length > 0) {
-            const { data: leads } = await db
+          for (let from = 0; from < 5000; from += 1000) {
+            const { data, error: oErr } = await db
+              .from('orders_v2')
+              .select('id, full_name, email, order_name, order_type, locked_price, paid_amount, remaining_amount, pending_amount, status, deleted, enrollment_id, leads_id')
+              .eq('deleted', false)
+              .in('order_type', orderTypes)
+              .range(from, from + 999);
+            if (oErr) throw oErr;
+            if (!data || data.length === 0) break;
+            ordersRaw.push(...data);
+            if (data.length < 1000) break;
+          }
+        }
+
+        // Fetch linked admission confirmation + batch details in safe 150-ID chunks (avoids PostgREST URL length cap)
+        const linkMap = new Map<string, { is_confirmed: boolean; batchLabel: string; batchId?: string; batchNo?: string; startDate?: string; timing?: string; venue?: string }>();
+        if (mode === 'online') {
+          const enrIds = Array.from(new Set(ordersRaw.map((o) => o.enrollment_id).filter(Boolean) as string[]));
+          const enrs: any[] = [];
+          for (let i = 0; i < enrIds.length; i += 150) {
+            const { data } = await db
+              .from('enrollments_v2')
+              .select('id, is_confirmed, deleted, batch_id')
+              .in('id', enrIds.slice(i, i + 150));
+            if (data) enrs.push(...data);
+          }
+          const batchIds = Array.from(new Set(enrs.map((e) => e.batch_id).filter(Boolean) as string[]));
+          const batchMap = new Map<string, { batch_no?: string; start_datetime?: string; timing?: string }>();
+          for (let i = 0; i < batchIds.length; i += 150) {
+            const { data: batches } = await db
+              .from('course_batches_v2')
+              .select('id, batch_no, start_datetime, timing')
+              .in('id', batchIds.slice(i, i + 150));
+            for (const b of batches || []) batchMap.set(String(b.id), b);
+          }
+          for (const e of enrs) {
+            if (e.deleted) continue;
+            const b = e.batch_id ? batchMap.get(String(e.batch_id)) : undefined;
+            linkMap.set(String(e.id), {
+              is_confirmed: Boolean(e.is_confirmed),
+              batchLabel: b?.batch_no ? `Batch ${b.batch_no}` : 'Assigned Batch',
+              batchId: e.batch_id ? String(e.batch_id) : undefined,
+              batchNo: b?.batch_no ? String(b.batch_no) : undefined,
+              startDate: b?.start_datetime ? String(b.start_datetime).slice(0, 10) : undefined,
+              timing: b?.timing || undefined,
+            });
+          }
+        } else {
+          const leadIds = Array.from(new Set(ordersRaw.map((o) => o.leads_id).filter(Boolean) as string[]));
+          const leads: any[] = [];
+          for (let i = 0; i < leadIds.length; i += 150) {
+            const { data } = await db
               .from('physical_leads')
               .select('id, is_confirmed, deleted, status, batch_no, course_id')
-              .in('id', leadIds.slice(0, 1000));
-            for (const l of leads || []) {
-              if (l.deleted || l.status === 'cancelled') continue;
-              linkMap.set(String(l.id), {
-                is_confirmed: Boolean(l.is_confirmed),
-                batchLabel: l.batch_no != null ? `Batch ${l.batch_no}` : 'Assigned Batch',
-                batchNo: l.batch_no != null ? String(l.batch_no) : undefined,
-                venue: 'GyanHub, Near Eyeplex Mall, New Baneshwor, Kathmandu',
-              });
-            }
+              .in('id', leadIds.slice(i, i + 150));
+            if (data) leads.push(...data);
+          }
+          for (const l of leads) {
+            if (l.deleted || l.status === 'cancelled') continue;
+            linkMap.set(String(l.id), {
+              is_confirmed: Boolean(l.is_confirmed),
+              batchLabel: l.batch_no != null ? `Batch ${l.batch_no}` : 'Assigned Batch',
+              batchNo: l.batch_no != null ? String(l.batch_no) : undefined,
+              venue: 'GyanHub, Near Eyeplex Mall, New Baneshwor, Kathmandu',
+            });
           }
         }
 
