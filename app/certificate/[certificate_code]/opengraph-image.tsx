@@ -4,10 +4,21 @@ import path from 'node:path';
 import { byCode } from '@/lib/certificate-registry';
 import { decodeCertificateSegment } from '@/lib/certificate';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 86400;
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 export const alt = 'GyanHub certificate record';
+
+let cachedAssetsPromise: Promise<[Buffer, Buffer]> | null = null;
+function loadOgAssets() {
+  if (!cachedAssetsPromise) {
+    cachedAssetsPromise = Promise.all([
+      readFile(path.join(process.cwd(), 'public/logo.png')),
+      readFile(path.join(process.cwd(), 'assets/fonts/NotoSansDevanagari-Regular.ttf')),
+    ]);
+  }
+  return cachedAssetsPromise;
+}
 
 function fit(value: string, length: number) {
   const parts = Array.from(new Intl.Segmenter('ne', { granularity: 'grapheme' }).segment(value), item => item.segment);
@@ -16,12 +27,9 @@ function fit(value: string, length: number) {
 
 export default async function Image({ params }: { params: Promise<{ certificate_code: string }> }) {
   const cert = await byCode(decodeCertificateSegment((await params).certificate_code));
-  const headers = { 'Cache-Control': 'private, no-store, max-age=0' };
-  if (!cert) return new Response(null, { status: 404, headers });
-  const [logo, font] = await Promise.all([
-    readFile(path.join(process.cwd(), 'public/logo.png')),
-    readFile(path.join(process.cwd(), 'assets/fonts/NotoSansDevanagari-Regular.ttf')),
-  ]);
+  if (!cert) return new Response(null, { status: 404, headers: { 'Cache-Control': 'public, s-maxage=300' } });
+  const headers = { 'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' };
+  const [logo, font] = await loadOgAssets();
   const date = cert.issue_date ? new Date(cert.issue_date) : null;
   const issued = date && Number.isFinite(date.getTime()) ? date.toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' }) : 'Date not available';
   const status = cert.status?.trim() || 'Status unspecified';

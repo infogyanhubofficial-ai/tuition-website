@@ -1,6 +1,6 @@
 import { publicHome } from '@/lib/public-home';
 import { certificateCount } from '@/lib/certificate-registry';
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 import { publicPage } from '@/lib/page-metadata';
 import HomeClient from "./HomeClient";
 
@@ -11,7 +11,10 @@ const logoUrl = `${siteUrl}/logo.png`;
 export const metadata = publicPage('Engineering and technical training in Nepal', 'Explore live online courses, classroom training and recordings from GyanHub.', '/');
 
 export default async function Page() {
-  const [catalog,count] = await Promise.all([publicHome(),certificateCount().catch(() => null)]);
+  const [catalog,count] = await Promise.all([
+    publicHome().catch(() => ({ courses: [], recordings: [], physical: [], activeCoursesCount: null })),
+    certificateCount().catch(() => null),
+  ]);
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [

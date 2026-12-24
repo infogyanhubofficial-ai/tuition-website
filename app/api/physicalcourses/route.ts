@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-export const dynamic = "force-dynamic";
+const PUBLIC_CACHE = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" };
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -64,7 +64,7 @@ export async function GET() {
           : null,
     }));
 
-    return NextResponse.json(formattedData, { status: 200 });
+    return NextResponse.json(formattedData, { status: 200, headers: PUBLIC_CACHE });
   } catch (err) {
     console.error("[physicalcourses] Unexpected Error:", err);
 

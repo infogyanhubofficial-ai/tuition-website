@@ -150,12 +150,27 @@ test('Google Calendar URL generator encodes Asia/Kathmandu start/end times, cour
   assert.equal(sanitizeOrientationUrl('javascript:alert(1)'), '');
   assert.equal(sanitizeOrientationUrl('https://meet.google.com/abc-defg-hij'), 'https://meet.google.com/abc-defg-hij');
 
-  // Orientation template includes both Join Orientation and Add to Google Calendar buttons + .ics fallback
+  // Orientation template includes both Join Orientation (dynamic label) and Add to Google Calendar buttons + .ics fallback
   const tpl = DEFAULT_TEMPLATE_BY_SLUG.get('m1_orientation_reminder');
   assert.ok(tpl);
-  assert.ok(tpl.html_template.includes('Join Orientation'));
+  assert.ok(tpl.html_template.includes('{{join_button_label}}'));
   assert.ok(tpl.html_template.includes('{{join_orientation_url}}'));
   assert.ok(tpl.html_template.includes('Add to Google Calendar'));
   assert.ok(tpl.html_template.includes('{{google_calendar_url}}'));
   assert.ok(tpl.html_template.includes('Download .ics calendar file'));
+});
+
+test('Vercel CPU & Origin Transfer optimizations are enforced across public routes, middleware, and polling', () => {
+  const home = fs.readFileSync(path.join(process.cwd(), 'app/page.tsx'), 'utf8');
+  assert.ok(home.includes('export const revalidate = 300') && !home.includes('force-dynamic'));
+
+  const coursePage = fs.readFileSync(path.join(process.cwd(), 'app/onlinecourse/[courseCode]/page.tsx'), 'utf8');
+  assert.ok(coursePage.includes('export const revalidate = 300') && !coursePage.includes('force-dynamic'));
+
+  const mw = fs.readFileSync(path.join(process.cwd(), 'middleware.ts'), 'utf8');
+  assert.ok(mw.includes('/gh-command/email-management'));
+  assert.ok(mw.includes('svg|png|jpg|jpeg|gif|webp'));
+
+  const monitor = fs.readFileSync(path.join(process.cwd(), 'lib/command-session-monitor.tsx'), 'utf8');
+  assert.ok(monitor.includes('300_000') && monitor.includes('document.visibilityState === "visible"'));
 });

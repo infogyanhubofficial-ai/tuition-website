@@ -13,4 +13,4 @@ export const publicHome = unstable_cache(async () => {
   ]);
   if(recordings.error || physical.error || count.error) throw new Error('Home catalog lookup failed');
   return {courses:courses.slice(0,4), recordings:recordings.data,physical:physical.data,activeCoursesCount:count.count};
-},['published-home'],{revalidate:60,tags:['published-home']});
+},['published-home'],{revalidate:300,tags:['published-home']});

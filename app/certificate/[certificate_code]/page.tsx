@@ -6,7 +6,7 @@ import { verificationUrl, decodeCertificateSegment } from '@/lib/certificate';
 import { transcript } from '@/lib/certificate-registry';
 import CertificateTranscriptClient from '../CertificateTranscriptClient';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 export async function generateMetadata({ params }: { params: Promise<{ certificate_code: string }> }) {
   const code = decodeCertificateSegment((await params).certificate_code);
   const cert = await byCode(code);

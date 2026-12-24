@@ -3,6 +3,9 @@
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 
+const MIN_CHECK_GAP_MS = 30_000;
+const VISIBLE_POLL_INTERVAL_MS = 300_000; // 5 minutes while tab is active; 0 while hidden
+
 export default function CommandSessionMonitor() {
   const pathname = usePathname();
 
@@ -11,11 +14,16 @@ export default function CommandSessionMonitor() {
 
     let disposed = false;
     let running = false;
+    let lastCheckedAt = 0;
 
-    const verify = async () => {
+    const verify = async (force = false) => {
       if (disposed || running) return;
+      if (!force && document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (!force && now - lastCheckedAt < MIN_CHECK_GAP_MS) return;
 
       running = true;
+      lastCheckedAt = now;
 
       try {
         const response = await fetch("/api/gh-command/session", {
@@ -36,48 +44,38 @@ export default function CommandSessionMonitor() {
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
-        void verify();
+        void verify(false);
       }
     };
 
-    const handleFocus = () => {
-      void verify();
-    };
-
     const handlePageShow = () => {
-      void verify();
+      void verify(false);
     };
 
-    void verify();
+    void verify(true);
 
     const timer = window.setInterval(() => {
-      void verify();
-    }, 60_000);
+      if (document.visibilityState === "visible") {
+        void verify(false);
+      }
+    }, VISIBLE_POLL_INTERVAL_MS);
 
     const handleStorage = (event: StorageEvent) => {
       if (event.key === "gh_command_logout") {
-        void verify();
+        void verify(true);
       }
     };
 
     window.addEventListener("storage", handleStorage);
-    window.addEventListener("focus", handleFocus);
     window.addEventListener("pageshow", handlePageShow);
-    document.addEventListener(
-      "visibilitychange",
-      handleVisibility
-    );
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       disposed = true;
       window.clearInterval(timer);
       window.removeEventListener("storage", handleStorage);
-      window.removeEventListener("focus", handleFocus);
       window.removeEventListener("pageshow", handlePageShow);
-      document.removeEventListener(
-        "visibilitychange",
-        handleVisibility
-      );
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [pathname]);
 

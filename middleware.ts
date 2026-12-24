@@ -90,6 +90,7 @@ h1{line-height:1.2;letter-spacing:-.03em}p{color:#475569}a,strong{color:#1d4ed8}
     "/gh-command/certificate",
     "/gh-command/certificate/bulk-upload",
     "/gh-command/crm",
+    "/gh-command/email-management",
     "/gh-command/orders",
     "/gh-command/review",
     "/gh-command/tax",
@@ -208,6 +209,6 @@ h1{line-height:1.2;letter-spacing:-.03em}p{color:#475569}a,strong{color:#1d4ed8}
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|icon.png).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.png|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|xml|woff2?)$).*)",
   ],
 };

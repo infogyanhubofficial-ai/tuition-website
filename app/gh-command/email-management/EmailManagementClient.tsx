@@ -477,28 +477,45 @@ export default function EmailManagementClient() {
                 <h2 className="text-sm font-bold text-slate-900">Provider Quotas (Free Tier Guard)</h2>
                 <div className="text-xs space-y-2 text-slate-700">
                   <div className="flex justify-between">
-                    <span>Resend Daily (admin@)</span>
+                    <span>Resend Daily — Website Recorded (admin@)</span>
                     <span className="font-semibold">
-                      {overview.quotas.resendDayUsed} / {overview.quotas.resendDayCap}
+                      {overview.quotas.resendDayUsed} / {overview.quotas.resendDayCap} (Provider Free: 100/day)
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 pl-2">
+                    Allocation: Manual 65/day · Reserved Automation 25/day · Gmail SMTP Buffer 10/day
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Resend Monthly — Website Recorded</span>
+                    <span className="font-semibold">
+                      {overview.quotas.resendMonthUsed} / {overview.quotas.resendMonthCap} (Provider Free: 3,000/mo)
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Resend Monthly</span>
+                    <span>Brevo Daily — Website Recorded (info@)</span>
                     <span className="font-semibold">
-                      {overview.quotas.resendMonthUsed} / {overview.quotas.resendMonthCap}
+                      {overview.quotas.brevoDayUsed} / {overview.quotas.brevoDayCap} (Provider Free: 300/day, no rollover)
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Brevo Daily (info@)</span>
-                    <span className="font-semibold">
-                      {overview.quotas.brevoDayUsed} / {overview.quotas.brevoDayCap}
-                    </span>
+                    <span>ImprovMX Incoming Forwarding</span>
+                    <span className="font-semibold text-slate-600">Free Plan: 500 incoming/day</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span>Brevo Monthly (Internal Cap)</span>
-                    <span className="font-semibold">
-                      {overview.quotas.brevoMonthUsed} / {overview.quotas.brevoMonthCap}
-                    </span>
+                  <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 space-y-1">
+                    <div>
+                      <strong>Next Daily Reset:</strong> 5:45 AM Nepal Time (00:00 UTC) ·{' '}
+                      <strong>Pending:</strong> {overview.metrics.queued} ·{' '}
+                      <strong>Failed:</strong> {overview.metrics.failed}
+                    </div>
+                    <div>
+                      <strong>Note (Estimated vs Provider-Wide):</strong> Figures reflect website-dispatched emails recorded in Supabase. Manual Gmail replies sent via Resend SMTP also consume Resend&apos;s 100/day provider allowance.
+                    </div>
+                    {(overview.quotas.resendDayUsed >= overview.quotas.resendDayCap * 0.85 ||
+                      overview.quotas.brevoDayUsed >= overview.quotas.brevoDayCap * 0.85) && (
+                      <div className="p-2 rounded bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
+                        Quota Warning: Daily sending usage is above 85%. Excess campaign emails will automatically queue for the next reset window.
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

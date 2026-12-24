@@ -3751,15 +3751,18 @@ export default function CrmLeadsDashboard() {
 
     const expiry = window.setTimeout(lockAdmissions, Math.max(0, deadline.current - Date.now()));
     window.addEventListener("pageshow", verify);
-    const timer = window.setInterval(verify, 60000);
-    window.addEventListener("focus", verify);
+    const verifyVisible = () => {
+      if (document.visibilityState === "visible") verify();
+    };
+    const timer = window.setInterval(verifyVisible, 300000);
+    document.addEventListener("visibilitychange", verifyVisible);
 
     return () => {
       active = false;
       window.clearTimeout(expiry);
       window.removeEventListener("pageshow", verify);
       window.clearInterval(timer);
-      window.removeEventListener("focus", verify);
+      document.removeEventListener("visibilitychange", verifyVisible);
       window.removeEventListener(
         "gh-admissions-session-expired",
         lockAdmissions

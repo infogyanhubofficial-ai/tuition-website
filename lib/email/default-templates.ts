@@ -366,7 +366,7 @@ export const DEFAULT_EMAIL_TEMPLATES: DefaultTemplateSpec[] = [
   <tr>
     <td style="padding:0 10px 10px 0;">
       <a href="{{join_orientation_url}}" class="gh-btn" style="display:inline-block;padding:13px 22px;background-color:#F26B1D;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;">
-        Join Orientation &rarr;
+        {{join_button_label}} &rarr;
       </a>
     </td>
     <td style="padding:0 0 10px 0;">
@@ -389,6 +389,7 @@ export const DEFAULT_EMAIL_TEMPLATES: DefaultTemplateSpec[] = [
       orientation_datetime: 'Poush 12, 2083 (Sunday), 7:00 PM – 8:00 PM',
       venue_or_link: 'https://meet.google.com/gyanhub-orientation',
       arrival_instructions: 'Please join 10 minutes early with a stable internet connection and notebook ready.',
+      join_button_label: 'Join Orientation',
       join_orientation_url: 'https://meet.google.com/gyanhub-orientation',
       google_calendar_url: 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=Civil+Engineering+License+Preparation+Orientation+%28Batch+12%29+%E2%80%94+GyanHub&dates=20261227T190000%2F20261227T200000&ctz=Asia%2FKathmandu&location=https%3A%2F%2Fmeet.google.com%2Fgyanhub-orientation',
       calendar_url: `${SITE}/api/email/calendar?title=GyanHub%20Orientation%20-%20Civil%20Engineering&start=2026-12-27T19:00&duration=60&location=https%3A%2F%2Fmeet.google.com%2Fgyanhub-orientation`,

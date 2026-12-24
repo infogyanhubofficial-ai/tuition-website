@@ -15,7 +15,8 @@ const supabase = createClient(
   }
 );
 
-export const dynamic = "force-dynamic"; // always fetch fresh data, no caching
+export const revalidate = 300;
+const PUBLIC_CACHE = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" };
 
 export async function GET(
   request: Request,
@@ -81,7 +82,7 @@ export async function GET(
       );
     }
 
-    return NextResponse.json(data, { status: 200 });
+    return NextResponse.json(data, { status: 200, headers: PUBLIC_CACHE });
   } catch (err) {
     console.error("[physical_classes/:coursecode] Unexpected error:", err);
     return NextResponse.json(

@@ -406,7 +406,7 @@ export default function OfflineClassesPage() {
     setLoading(true);
     setError(null);
     try {
-      const classesResponse = await fetch("/api/physicalcourses", { cache: "no-store" });
+      const classesResponse = await fetch("/api/physicalcourses");
       if (!classesResponse.ok) {
         const errorData = await classesResponse.json().catch(() => null);
         throw new Error(

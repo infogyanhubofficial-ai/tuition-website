@@ -926,6 +926,7 @@ export async function POST(req: NextRequest) {
           extraVars.orientation_datetime = formatOrientationDateTimeRange(oDate, oStart, oEnd);
           extraVars.venue_or_link = oJoin || o.venue || 'Google Meet link shared in official batch group';
           extraVars.arrival_instructions = oInstr;
+          extraVars.join_button_label = o.mode === 'physical' ? 'View Venue & Directions' : 'Join Orientation';
           extraVars.join_orientation_url = oJoin || `${baseSite}/dashboard`;
           extraVars.google_calendar_url = buildGoogleCalendarUrl(calInput);
           extraVars.calendar_url = buildIcsCalendarUrl(baseSite, calInput);
@@ -1433,6 +1434,7 @@ export async function POST(req: NextRequest) {
                 ? safeJoinUrl || 'Google Meet link shared in official batch group'
                 : `${item.venue}${safeMapUrl ? ` (${safeMapUrl})` : ''}`,
             arrival_instructions: effectiveInstructions,
+            join_button_label: mode === 'physical' ? 'View Venue & Directions' : 'Join Orientation',
             join_orientation_url: joinBtnUrl,
             google_calendar_url: googleCalUrl,
             calendar_url: icsCalUrl,
