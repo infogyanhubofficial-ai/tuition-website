@@ -27,7 +27,9 @@ export async function POST(req: NextRequest) {
 
   const evRaw = String(payload.event || '').toLowerCase();
   const msgId = typeof payload['message-id'] === 'string' ? payload['message-id'] : null;
-  const eventId = String(payload.id || `${msgId || 'none'}:${evRaw}:${payload.ts_epoch || ''}`);
+  // Note: Brevo's `payload.id` is the static webhook ID (e.g. 2752404), NOT a unique per-event ID.
+  // Key deduplication on message-id + event + ts_epoch so distinct messages never collide while true replays deduplicate.
+  const eventId = `${msgId || 'none'}:${evRaw}:${payload.ts_epoch || payload.date || ''}`;
   const recipient = normalizeEmail(typeof payload.email === 'string' ? payload.email : '');
 
   const mapEvent = (): string | null => {
