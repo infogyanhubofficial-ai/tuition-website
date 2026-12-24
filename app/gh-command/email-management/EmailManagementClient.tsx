@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import AudienceWizard from '@/components/email/AudienceWizard';
+import { RegistrarShell } from '@/components/registrar/RegistrarShell';
+import { NepaliDatePicker, Time12hPicker } from '@/components/email/NepaliDatePicker';
+import { formatBsDateTime } from '@/lib/email/nepali-date';
 import {
   Mail,
   Users,
@@ -20,14 +22,6 @@ import {
   Play,
   Pause,
   XCircle,
-  Wallet,
-  ShoppingCart,
-  Layers,
-  CalendarDays,
-  Award,
-  Star,
-  Menu,
-  X,
   Plus,
 } from 'lucide-react';
 
@@ -99,30 +93,28 @@ interface OverviewData {
     sender_type: string;
     enabled: boolean;
     last_triggered_at: string | null;
+    telemetry?: {
+      pending: number;
+      sent: number;
+      failed: number;
+      retrying: number;
+      skippedDuplicates: number;
+      lastSuccessAt: string | null;
+      lastFailureReason: string | null;
+    };
   }>;
   recentCampaigns: Array<{
     id: string;
     name: string;
     template_slug: string;
     status: string;
-    scheduled_for: string | null;
+    scheduled_for?: string | null;
+    scheduled_at?: string | null;
     total_recipients: number;
     excluded_count: number;
     created_at: string;
   }>;
 }
-
-const REGISTRAR_NAV = [
-  { label: 'ERP & Accounts', href: '/gh-command', icon: <Wallet size={16} /> },
-  { label: 'Orders', href: '/gh-command/orders', icon: <ShoppingCart size={16} /> },
-  { label: 'Batch Management', href: '/gh-command/batches', icon: <Layers size={16} /> },
-  { label: 'Bookings & Leads', href: '/gh-command/bookings', icon: <CalendarDays size={16} /> },
-  { label: 'Certificates', href: '/gh-command/certificate', icon: <Award size={16} /> },
-  { label: 'Reviews', href: '/gh-command/review', icon: <Star size={16} /> },
-  { label: 'VAT', href: '/gh-command/tax', icon: <FileText size={16} /> },
-  { label: 'CRM', href: '/gh-command/crm', icon: <Users size={16} /> },
-  { label: 'Email Management', href: '/gh-command/email-management', icon: <Mail size={16} />, active: true },
-];
 
 const TABS: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
   { key: 'overview', label: 'Overview', icon: <Mail size={14} /> },
@@ -346,124 +338,65 @@ export default function EmailManagementClient() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F9FC] text-[#111827] flex">
-      {/* Shared Registrar Left Sidebar (Desktop + Mobile Drawer) */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-40 bg-slate-900/50 lg:hidden" onClick={() => setSidebarOpen(false)} />
-      )}
-      <aside
-        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-60 bg-[#12326B] text-white flex flex-col shrink-0 transition-transform ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
-      >
-        <div className="px-4 py-4 border-b border-white/10 flex items-center justify-between">
-          <Link href="/gh-command" className="flex items-center gap-2.5">
-            <img src="/logo.png" alt="GyanHub" className="w-8 h-8 rounded-lg bg-white p-0.5 object-contain" />
-            <div>
-              <div className="text-sm font-extrabold leading-tight">GyanHub ERP</div>
-              <div className="text-[10px] text-blue-200">Registrar Command</div>
-            </div>
-          </Link>
-          <button type="button" onClick={() => setSidebarOpen(false)} className="lg:hidden p-1 text-blue-200">
-            <X size={18} />
-          </button>
-        </div>
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-          {REGISTRAR_NAV.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
-                item.active
-                  ? 'bg-[#F26B1D] text-white shadow-sm'
-                  : 'text-blue-100 hover:bg-white/10 hover:text-white'
+    <RegistrarShell
+      title="Email Management"
+      subtitle="Audiences, campaigns, templates & automated student notifications"
+      headerRight={
+        <>
+          {overview && (
+            <span
+              className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
+                overview.settings.global_enabled
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-amber-50 text-amber-800 border-amber-200'
               }`}
             >
-              {item.icon}
-              <span>{item.label}</span>
-            </Link>
-          ))}
-        </nav>
-      </aside>
-
-      <div className="flex-1 min-w-0 flex flex-col">
-      {/* Top Bar */}
-      <header className="bg-white border-b border-[#DCE3ED] sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700"
-              aria-label="Open menu"
-            >
-              <Menu size={18} />
-            </button>
-            <div>
-              <h1 className="text-lg font-bold text-[#12326B] flex items-center gap-2">
-                <Mail size={18} className="text-[#F26B1D]" /> Email Management
-              </h1>
-              <p className="text-xs text-[#5B6472]">
-                Audiences, campaigns, templates &amp; automated student notifications
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {overview && (
-              <span
-                className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
-                  overview.settings.global_enabled
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : 'bg-amber-50 text-amber-800 border-amber-200'
-                }`}
-              >
-                {overview.settings.global_enabled
-                  ? overview.settings.test_mode
-                    ? 'TEST ALLOWLIST'
-                    : 'OPERATIONAL'
-                  : 'PAUSED (KILL SWITCH)'}
-              </span>
-            )}
-            <a
-              href="https://mail.google.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
-            >
-              Gmail Inbox <ExternalLink size={13} />
-            </a>
-            <button
-              type="button"
-              onClick={() => loadOverview()}
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50"
-            >
-              <RefreshCw size={13} /> Refresh
-            </button>
-          </div>
-        </div>
-
+              {overview.settings.global_enabled
+                ? overview.settings.test_mode
+                  ? 'TEST ALLOWLIST'
+                  : 'OPERATIONAL'
+                : 'PAUSED (KILL SWITCH)'}
+            </span>
+          )}
+          <a
+            href="https://mail.google.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+          >
+            Gmail Inbox <ExternalLink size={13} />
+          </a>
+          <button
+            type="button"
+            onClick={() => loadOverview()}
+            className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50"
+          >
+            <RefreshCw size={13} /> Refresh
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-5">
         {/* Section Tabs */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto border-t border-slate-100">
+        <div className="bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center gap-1 overflow-x-auto">
           {TABS.map((t) => (
             <button
               key={t.key}
               type="button"
               onClick={() => setTab(t.key)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                 tab === t.key
-                  ? 'border-[#F26B1D] text-[#12326B]'
-                  : 'border-transparent text-[#5B6472] hover:text-[#111827]'
+                  ? 'bg-[#0D2350] text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-[#0D2350]'
               }`}
             >
               {t.icon}
-              {t.label}
+              <span>{t.label}</span>
             </button>
           ))}
         </div>
-      </header>
 
-      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <div className="space-y-6">
         {banner && (
           <div
             className={`p-3.5 rounded-xl border text-sm flex items-center gap-2 ${
@@ -1029,39 +962,82 @@ export default function EmailManagementClient() {
         {/* AUTOMATIONS TAB */}
         {tab === 'automations' && overview && (
           <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
-            {overview.rules.map((rule) => (
-              <div key={rule.rule_key} className="p-4 flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <div className="text-sm font-bold text-slate-900">{rule.name}</div>
-                  <div className="text-xs text-slate-600 mt-0.5">{rule.description}</div>
-                  <div className="text-[11px] text-slate-400 mt-1">
-                    Template: {rule.template_slug} · Sender: {rule.sender_type} · Last run:{' '}
-                    {rule.last_triggered_at ? new Date(rule.last_triggered_at).toLocaleString() : 'Never'}
+            {overview.rules.map((rule) => {
+              const tel = rule.telemetry;
+              return (
+                <div key={rule.rule_key} className="p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-bold text-[#0D2350]">{rule.name}</div>
+                      <div className="text-xs text-slate-600 mt-0.5">{rule.description}</div>
+                      <div className="text-[11px] text-slate-500 mt-1">
+                        Template: <span className="font-mono">{rule.template_slug}</span> · Sender: {rule.sender_type}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        const r = await postAction({ action: 'toggle_rule', ruleKey: rule.rule_key, enabled: !rule.enabled });
+                        if (r) {
+                          setBanner({
+                            type: 'ok',
+                            text: `${rule.rule_key} ${!rule.enabled ? 'enabled' : 'disabled'}.`,
+                          });
+                          loadOverview();
+                        }
+                      }}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
+                        rule.enabled
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                          : 'bg-slate-100 border-slate-300 text-slate-700'
+                      }`}
+                    >
+                      {rule.enabled ? 'ON' : 'OFF'}
+                    </button>
                   </div>
+
+                  {/* Automation Monitoring Telemetry */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 pt-2 border-t border-slate-100 text-[11px]">
+                    <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <div className="text-slate-400">Last Execution</div>
+                      <div className="font-semibold text-slate-800 mt-0.5">
+                        {formatBsDateTime(rule.last_triggered_at, { fallback: 'Never' })}
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                      <div className="text-slate-400">Last Successful Send</div>
+                      <div className="font-semibold text-emerald-700 mt-0.5">
+                        {formatBsDateTime(tel?.lastSuccessAt, { fallback: 'None yet' })}
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-emerald-50/60 border border-emerald-100">
+                      <div className="text-emerald-700">Successful</div>
+                      <div className="font-bold text-emerald-900 text-sm">{tel?.sent ?? 0}</div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-blue-50/60 border border-blue-100">
+                      <div className="text-blue-700">Pending / Retrying</div>
+                      <div className="font-bold text-blue-900 text-sm">
+                        {tel?.pending ?? 0} / {tel?.retrying ?? 0}
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-amber-50/60 border border-amber-100">
+                      <div className="text-amber-700">Skipped / Suppressed</div>
+                      <div className="font-bold text-amber-900 text-sm">{tel?.skippedDuplicates ?? 0}</div>
+                    </div>
+                    <div className="p-2 rounded-lg bg-red-50/60 border border-red-100">
+                      <div className="text-red-700">Failed</div>
+                      <div className="font-bold text-red-900 text-sm">{tel?.failed ?? 0}</div>
+                    </div>
+                  </div>
+                  {tel?.lastFailureReason && (
+                    <div className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+                      <strong>Latest failure reason:</strong> {tel.lastFailureReason}
+                    </div>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    const r = await postAction({ action: 'toggle_rule', ruleKey: rule.rule_key, enabled: !rule.enabled });
-                    if (r) {
-                      setBanner({
-                        type: 'ok',
-                        text: `${rule.rule_key} ${!rule.enabled ? 'enabled' : 'disabled'}.`,
-                      });
-                      loadOverview();
-                    }
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
-                    rule.enabled
-                      ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                      : 'bg-slate-100 border-slate-300 text-slate-700'
-                  }`}
-                >
-                  {rule.enabled ? 'ON' : 'OFF'}
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -1192,13 +1168,25 @@ export default function EmailManagementClient() {
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Schedule in Asia/Kathmandu (leave blank for Send Now)</label>
-                <input
-                  type="datetime-local"
-                  value={campScheduleKtm}
-                  onChange={(e) => setCampScheduleKtm(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
-                />
+                <label className="block font-medium text-slate-700 mb-1">
+                  Schedule in Nepali Date &amp; Time (leave date blank for Send Now)
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <NepaliDatePicker
+                    value={campScheduleKtm ? campScheduleKtm.slice(0, 10) : ''}
+                    onChange={(ad) =>
+                      setCampScheduleKtm(ad ? `${ad}T${campScheduleKtm.slice(11, 16) || '20:00'}` : '')
+                    }
+                    placeholder="Select Nepali date (BS)"
+                    className="flex-1 min-w-[180px]"
+                  />
+                  {campScheduleKtm && (
+                    <Time12hPicker
+                      value={campScheduleKtm.slice(11, 16) || '20:00'}
+                      onChange={(hhmm) => setCampScheduleKtm(`${campScheduleKtm.slice(0, 10)}T${hhmm}`)}
+                    />
+                  )}
+                </div>
               </div>
               <div className="sm:col-span-2">
                 <label className="block font-medium text-slate-700 mb-1">Additional Manual Recipients (comma-separated, optional)</label>
@@ -1378,8 +1366,8 @@ export default function EmailManagementClient() {
                           )}
                         </td>
                         <td className="px-4 py-2.5">
-                          {c.scheduled_for
-                            ? new Date(c.scheduled_for).toLocaleString('en-NP', { timeZone: 'Asia/Kathmandu' })
+                          {c.scheduled_for || c.scheduled_at
+                            ? formatBsDateTime(c.scheduled_for || c.scheduled_at)
                             : 'Immediate'}
                         </td>
                         <td className="px-4 py-2.5 text-right space-x-1">
@@ -1480,11 +1468,11 @@ export default function EmailManagementClient() {
                   <option value="dead_letter">Dead Letter</option>
                   <option value="uncertain">Uncertain (Reconcile First)</option>
                 </select>
-                <input
-                  type="date"
+                <NepaliDatePicker
                   value={jobDateFrom}
-                  onChange={(e) => setJobDateFrom(e.target.value)}
-                  className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  onChange={setJobDateFrom}
+                  placeholder="From date (BS)"
+                  className="w-48"
                 />
                 <button
                   type="button"
@@ -1503,6 +1491,7 @@ export default function EmailManagementClient() {
                     <th className="px-4 py-2.5">Template / Rule</th>
                     <th className="px-4 py-2.5">Provider</th>
                     <th className="px-4 py-2.5">Status</th>
+                    <th className="px-4 py-2.5">Date &amp; Time (BS)</th>
                     <th className="px-4 py-2.5">Message ID / Detail</th>
                     <th className="px-4 py-2.5 text-right">Action</th>
                   </tr>
@@ -1514,6 +1503,9 @@ export default function EmailManagementClient() {
                       <td className="px-4 py-2.5">{j.rule_key || j.template_slug}</td>
                       <td className="px-4 py-2.5 uppercase">{j.provider}</td>
                       <td className="px-4 py-2.5 capitalize">{j.status}</td>
+                      <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">
+                        {formatBsDateTime(j.sent_at || j.scheduled_at || j.created_at, { fallback: '—' })}
+                      </td>
                       <td className="px-4 py-2.5 max-w-xs truncate text-slate-500">
                         {j.provider_message_id || j.last_error || '—'}
                       </td>
@@ -1535,7 +1527,7 @@ export default function EmailManagementClient() {
                   ))}
                   {jobs.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                      <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
                         No email delivery jobs recorded yet.
                       </td>
                     </tr>
@@ -1647,8 +1639,8 @@ export default function EmailManagementClient() {
             </div>
           </div>
         )}
-      </main>
       </div>
-    </div>
+      </div>
+    </RegistrarShell>
   );
 }

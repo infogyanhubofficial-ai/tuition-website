@@ -7,6 +7,7 @@ import { DEFAULT_TEMPLATE_BY_SLUG } from './default-templates';
 import { sendViaProvider, type EmailProviderName } from './providers';
 import { dispatchEmailWorker } from './dispatch';
 import { buildUnsubscribeUrls } from './tokens';
+import { buildShareablePaymentUrl } from './payment-link';
 
 export interface EmailSettings {
   id: number;
@@ -189,7 +190,18 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
   }
 
   if (settings.global_enabled) {
-    await dispatchEmailWorker(input.ruleKey || input.templateSlug);
+    const scheduledMs = input.scheduledAt ? Date.parse(input.scheduledAt) : Date.now();
+    const delaySec = Number.isFinite(scheduledMs)
+      ? Math.max(1, Math.ceil((scheduledMs - Date.now()) / 1000))
+      : 1;
+    const dispatched = await dispatchEmailWorker(
+      input.ruleKey || input.templateSlug,
+      delaySec <= 3600 ? delaySec : 3600
+    );
+    // Immediate belt-and-suspenders execution for due automatic rules when queue trigger isn't active
+    if (!dispatched && delaySec <= 5 && input.ruleKey) {
+      await processEmailQueueSlice(5).catch(() => {});
+    }
   }
 
   return { enqueued: true, jobId: inserted.id };
@@ -319,6 +331,96 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
       }
     }
 
+    // 3b. Dispatch-time order & eligibility revalidation (critical for scheduled Due Payment, A1, and Orientation jobs)
+    let htmlToSend: string = job.html_body;
+    let textToSend: string = job.text_body;
+    if (
+      job.source_event_id &&
+      ['m2_payment_reminder', 'a1_booking_confirmed_due', 'm1_orientation_reminder'].includes(job.template_slug)
+    ) {
+      const { data: liveOrder } = await db
+        .from('orders_v2')
+        .select('id, locked_price, paid_amount, remaining_amount, pending_amount, status, deleted, enrollment_id, leads_id')
+        .eq('id', job.source_event_id)
+        .maybeSingle();
+
+      let skipReason: string | null = null;
+      if (!liveOrder || liveOrder.deleted || ['cancelled', 'refunded', 'rejected'].includes(String(liveOrder.status || '').toLowerCase())) {
+        skipReason = 'Skipped at dispatch: order deleted or cancelled';
+      } else {
+        const liveLocked = Number(liveOrder.locked_price ?? 0);
+        const livePaid = Number(liveOrder.paid_amount ?? 0);
+        const livePending = Number(liveOrder.pending_amount ?? 0);
+        const liveRemaining = Math.max(0, Number(liveOrder.remaining_amount ?? liveLocked - livePaid));
+
+        if (job.template_slug === 'm2_payment_reminder') {
+          if (liveRemaining <= 0) {
+            skipReason = 'Skipped at dispatch: remaining balance already cleared (NPR 0)';
+          } else if (livePending > 0) {
+            skipReason = 'Skipped at dispatch: payment proof already awaiting verification';
+          } else {
+            // Refresh shareable login-free payment URL right before dispatch so it never expires early
+            const freshPayUrl = buildShareablePaymentUrl(liveOrder.id);
+            const oldPayUrl = typeof job.variables?.pay_remaining_url === 'string' ? job.variables.pay_remaining_url : '';
+            if (oldPayUrl && oldPayUrl !== freshPayUrl) {
+              htmlToSend = htmlToSend.split(oldPayUrl).join(freshPayUrl);
+              textToSend = textToSend.split(oldPayUrl).join(freshPayUrl);
+            }
+          }
+        } else if (job.template_slug === 'a1_booking_confirmed_due') {
+          // Verify admission is still confirmed and not already sent A1 for this course+batch
+          let confirmedNow = false;
+          if (liveOrder.enrollment_id) {
+            const { data: enr } = await db.from('enrollments_v2').select('is_confirmed, deleted').eq('id', liveOrder.enrollment_id).maybeSingle();
+            confirmedNow = Boolean(enr && !enr.deleted && enr.is_confirmed);
+          } else if (liveOrder.leads_id) {
+            const { data: ld } = await db.from('physical_leads').select('is_confirmed, deleted, status').eq('id', liveOrder.leads_id).maybeSingle();
+            confirmedNow = Boolean(ld && !ld.deleted && ld.is_confirmed && ld.status !== 'cancelled');
+          }
+          if (!confirmedNow) {
+            skipReason = 'Skipped at dispatch: admission no longer confirmed';
+          } else {
+            const cName = String(job.variables?.course_name || '').trim().toLowerCase();
+            const bName = String(job.variables?.batch_name || '').trim().toLowerCase();
+            const { data: priorA1 } = await db
+              .from('email_jobs')
+              .select('id, variables')
+              .eq('template_slug', 'a1_booking_confirmed_due')
+              .eq('recipient_email', job.recipient_email)
+              .neq('id', job.id)
+              .in('status', ['sent', 'delivered'])
+              .limit(20);
+            const dup = (priorA1 || []).some((p: any) => {
+              const v = p.variables || {};
+              return (
+                String(v.course_name || '').trim().toLowerCase() === cName &&
+                String(v.batch_name || '').trim().toLowerCase() === bName
+              );
+            });
+            if (dup) {
+              skipReason = 'Skipped at dispatch: A1 already sent for this course and batch';
+            }
+          }
+        }
+      }
+
+      if (skipReason) {
+        await db
+          .from('email_jobs')
+          .update({
+            status: 'suppressed',
+            last_error: skipReason,
+            lease_token: null,
+            lease_expires_at: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', job.id)
+          .eq('lease_token', leaseToken);
+        suppressed++;
+        continue;
+      }
+    }
+
     // 4. Atomic quota reservation (zero paid overage + transactional headroom!)
     // Reserve 25 Resend daily sends exclusively for automatic transactional rules (e.g. A2_FULLY_ENROLLED)
     // so large manual campaigns can never starve automatic enrollment confirmations.
@@ -373,8 +475,8 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
       toName: job.recipient_name,
       replyTo: settings.reply_to,
       subject: job.subject,
-      html: job.html_body,
-      text: job.text_body,
+      html: htmlToSend,
+      text: textToSend,
       idempotencyKey: job.idempotency_key,
       unsubscribeUrl,
       tags: [job.template_slug],

@@ -7,6 +7,7 @@ import {
   jsonObject,
   uuid,
 } from "@/lib/admissions-request";
+import { emitAdmissionMilestoneEmail } from "@/lib/email/automations";
 
 function validMoney(value: unknown): value is number {
   return (
@@ -85,6 +86,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    await emitAdmissionMilestoneEmail(input.target);
     return NextResponse.json({ ok: true }, { headers });
   } catch {
     return fail(503, "Booking correction unavailable");

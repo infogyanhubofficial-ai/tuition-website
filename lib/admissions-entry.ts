@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import "server-only";
 import { registryDatabase } from "@/lib/certificate-registry";
 import { upsertContactWithSource } from "@/lib/email/contacts";
+import { emitAdmissionMilestoneEmail } from "@/lib/email/automations";
 import {
   fail,
   headers,
@@ -189,6 +190,19 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
             sourceRecordId: `desk:${Date.now()}:${input.address.trim().toLowerCase()}`,
             explicitMarketingConsent: false,
           });
+          if (registrar) {
+            const { data: recentOrder } = await registryDatabase()
+              .from("orders_v2")
+              .select("id")
+              .ilike("email", input.address.trim())
+              .eq("deleted", false)
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            if (recentOrder?.id) {
+              await emitAdmissionMilestoneEmail(recentOrder.id);
+            }
+          }
         } catch {
           // Never block admission creation
         }

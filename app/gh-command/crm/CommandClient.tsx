@@ -9,6 +9,7 @@ import {
   unlockCommand,
   logoutCommand,
 } from "@/lib/command-session";
+import { REGISTRAR_EMAIL_NAV_ITEM } from "@/components/registrar/RegistrarShell";
 import { useRouter } from "next/navigation";
 import {
   ArrowDown,
@@ -2879,6 +2880,7 @@ export default function CeoCrmPage() {
       route: "/gh-command/tax",
     },
     { key: "CRM", label: "CRM", icon: <Users size={17} /> },
+    REGISTRAR_EMAIL_NAV_ITEM,
   ];
 
   return (

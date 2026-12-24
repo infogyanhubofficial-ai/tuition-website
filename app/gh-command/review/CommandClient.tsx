@@ -2390,6 +2390,12 @@ export default function ReviewsPage() {
       icon: <Users size={18} />,
       route: "/gh-command/crm",
     },
+    {
+      key: "Email Management",
+      label: "Email Management",
+      icon: <Mail size={18} />,
+      route: "/gh-command/email-management",
+    },
   ];
 
   const handleNavClick = (route?: string) => {

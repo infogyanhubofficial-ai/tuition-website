@@ -2,7 +2,8 @@ import 'server-only';
 import { registryDatabase } from '@/lib/certificate-registry';
 import { upsertContactWithSource } from './contacts';
 import { enqueueEmailJob, getEmailSettings } from './engine';
-import { formatNpr } from './normalize';
+import { formatNpr, classifyEmail } from './normalize';
+import { formatBsDate } from './nepali-date';
 import { getPublicSiteUrl } from './tokens';
 import { buildShareablePaymentUrl } from './payment-link';
 
@@ -74,11 +75,16 @@ export async function emitAdmissionMilestoneEmail(orderId: string): Promise<void
 
     const locked = Number(order.locked_price ?? 0);
     const paid = Number(order.paid_amount ?? 0);
+    const pending = Number(order.pending_amount ?? 0);
     const remaining = Math.max(0, Number(order.remaining_amount ?? locked - paid));
+    const statusLower = String(order.status || '').toLowerCase();
+    const isRejectedOrCancelled = ['rejected', 'cancelled', 'refunded'].includes(statusLower);
+
+    if (isRejectedOrCancelled) return;
 
     // Check A3 (Recording Purchase)
     if (order.order_type === 'recording') {
-      if (order.status === 'verified' && paid > 0 && remaining === 0 && Number(order.pending_amount ?? 0) === 0) {
+      if (paid > 0 && remaining === 0 && pending === 0) {
         if (await isRuleActive('A3_RECORDING_PURCHASE')) {
           const base = getPublicSiteUrl();
           await enqueueEmailJob({
@@ -128,7 +134,7 @@ export async function emitAdmissionMilestoneEmail(orderId: string): Promise<void
           .eq('id', enr.batch_id)
           .maybeSingle();
         if (batch?.batch_no) batchName = `Batch ${batch.batch_no}`;
-        if (batch?.start_datetime) startDate = String(batch.start_datetime).slice(0, 10);
+        if (batch?.start_datetime) startDate = formatBsDate(String(batch.start_datetime).slice(0, 10), { fallback: 'To be announced' });
       }
     } else if (order.leads_id) {
       const { data: lead } = await db
@@ -137,7 +143,7 @@ export async function emitAdmissionMilestoneEmail(orderId: string): Promise<void
         .eq('id', order.leads_id)
         .eq('deleted', false)
         .maybeSingle();
-      if (!lead?.is_confirmed || lead.status === 'cancelled') return;
+      if (!lead?.is_confirmed || ['cancelled', 'refunded', 'rejected'].includes(String(lead.status || '').toLowerCase())) return;
       isConfirmed = true;
       if (lead.batch_no) batchName = `Batch ${lead.batch_no}`;
     }
@@ -147,11 +153,36 @@ export async function emitAdmissionMilestoneEmail(orderId: string): Promise<void
     const base = getPublicSiteUrl();
     const recordUrl = `${base}/customer-record/${order.id}`;
     const payUrl = buildShareablePaymentUrl(order.id);
+    const courseName = order.order_name || 'GyanHub Course';
 
     // Evaluate A2 (Fully Enrolled) FIRST — never send both A1 and A2 on initial full payment!
-    if (remaining === 0 && paid > 0 && order.status === 'verified') {
+    // Authoritative check: confirmed admission, remaining === 0, paid >= locked (>0), pending === 0 (never on unverified screenshot).
+    if (remaining === 0 && paid > 0 && paid >= locked && pending === 0) {
       if (await isRuleActive('A2_FULLY_ENROLLED')) {
-        await enqueueEmailJob({
+        const { normalized } = classifyEmail(order.email);
+        // Secondary durable dedup across confirmed admission / course / batch combination
+        if (normalized) {
+          const { data: prior } = await db
+            .from('email_jobs')
+            .select('id, variables')
+            .eq('rule_key', 'A2_FULLY_ENROLLED')
+            .eq('recipient_email', normalized)
+            .in('status', ['queued', 'processing', 'sent', 'delivered'])
+            .limit(20);
+          const alreadySentForCombo = (prior || []).some((j: any) => {
+            const v = j.variables || {};
+            return (
+              String(v.course_name || '').trim().toLowerCase() === courseName.trim().toLowerCase() &&
+              String(v.batch_name || '').trim().toLowerCase() === batchName.trim().toLowerCase()
+            );
+          });
+          if (alreadySentForCombo) {
+            await markRuleTriggered('A2_FULLY_ENROLLED');
+            return;
+          }
+        }
+
+        const enq = await enqueueEmailJob({
           idempotencyKey: `a2:order:${order.id}`,
           recipientEmail: order.email,
           recipientName: order.full_name,
@@ -163,7 +194,7 @@ export async function emitAdmissionMilestoneEmail(orderId: string): Promise<void
           sourceEventId: order.id,
           variables: {
             student_name: order.full_name || 'Student',
-            course_name: order.order_name || 'GyanHub Course',
+            course_name: courseName,
             batch_name: batchName,
             start_date: startDate,
             received_amount: formatNpr(paid),
@@ -172,7 +203,9 @@ export async function emitAdmissionMilestoneEmail(orderId: string): Promise<void
               'If you have not been added to the official WhatsApp group within 24 hours of the course start date, please WhatsApp us at 9763695665.',
           },
         });
-        await markRuleTriggered('A2_FULLY_ENROLLED');
+        if (enq.enqueued || enq.reason === 'duplicate_idempotency_key') {
+          await markRuleTriggered('A2_FULLY_ENROLLED');
+        }
       }
       return;
     }
@@ -316,7 +349,7 @@ export async function emitCertificateReadyEmail(certificateId: number, isRegener
         student_name: cert.name || 'Student',
         course_name: cert.syllabus_name || 'GyanHub Course',
         certificate_number: cert.certificate_code,
-        issue_date: cert.issue_date ? String(cert.issue_date).slice(0, 10) : '',
+        issue_date: cert.issue_date ? formatBsDate(String(cert.issue_date).slice(0, 10)) : '',
         download_url: `${base}/dashboard`,
         verify_url: `${base}/certificate/${encodeURIComponent(cert.certificate_code)}`,
       },
@@ -324,5 +357,67 @@ export async function emitCertificateReadyEmail(certificateId: number, isRegener
     await markRuleTriggered('A5_CERTIFICATE_READY');
   } catch (err) {
     console.error('[email-automation] emitCertificateReadyEmail non-fatal error:', err);
+  }
+}
+
+/**
+ * Safety-net background sweep for A2 · Fully Enrolled.
+ * Scans post-cutover confirmed admissions whose authoritative DB remaining balance is NPR 0
+ * and enqueues any missed A2 job idempotently (never backfills historical pre-cutover rows).
+ */
+export async function sweepEligibleFullyPaidAdmissions(limit = 25): Promise<{
+  checked: number;
+  enqueued: number;
+  skipped: number;
+}> {
+  try {
+    const db = registryDatabase();
+    const settings = await getEmailSettings();
+    if (!settings.global_enabled) return { checked: 0, enqueued: 0, skipped: 0 };
+    if (!(await isRuleActive('A2_FULLY_ENROLLED'))) return { checked: 0, enqueued: 0, skipped: 0 };
+
+    const cutoverIso = settings.automation_cutover_at;
+    if (!cutoverIso) return { checked: 0, enqueued: 0, skipped: 0 };
+
+    const { data: candidates } = await db
+      .from('orders_v2')
+      .select('id, updated_at, created_at')
+      .eq('deleted', false)
+      .eq('remaining_amount', 0)
+      .eq('pending_amount', 0)
+      .gt('paid_amount', 0)
+      .neq('order_type', 'recording')
+      .gte('updated_at', cutoverIso)
+      .order('updated_at', { ascending: false })
+      .limit(limit);
+
+    await markRuleTriggered('A2_FULLY_ENROLLED');
+
+    if (!candidates || candidates.length === 0) {
+      return { checked: 0, enqueued: 0, skipped: 0 };
+    }
+
+    // Filter out orders that already have an A2 job in email_jobs
+    const keys = candidates.map((c: any) => `a2:order:${c.id}`);
+    const { data: existing } = await db
+      .from('email_jobs')
+      .select('idempotency_key')
+      .in('idempotency_key', keys);
+    const seen = new Set((existing || []).map((e: any) => e.idempotency_key));
+
+    let enqueued = 0;
+    let skipped = 0;
+    for (const cand of candidates) {
+      if (seen.has(`a2:order:${cand.id}`)) {
+        skipped++;
+        continue;
+      }
+      await emitAdmissionMilestoneEmail(cand.id);
+      enqueued++;
+    }
+    return { checked: candidates.length, enqueued, skipped };
+  } catch (err) {
+    console.error('[email-automation] sweepEligibleFullyPaidAdmissions error:', err);
+    return { checked: 0, enqueued: 0, skipped: 0 };
   }
 }

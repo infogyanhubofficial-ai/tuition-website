@@ -6,6 +6,7 @@ import { useCommandRefresh } from "@/lib/use-command-refresh";
 import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { REGISTRAR_EMAIL_NAV_ITEM } from "@/components/registrar/RegistrarShell";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -1466,6 +1467,7 @@ export default function OrdersPage() {
     { key: "Reviews", label: "Reviews", icon: <Star size={18} />, route: "/gh-command/review" },
     { key: "VAT", label: "VAT", icon: <FileText size={18} />, route: "/gh-command/tax" },
     { key: "CRM", label: "CRM", icon: <Users size={18} />, route: "/gh-command/crm" },
+    REGISTRAR_EMAIL_NAV_ITEM,
   ];
 
   const handleNavClick = (route?: string) => {

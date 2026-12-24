@@ -3,6 +3,7 @@
 import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { REGISTRAR_EMAIL_NAV_ITEM } from "@/components/registrar/RegistrarShell";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -4052,6 +4053,7 @@ export default function TaxPage() {
     { key: "Reviews", label: "Reviews", icon: <Star size={18} />, route: "/gh-command/review" },
     { key: "VAT", label: "VAT", icon: <FileText size={18} /> },
     { key: "CRM", label: "CRM", icon: <Users size={18} />, route: "/gh-command/crm" },
+    REGISTRAR_EMAIL_NAV_ITEM,
   ];
 
   return (

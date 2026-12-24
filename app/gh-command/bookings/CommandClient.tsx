@@ -4595,6 +4595,12 @@ export default function BookingsPage() {
       icon: <Users size={17} />,
       route: "/gh-command/crm",
     },
+    {
+      key: "Email Management",
+      label: "Email Management",
+      icon: <Mail size={17} />,
+      route: "/gh-command/email-management",
+    },
   ];
 
   const handleNavClick = (route?: string) => {

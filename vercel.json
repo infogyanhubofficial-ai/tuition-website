@@ -1,5 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/email/sweep",
+      "schedule": "0 3 * * *"
+    }
+  ],
   "functions": {
     "app/api/certificate/worker/route.ts": {
       "experimentalTriggers": [

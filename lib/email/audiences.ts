@@ -5,6 +5,10 @@ import { classifyEmail } from './normalize';
 export type AudienceScopeType =
   | 'marketing_subscribers'
   | 'all_eligible_service'
+  | 'online_bookings'
+  | 'physical_bookings'
+  | 'enrolled_students'
+  | 'crm_leads'
   | 'confirmed_bookings'
   | 'pending_bookings'
   | 'fully_paid'
@@ -18,7 +22,11 @@ export type AudienceScopeType =
 
 export interface AudienceScopeRule {
   type: AudienceScopeType;
-  value?: string; // used for 'course' or 'batch'
+  value?: string; // legacy single value for 'course' or 'batch'
+  courses?: string[]; // multi-select course names (empty = All Courses)
+  batches?: string[]; // multi-select batch labels e.g. 'Batch 12'
+  bookingStatus?: 'all' | 'confirmed' | 'pending';
+  paymentStatus?: 'all' | 'fully_paid' | 'outstanding' | 'partially_paid' | 'unpaid';
 }
 
 export interface AudienceDefinition {
@@ -126,15 +134,27 @@ export async function resolveAudience(def: AudienceDefinition): Promise<Audience
     metaByContactId.set(src.contact_id, m);
   }
 
-  // Lazy-load orders/enrollments/leads only if needed by any scope
+  // Lazy-load operational tables only if needed by any scope
   const allScopes = [...(def.includeScopes || []), ...(def.excludeScopes || [])];
   const needsOrders = allScopes.some((s) =>
-    ['confirmed_bookings', 'pending_bookings', 'fully_paid', 'outstanding_payment', 'recording_purchasers'].includes(s.type)
+    [
+      'online_bookings',
+      'physical_bookings',
+      'enrolled_students',
+      'confirmed_bookings',
+      'pending_bookings',
+      'fully_paid',
+      'outstanding_payment',
+      'recording_purchasers',
+    ].includes(s.type)
   );
+  const needsCerts = allScopes.some((s) => s.type === 'certificate_holders');
+  const needsCrmLeads = allScopes.some((s) => s.type === 'crm_leads');
 
   let orders: Array<{
     id: string;
     email: string | null;
+    order_name: string | null;
     order_type: string | null;
     locked_price: number | null;
     paid_amount: number | null;
@@ -144,26 +164,89 @@ export async function resolveAudience(def: AudienceDefinition): Promise<Audience
     deleted: boolean;
   }> = [];
   const confirmedOrderIds = new Set<string>();
+  const batchLabelByOrderId = new Map<string, string>();
 
   if (needsOrders) {
     orders = (
       await fetchAll<any>(
         'orders_v2',
-        'id,email,order_type,locked_price,paid_amount,remaining_amount,enrollment_id,leads_id,deleted'
+        'id,email,order_name,order_type,locked_price,paid_amount,remaining_amount,enrollment_id,leads_id,deleted'
       )
     ).filter((o) => !o.deleted);
 
-    const enrs = await fetchAll<{ id: string; is_confirmed: boolean; deleted: boolean }>('enrollments_v2', 'id,is_confirmed,deleted');
-    const leads = await fetchAll<{ id: string; is_confirmed: boolean; deleted: boolean; status: string | null }>('physical_leads', 'id,is_confirmed,deleted,status');
-    const confirmedEnr = new Set(enrs.filter((e) => !e.deleted && e.is_confirmed).map((e) => String(e.id)));
-    const confirmedLead = new Set(leads.filter((l) => !l.deleted && l.status !== 'cancelled' && l.is_confirmed).map((l) => String(l.id)));
+    const [enrs, batches, leads] = await Promise.all([
+      fetchAll<{ id: string; is_confirmed: boolean; deleted: boolean; batch_id: string | null }>(
+        'enrollments_v2',
+        'id,is_confirmed,deleted,batch_id'
+      ),
+      fetchAll<{ id: string; batch_no: number | string | null }>('course_batches_v2', 'id,batch_no'),
+      fetchAll<{ id: string; is_confirmed: boolean; deleted: boolean; status: string | null; batch_no: number | string | null }>(
+        'physical_leads',
+        'id,is_confirmed,deleted,status,batch_no'
+      ),
+    ]);
+
+    const batchNoById = new Map(batches.map((b) => [String(b.id), b.batch_no != null ? `Batch ${b.batch_no}` : '']));
+    const enrById = new Map(enrs.filter((e) => !e.deleted).map((e) => [String(e.id), e]));
+    const leadById = new Map(leads.filter((l) => !l.deleted && l.status !== 'cancelled').map((l) => [String(l.id), l]));
 
     for (const o of orders) {
-      if ((o.enrollment_id && confirmedEnr.has(String(o.enrollment_id))) || (o.leads_id && confirmedLead.has(String(o.leads_id)))) {
-        confirmedOrderIds.add(String(o.id));
+      if (o.enrollment_id) {
+        const enr = enrById.get(String(o.enrollment_id));
+        if (enr?.is_confirmed) confirmedOrderIds.add(String(o.id));
+        const bLbl = enr?.batch_id ? batchNoById.get(String(enr.batch_id)) : '';
+        if (bLbl) batchLabelByOrderId.set(String(o.id), bLbl);
+      } else if (o.leads_id) {
+        const ld = leadById.get(String(o.leads_id));
+        if (ld?.is_confirmed) confirmedOrderIds.add(String(o.id));
+        if (ld?.batch_no != null) batchLabelByOrderId.set(String(o.id), `Batch ${ld.batch_no}`);
       }
     }
   }
+
+  let certRows: Array<{ email: string | null; syllabus_name: string | null; status: string | null; deleted: boolean }> = [];
+  if (needsCerts) {
+    certRows = (
+      await fetchAll<any>('certificates', 'email,syllabus_name,status,deleted')
+    ).filter((c) => !c.deleted && c.status === 'valid');
+  }
+
+  let crmRows: Array<{ email: string | null; interested_course: string | null }> = [];
+  if (needsCrmLeads) {
+    crmRows = await fetchAll<any>('crm_leads', 'email,interested_course');
+  }
+
+  const matchesCourseList = (courseName: string | null | undefined, selected?: string[]): boolean => {
+    if (!selected || selected.length === 0) return true;
+    const target = (courseName || '').trim().toLowerCase();
+    if (!target) return false;
+    return selected.some((c) => {
+      const needle = c.trim().toLowerCase();
+      return needle && (target === needle || target.includes(needle) || needle.includes(target));
+    });
+  };
+
+  const matchesBatchList = (batchLabel: string | undefined, selected?: string[]): boolean => {
+    if (!selected || selected.length === 0) return true;
+    const target = (batchLabel || '').trim().toLowerCase();
+    if (!target) return false;
+    return selected.some((b) => target === b.trim().toLowerCase() || target.includes(b.trim().toLowerCase()));
+  };
+
+  const matchesOrderFilters = (o: (typeof orders)[number], scope: AudienceScopeRule): boolean => {
+    if (!matchesCourseList(o.order_name, scope.courses)) return false;
+    if (!matchesBatchList(batchLabelByOrderId.get(String(o.id)), scope.batches)) return false;
+    const isConf = confirmedOrderIds.has(String(o.id));
+    if (scope.bookingStatus === 'confirmed' && !isConf) return false;
+    if (scope.bookingStatus === 'pending' && isConf) return false;
+    const paid = Number(o.paid_amount ?? 0);
+    const rem = Math.max(0, Number(o.remaining_amount ?? Number(o.locked_price ?? 0) - paid));
+    if (scope.paymentStatus === 'fully_paid' && !(paid > 0 && rem === 0)) return false;
+    if (scope.paymentStatus === 'outstanding' && !(rem > 0)) return false;
+    if (scope.paymentStatus === 'partially_paid' && !(paid > 0 && rem > 0)) return false;
+    if (scope.paymentStatus === 'unpaid' && !(paid === 0 && rem > 0)) return false;
+    return true;
+  };
 
   const evalScope = (scope: AudienceScopeRule): Set<string> => {
     const s = new Set<string>();
@@ -191,11 +274,50 @@ export async function resolveAudience(def: AudienceDefinition): Promise<Audience
         }
         break;
       case 'certificate_holders':
-        for (const src of sources) {
-          if (src.source_type === 'certificate') {
-            const em = emailByContactId.get(src.contact_id);
-            if (em) s.add(em);
+        if (certRows.length > 0) {
+          for (const cert of certRows) {
+            if (!matchesCourseList(cert.syllabus_name, scope.courses)) continue;
+            const c = classifyEmail(cert.email);
+            if (c.validity === 'valid') s.add(c.normalized);
           }
+        } else {
+          for (const src of sources) {
+            if (src.source_type === 'certificate' && matchesCourseList(src.course_ref, scope.courses)) {
+              const em = emailByContactId.get(src.contact_id);
+              if (em) s.add(em);
+            }
+          }
+        }
+        break;
+      case 'online_bookings':
+        for (const o of orders) {
+          if (!['Online Course', 'enrollment'].includes(String(o.order_type || ''))) continue;
+          if (!matchesOrderFilters(o, scope)) continue;
+          const c = classifyEmail(o.email);
+          if (c.validity === 'valid') s.add(c.normalized);
+        }
+        break;
+      case 'physical_bookings':
+        for (const o of orders) {
+          if (o.order_type !== 'Physical Class') continue;
+          if (!matchesOrderFilters(o, scope)) continue;
+          const c = classifyEmail(o.email);
+          if (c.validity === 'valid') s.add(c.normalized);
+        }
+        break;
+      case 'enrolled_students':
+        for (const o of orders) {
+          if (!confirmedOrderIds.has(String(o.id))) continue;
+          if (!matchesOrderFilters(o, scope)) continue;
+          const c = classifyEmail(o.email);
+          if (c.validity === 'valid') s.add(c.normalized);
+        }
+        break;
+      case 'crm_leads':
+        for (const lead of crmRows) {
+          if (!matchesCourseList(lead.interested_course, scope.courses)) continue;
+          const c = classifyEmail(lead.email);
+          if (c.validity === 'valid') s.add(c.normalized);
         }
         break;
       case 'imported_contacts':
@@ -228,7 +350,7 @@ export async function resolveAudience(def: AudienceDefinition): Promise<Audience
         break;
       case 'confirmed_bookings':
         for (const o of orders) {
-          if (confirmedOrderIds.has(String(o.id))) {
+          if (confirmedOrderIds.has(String(o.id)) && matchesOrderFilters(o, scope)) {
             const c = classifyEmail(o.email);
             if (c.validity === 'valid') s.add(c.normalized);
           }
@@ -236,7 +358,7 @@ export async function resolveAudience(def: AudienceDefinition): Promise<Audience
         break;
       case 'pending_bookings':
         for (const o of orders) {
-          if (!confirmedOrderIds.has(String(o.id)) && (o.enrollment_id || o.leads_id)) {
+          if (!confirmedOrderIds.has(String(o.id)) && (o.enrollment_id || o.leads_id) && matchesOrderFilters(o, scope)) {
             const c = classifyEmail(o.email);
             if (c.validity === 'valid') s.add(c.normalized);
           }
@@ -246,7 +368,7 @@ export async function resolveAudience(def: AudienceDefinition): Promise<Audience
         for (const o of orders) {
           const paid = Number(o.paid_amount ?? 0);
           const rem = Math.max(0, Number(o.remaining_amount ?? Number(o.locked_price ?? 0) - paid));
-          if (paid > 0 && rem === 0) {
+          if (paid > 0 && rem === 0 && matchesOrderFilters(o, scope)) {
             const c = classifyEmail(o.email);
             if (c.validity === 'valid') s.add(c.normalized);
           }
@@ -256,7 +378,7 @@ export async function resolveAudience(def: AudienceDefinition): Promise<Audience
         for (const o of orders) {
           const paid = Number(o.paid_amount ?? 0);
           const rem = Math.max(0, Number(o.remaining_amount ?? Number(o.locked_price ?? 0) - paid));
-          if (rem > 0) {
+          if (rem > 0 && matchesOrderFilters(o, scope)) {
             const c = classifyEmail(o.email);
             if (c.validity === 'valid') s.add(c.normalized);
           }
@@ -264,7 +386,7 @@ export async function resolveAudience(def: AudienceDefinition): Promise<Audience
         break;
       case 'recording_purchasers':
         for (const o of orders) {
-          if (o.order_type === 'recording' && Number(o.paid_amount ?? 0) > 0) {
+          if (o.order_type === 'recording' && Number(o.paid_amount ?? 0) > 0 && matchesOrderFilters(o, scope)) {
             const c = classifyEmail(o.email);
             if (c.validity === 'valid') s.add(c.normalized);
           }

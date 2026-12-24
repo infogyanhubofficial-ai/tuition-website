@@ -7,6 +7,7 @@ import {
   jsonObject,
   uuid,
 } from "@/lib/admissions-request";
+import { emitAdmissionMilestoneEmail } from "@/lib/email/automations";
 
 function validMoney(value: unknown): value is number {
   return (
@@ -128,6 +129,9 @@ export async function POST(req: NextRequest) {
     if (error || data !== true)
       return fail(503, "Could not save this review. Refresh the queue before retrying.");
 
+    if (input.approve) {
+      await emitAdmissionMilestoneEmail(input.target);
+    }
     return NextResponse.json({ ok: true }, { headers });
   } catch {
     return fail(503, "Change resolution unavailable");

@@ -24,7 +24,7 @@ export async function dispatchEmailWorker(reason = 'enqueue', delaySeconds = 1):
       { reason, ts: Date.now() } satisfies EmailQueueMessage,
       {
         idempotencyKey: `email-sweep-${bucket}`,
-        delaySeconds: Math.min(30, Math.max(1, delaySeconds)),
+        delaySeconds: Math.min(3600, Math.max(1, delaySeconds)),
       }
     );
     return true;

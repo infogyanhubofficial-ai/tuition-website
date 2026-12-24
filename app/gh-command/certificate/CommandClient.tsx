@@ -9,6 +9,7 @@ import { useCommandRefresh } from "@/lib/use-command-refresh";
 import { commandRegistry } from '@/lib/command-registry';
 import { verificationUrl } from '@/lib/certificate';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { REGISTRAR_EMAIL_NAV_ITEM } from "@/components/registrar/RegistrarShell";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ZipDownload from "./ZipDownload";
@@ -2376,6 +2377,7 @@ export default function CertificatesPage() {
     { key: "Reviews", label: "Reviews", icon: <Star size={17} />, route: "/gh-command/review" },
     { key: "VAT", label: "VAT", icon: <FileText size={17} />, route: "/gh-command/tax" },
     { key: "CRM", label: "CRM", icon: <Users size={17} />, route: "/gh-command/crm" },
+    REGISTRAR_EMAIL_NAV_ITEM,
   ];
 
   const [loggingOut, setLoggingOut] = useState(false);

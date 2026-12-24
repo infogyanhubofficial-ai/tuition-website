@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { commandAccess } from "@/lib/command-auth";
 import { fail, headers, jsonObject, uuid } from "@/lib/admissions-request";
 import { registryDatabase } from "@/lib/certificate-registry";
+import { emitAdmissionMilestoneEmail } from "@/lib/email/automations";
 
 export async function POST(req: NextRequest) {
   const access = await commandAccess(req);
@@ -17,5 +18,8 @@ export async function POST(req: NextRequest) {
   });
   if (error) return fail(503, "Could not confirm the order change. Reload before retrying.");
   if (data == null) return fail(409, "Order changed or unavailable. Reload to see its latest status.");
+  if (state === "confirmed") {
+    await emitAdmissionMilestoneEmail(id);
+  }
   return NextResponse.json({ state, version: data }, { headers });
 }
