@@ -2,37 +2,35 @@
 -- Purpose:
 --   Provides 2-minute scheduling precision for GyanHub scheduled emails and retries at Rs. 0/month
 --   WITHOUT requiring Vercel Pro crons and WITHOUT consuming Vercel CPU when the queue is empty.
+-- Compatibility:
+--   - Compatible with pg_cron in pg_catalog, pg_net in extensions (schema `net`), and supabase_vault in vault.
+--   - Does NOT reinstall or relocate existing extensions.
 -- Safety:
 --   - Strictly additive; does not alter any financial, admission, certificate, or email table rows.
 --   - Reuses the single authoritative /api/email/sweep processor (zero parallel duplicate workers).
 --   - Reads `email_sweep_secret` from Supabase Vault (never hardcodes secrets in SQL or Git).
---
--- One-time Vault setup (run once in Supabase SQL Editor with your existing EMAIL_SWEEP_SECRET):
---   SELECT vault.create_secret('<YOUR_EMAIL_SWEEP_SECRET>', 'email_sweep_secret', 'Bearer token for /api/email/sweep');
+--   - Fails safely if email_settings row is missing, global_enabled is not true, or Vault secret is missing.
 
 BEGIN;
-
-CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA extensions;
-CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
 
 CREATE OR REPLACE FUNCTION public.dispatch_due_email_jobs_if_any()
 RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
-AS $$
+AS $fn$
 DECLARE
-  v_global_enabled boolean := false;
+  v_global_enabled boolean;
   v_has_due boolean := false;
   v_secret text;
 BEGIN
-  -- 1. Respect global kill switch
-  SELECT COALESCE(global_enabled, false)
+  -- 1. Respect global kill switch (fails safely if settings row is missing or NULL)
+  SELECT global_enabled
     INTO v_global_enabled
     FROM public.email_settings
    WHERE id = 1;
 
-  IF NOT v_global_enabled THEN
+  IF v_global_enabled IS NOT TRUE THEN
     RETURN false;
   END IF;
 
@@ -46,7 +44,7 @@ BEGIN
      LIMIT 1
   ) INTO v_has_due;
 
-  IF NOT v_has_due THEN
+  IF v_has_due IS NOT TRUE THEN
     RETURN false;
   END IF;
 
@@ -74,13 +72,13 @@ BEGIN
 
   RETURN true;
 END;
-$$;
+$fn$;
 
 REVOKE ALL ON FUNCTION public.dispatch_due_email_jobs_if_any() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.dispatch_due_email_jobs_if_any() TO service_role;
 
 -- Schedule every 2 minutes (idempotent: unschedules prior job with same name if present)
-DO $$
+DO $scheduler$
 DECLARE
   v_existing_job_id bigint;
 BEGIN
@@ -88,15 +86,17 @@ BEGIN
     FROM cron.job
    WHERE jobname = 'gyanhub_email_due_sweep_2m'
    LIMIT 1;
+
   IF v_existing_job_id IS NOT NULL THEN
     PERFORM cron.unschedule(v_existing_job_id);
   END IF;
+
   PERFORM cron.schedule(
     'gyanhub_email_due_sweep_2m',
     '*/2 * * * *',
-    $$SELECT public.dispatch_due_email_jobs_if_any();$$
+    'SELECT public.dispatch_due_email_jobs_if_any();'
   );
 END;
-$$;
+$scheduler$;
 
 COMMIT;

@@ -182,4 +182,6 @@ test('Vercel CPU & Origin Transfer optimizations are enforced across public rout
 
   const m044 = fs.readFileSync(path.join(process.cwd(), 'supabase/migrations/202612240044_zero_cost_email_scheduler.sql'), 'utf8');
   assert.ok(m044.includes('dispatch_due_email_jobs_if_any') && m044.includes('vault.decrypted_secrets') && m044.includes('*/2 * * * *'));
+  assert.ok(m044.includes('IF v_global_enabled IS NOT TRUE THEN'));
+  assert.ok(m044.includes('DO $scheduler$') && !m044.includes('DO $$'));
 });
