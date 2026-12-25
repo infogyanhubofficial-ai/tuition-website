@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { commandAccess } from "@/lib/command-auth";
+import { commandAccess, commandActor } from "@/lib/command-auth";
 import { registryDatabase } from "@/lib/certificate-registry";
 import { fail, headers, jsonObject, uuid } from "@/lib/admissions-request";
 
@@ -68,6 +68,15 @@ export async function PATCH(req: NextRequest) {
     return fail(400, "Invalid payment status action.");
   }
 
+  let status: string | null = null;
+  if (input.status !== undefined && input.status !== null && input.status !== "") {
+    const val = String(input.status).trim().toLowerCase();
+    if (!["pending", "payable", "paid", "excluded"].includes(val)) {
+      return fail(400, "Status must be pending, payable, paid, or excluded.");
+    }
+    status = val;
+  }
+
   let notes: string | null = null;
   if (!clearNotes && input.notes !== undefined) {
     if (input.notes !== null && typeof input.notes !== "string") {
@@ -79,6 +88,8 @@ export async function PATCH(req: NextRequest) {
     notes = input.notes === null ? "" : input.notes;
   }
 
+  const actor = commandActor(req);
+
   const { data, error } = await registryDatabase().rpc("admin_update_desk_commission", {
     p_admission: input.id,
     p_amount: amount,
@@ -86,7 +97,8 @@ export async function PATCH(req: NextRequest) {
     p_payment_action: paymentAction,
     p_notes: notes,
     p_clear_notes: clearNotes,
-    p_actor: "Registrar",
+    p_actor: actor,
+    p_status: status,
   });
 
   if (error?.code === "P0002") return fail(404, error.message);
@@ -112,7 +124,7 @@ export async function DELETE(req: NextRequest) {
   const { data, error } = await registryDatabase().rpc("admin_delete_desk_commission", {
     p_admission: input.id,
     p_reason: reason,
-    p_actor: "Registrar",
+    p_actor: commandActor(req),
   });
 
   if (error?.code === "P0002") return fail(404, error.message);

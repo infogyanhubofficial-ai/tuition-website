@@ -20,6 +20,8 @@ type Commission = {
   actor?: string;
   updatedAt?: string;
   updatedBy?: string;
+  statusChangedAt?: string | null;
+  statusChangedBy?: string | null;
   auditCount?: number;
 };
 
@@ -39,6 +41,16 @@ type ViewFilter = "outstanding" | "paid" | "excluded" | "all";
 const money = (value: number) => "Rs. " + value.toLocaleString("en-IN");
 const date = (value: string) =>
   new Date(value).toLocaleDateString("en-CA", { timeZone: "Asia/Kathmandu" });
+const dateTimeNpt = (value: string) =>
+  new Date(value).toLocaleString("en-GB", {
+    timeZone: "Asia/Kathmandu",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
 
 const fieldClass =
   "min-h-[44px] w-full min-w-0 max-w-full rounded-lg border border-[#DCE3ED] bg-white px-3 py-2 text-base text-[#111827] placeholder:text-[#6B7280] focus:border-[#2563C9] sm:text-sm";
@@ -72,11 +84,10 @@ export default function CommissionDashboard({
   const [messageTone, setMessageTone] = useState<"info" | "error">("info");
   const lock = useRef(false);
 
-  // Admin edit modal state (registrar mode only)
+  // Admin Update Details modal state (registrar mode only — Priya Mam cannot edit)
   const [editingRow, setEditingRow] = useState<Commission | null>(null);
   const [editAmount, setEditAmount] = useState("");
-  const [editEligibility, setEditEligibility] = useState<"pending" | "approved" | "declined">("pending");
-  const [editPaymentAction, setEditPaymentAction] = useState<"keep" | "mark_paid" | "mark_unpaid">("keep");
+  const [editStatus, setEditStatus] = useState<Commission["status"]>("pending");
   const [editNotes, setEditNotes] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -214,8 +225,7 @@ export default function CommissionDashboard({
   function openEditModal(row: Commission) {
     setEditingRow(row);
     setEditAmount(String(row.amount));
-    setEditEligibility(row.rawEligibility ?? (row.status === "excluded" ? "declined" : row.status === "pending" ? "pending" : "approved"));
-    setEditPaymentAction("keep");
+    setEditStatus(row.status);
     setEditNotes(row.notes ?? "");
   }
 
@@ -237,8 +247,7 @@ export default function CommissionDashboard({
         body: JSON.stringify({
           id: editingRow.id,
           amount: parsedAmount,
-          eligibility: editEligibility,
-          paymentAction: editPaymentAction,
+          status: editStatus,
           notes: editNotes,
         }),
       });
@@ -247,9 +256,11 @@ export default function CommissionDashboard({
         throw new Error(result?.error || "Failed to update commission record.");
       }
       setEditingRow(null);
-      setMessage(`Updated Priya Mam commission record for ${editingRow.name}.`);
+      setMessage(
+        `Updated Priya Mam commission for ${editingRow.name} (Status: ${result.status ?? editStatus}).`
+      );
       setMessageTone("info");
-      await refresh();
+      await Promise.all([refresh(), onSettled?.()]);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Failed to update commission record.");
       setMessageTone("error");
@@ -613,6 +624,14 @@ export default function CommissionDashboard({
                       </dd>
                     </div>
                   )}
+                  {registrar && row.statusChangedAt && (
+                    <div className="col-span-2">
+                      <dt className="text-[#5B6472]">Status changed</dt>
+                      <dd className="mt-0.5 text-[11px] font-medium text-[#5B6472]">
+                        {row.statusChangedBy || "Registrar"} · {dateTimeNpt(row.statusChangedAt)}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
 
                 {registrar && (
@@ -623,7 +642,7 @@ export default function CommissionDashboard({
                       onClick={() => openEditModal(row)}
                       className="min-h-[40px] flex-1 rounded-lg border border-[#BFDBFE] bg-[#EEF4FD] px-3 py-1.5 text-xs font-bold text-[#12326B] hover:bg-[#DBEAFE]"
                     >
-                      Edit Record / Notes
+                      Update Details
                     </button>
                     {row.notes && (
                       <button
@@ -723,6 +742,11 @@ export default function CommissionDashboard({
                           {date(row.paidAt)} · {row.actor || "Registrar"}
                         </div>
                       )}
+                      {registrar && row.statusChangedAt && (
+                        <div className="mt-0.5 text-[10px] text-[#5B6472] whitespace-nowrap">
+                          Changed by {row.statusChangedBy || "Registrar"} · {dateTimeNpt(row.statusChangedAt)}
+                        </div>
+                      )}
                     </td>
                     {registrar && (
                       <td className="max-w-[220px] text-[#334155]">
@@ -754,7 +778,7 @@ export default function CommissionDashboard({
                             onClick={() => openEditModal(row)}
                             className="rounded-lg border border-[#BFDBFE] bg-[#EEF4FD] px-2.5 py-1.5 text-xs font-bold text-[#12326B] hover:bg-[#DBEAFE]"
                           >
-                            Edit
+                            Update Details
                           </button>
                           <button
                             type="button"
@@ -799,7 +823,7 @@ export default function CommissionDashboard({
           >
             <div className="bg-[#12326B] px-5 py-4 text-white border-b-4 border-[#F26B1D]">
               <h3 id="edit-commission-title" className="text-base font-bold">
-                Edit Priya Mam Commission Record
+                Update Details · Priya Mam Commission
               </h3>
               <p className="mt-0.5 text-xs text-blue-100">
                 {editingRow.name} · {editingRow.course} (Batch {editingRow.batch ?? "—"}) ·{" "}
@@ -808,10 +832,26 @@ export default function CommissionDashboard({
             </div>
             <form onSubmit={saveCommissionEdit} className="space-y-4 p-5">
               <p className="rounded-lg border border-[#BFDBFE] bg-[#EEF4FD] px-3 py-2 text-xs text-[#12326B]">
-                Changes apply strictly to Priya Mam&apos;s commission record and notes. Student admission, payment, and accounting records are never altered.
+                Changes apply strictly to Priya Mam&apos;s commission record and notes (does not alter student admissions, payments, or manual accounting entries). Every change records who changed it and when.
               </p>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="edit-comm-status" className="mb-1 block text-xs font-bold text-[#334155]">
+                    Status
+                  </label>
+                  <select
+                    id="edit-comm-status"
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value as Commission["status"])}
+                    className={fieldClass}
+                  >
+                    <option value="pending">Pending</option>
+                    <option value="payable">Payable</option>
+                    <option value="paid">Paid</option>
+                    <option value="excluded">Excluded</option>
+                  </select>
+                </div>
                 <div>
                   <label htmlFor="edit-comm-amount" className="mb-1 block text-xs font-bold text-[#334155]">
                     Commission Amount (NPR)
@@ -828,40 +868,14 @@ export default function CommissionDashboard({
                     className={fieldClass}
                   />
                 </div>
-                <div>
-                  <label htmlFor="edit-comm-elig" className="mb-1 block text-xs font-bold text-[#334155]">
-                    Commission Eligibility
-                  </label>
-                  <select
-                    id="edit-comm-elig"
-                    value={editEligibility}
-                    onChange={(e) => setEditEligibility(e.target.value as "pending" | "approved" | "declined")}
-                    className={fieldClass}
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="approved">Approved</option>
-                    <option value="declined">Declined</option>
-                  </select>
-                </div>
               </div>
 
-              <div>
-                <label htmlFor="edit-comm-pay-action" className="mb-1 block text-xs font-bold text-[#334155]">
-                  Settlement Status Override
-                </label>
-                <select
-                  id="edit-comm-pay-action"
-                  value={editPaymentAction}
-                  onChange={(e) => setEditPaymentAction(e.target.value as "keep" | "mark_paid" | "mark_unpaid")}
-                  className={fieldClass}
-                >
-                  <option value="keep">
-                    Keep current ({editingRow.status === "paid" ? "Paid" : "Unpaid"})
-                  </option>
-                  <option value="mark_paid">Mark commission as Paid</option>
-                  <option value="mark_unpaid">Mark commission as Unpaid</option>
-                </select>
-              </div>
+              {editingRow.statusChangedAt && (
+                <p className="text-[11px] font-medium text-[#5B6472]">
+                  Last status change: <strong>{editingRow.statusChangedBy || "Registrar"}</strong> ·{" "}
+                  {dateTimeNpt(editingRow.statusChangedAt)}
+                </p>
+              )}
 
               <div>
                 <div className="mb-1 flex items-center justify-between">

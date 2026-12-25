@@ -65,7 +65,10 @@ interface OverviewData {
     delayedQuota?: number;
     failed: number;
     unresolvedFailures?: number;
+    unreadFailures?: number;
     inboxUnread?: number;
+    inboxNeedsReplyUnread?: number;
+    inboxPaymentScreenshotsUnread?: number;
     uncertain?: number;
     sentToday?: number;
     deliveredToday?: number;
@@ -156,7 +159,8 @@ const TABS: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
 
 export default function EmailManagementClient() {
   const [tab, setTab] = useState<TabKey>('overview');
-  const [liveFailureCount, setLiveFailureCount] = useState<number | null>(null);
+  const [liveUnreadFailures, setLiveUnreadFailures] = useState<number | null>(null);
+  const [liveInboxUnread, setLiveInboxUnread] = useState<number | null>(null);
   const [campStatusTab, setCampStatusTab] = useState<string>('all');
   const [campSearchQ, setCampSearchQ] = useState<string>('');
   const [campPage, setCampPage] = useState<number>(1);
@@ -344,7 +348,8 @@ export default function EmailManagementClient() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load overview');
       setOverview(data);
-      setLiveFailureCount(data.metrics?.unresolvedFailures ?? data.metrics?.failed ?? 0);
+      setLiveUnreadFailures(data.metrics?.unreadFailures ?? 0);
+      setLiveInboxUnread(data.metrics?.inboxUnread ?? 0);
       setSettingsForm(data.settings);
       setAllowlistText((data.settings?.test_allowlist || []).join(', '));
       // Item 3: Do NOT auto-load sent email rows on page open; wait for Search!
@@ -560,8 +565,8 @@ export default function EmailManagementClient() {
         {/* Section Tabs */}
         <div className="bg-white rounded-2xl border border-[#DCE5F7] px-3 py-2 flex items-center gap-1 overflow-x-auto shadow-2xs">
           {TABS.map((t) => {
-            const failBadge = t.key === 'failed' ? (liveFailureCount ?? overview?.metrics.unresolvedFailures ?? 0) : 0;
-            const unreadBadge = t.key === 'inbox' ? (overview?.metrics.inboxUnread ?? 0) : 0;
+            const failBadge = t.key === 'failed' ? (liveUnreadFailures ?? overview?.metrics.unreadFailures ?? 0) : 0;
+            const unreadBadge = t.key === 'inbox' ? (liveInboxUnread ?? overview?.metrics.inboxUnread ?? 0) : 0;
             return (
               <button
                 key={t.key}
@@ -575,16 +580,8 @@ export default function EmailManagementClient() {
               >
                 {t.icon}
                 <span>{t.label}</span>
-                {t.key === 'failed' && (
-                  <span
-                    className={`ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                      failBadge > 0
-                        ? 'bg-red-600 text-white'
-                        : tab === 'failed'
-                        ? 'bg-white/20 text-white'
-                        : 'bg-slate-200 text-slate-600'
-                    }`}
-                  >
+                {t.key === 'failed' && failBadge > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-600 text-white">
                     {failBadge}
                   </span>
                 )}
@@ -615,10 +612,17 @@ export default function EmailManagementClient() {
         {loading && !overview && <div className="text-sm text-slate-500 py-8">Loading Email Management...</div>}
 
         {/* INBOX TAB (Phase 6: Gmail IMAP Official Inbox & Threaded Reply) */}
-        {tab === 'inbox' && <InboxPanel onOpenFailedTab={() => setTab('failed')} />}
+        {tab === 'inbox' && (
+          <InboxPanel
+            onOpenFailedTab={() => setTab('failed')}
+            onUnreadChange={(n) => setLiveInboxUnread(n)}
+          />
+        )}
 
         {/* FAILED TAB (Item 4: Every email failure across all pages, automations, sweeps & Gmail sync) */}
-        {tab === 'failed' && <FailedEmailsPanel onCountChange={(c) => setLiveFailureCount(c)} />}
+        {tab === 'failed' && (
+          <FailedEmailsPanel onUnreadCountChange={(c) => setLiveUnreadFailures(c)} />
+        )}
 
         {/* OVERVIEW TAB */}
         {tab === 'overview' && overview && (
@@ -657,12 +661,18 @@ export default function EmailManagementClient() {
                 type="button"
                 onClick={() => setTab('failed')}
                 className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold border ${
-                  (liveFailureCount ?? overview.metrics.unresolvedFailures ?? 0) > 0
+                  (liveUnreadFailures ?? overview.metrics.unreadFailures ?? 0) > 0
                     ? 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
                     : 'bg-white border-[#DCE3ED] text-[#12326B] hover:bg-[#EEF4FD]'
                 }`}
               >
-                <ShieldAlert size={14} /> Failed ({liveFailureCount ?? overview.metrics.unresolvedFailures ?? 0})
+                <ShieldAlert size={14} />
+                <span>Failed</span>
+                {(liveUnreadFailures ?? overview.metrics.unreadFailures ?? 0) > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">
+                    {liveUnreadFailures ?? overview.metrics.unreadFailures ?? 0}
+                  </span>
+                )}
               </button>
             </div>
 
@@ -675,7 +685,7 @@ export default function EmailManagementClient() {
                 { label: 'Sent Today (Accepted)', val: overview.metrics.sentToday ?? 0 },
                 { label: 'Delivered Today (Webhook)', val: overview.metrics.deliveredToday ?? 0 },
                 { label: 'Delayed (Waiting for Quota)', val: (overview.metrics.delayedQuota ?? 0) + (overview.metrics.delayed ?? 0) },
-                { label: 'Unresolved Failed / Uncertain', val: `${liveFailureCount ?? overview.metrics.unresolvedFailures ?? overview.metrics.failed} / ${overview.metrics.uncertain ?? 0}` },
+                { label: 'Unresolved Failed / Uncertain', val: `${overview.metrics.unresolvedFailures ?? overview.metrics.failed} / ${overview.metrics.uncertain ?? 0}` },
               ].map((m) => (
                 <div key={m.label} className="bg-white rounded-xl border border-slate-200 p-4">
                   <div className="text-xs text-slate-500">{m.label}</div>

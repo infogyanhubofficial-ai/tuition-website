@@ -14,10 +14,13 @@ import {
   CheckCircle2,
   ExternalLink,
   Image as ImageIcon,
+  FileText,
+  Download,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import { formatBsDateTime } from '@/lib/email/nepali-date';
+import { formatAttachmentSize, type InboxAttachmentMeta } from '@/lib/email/inbox-utils';
 
 type InboxFilter = 'all' | 'unread' | 'needs_reply' | 'payment_screenshots' | 'archived';
 
@@ -31,6 +34,7 @@ interface InboxThreadSummary {
   lastAt: string;
   unreadCount: number;
   messageCount: number;
+  attachmentCount: number;
   needsReply: boolean;
   hasPaymentScreenshot: boolean;
   isArchived: boolean;
@@ -42,8 +46,10 @@ interface InboxThreadSummary {
 
 export default function InboxPanel({
   onOpenFailedTab,
+  onUnreadChange,
 }: {
   onOpenFailedTab?: () => void;
+  onUnreadChange?: (unreadCount: number) => void;
 }) {
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [q, setQ] = useState('');
@@ -57,10 +63,12 @@ export default function InboxPanel({
   const [syncStates, setSyncStates] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [refetchingAtts, setRefetchingAtts] = useState(false);
 
   const [selectedThreadKey, setSelectedThreadKey] = useState<string | null>(null);
   const [threadDetail, setThreadDetail] = useState<any>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; filename: string; downloadUrl?: string | null } | null>(null);
 
   // Reply state
   const [replyText, setReplyText] = useState('');
@@ -68,20 +76,28 @@ export default function InboxPanel({
   const [replying, setReplying] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string; showFailedLink?: boolean } | null>(null);
 
-  // Load summary counts ONLY on open (no thread rows fetched before Search!)
+  const applyCounts = useCallback(
+    (next: { unread: number; needsReply: number; paymentScreenshots: number }) => {
+      setCounts(next);
+      onUnreadChange?.(next.unread);
+    },
+    [onUnreadChange]
+  );
+
+  // Load summary unread alert counts ONLY on open (no thread rows fetched before Search!)
   const loadCountsOnly = useCallback(async () => {
     try {
       const res = await fetch('/gh-command/email-management/api?view=inbox_counts', { cache: 'no-store' });
       const data = await res.json();
       if (res.ok) {
-        setCounts(data.counts || { unread: 0, needsReply: 0, paymentScreenshots: 0 });
+        applyCounts(data.counts || { unread: 0, needsReply: 0, paymentScreenshots: 0 });
         setImapConfigured(Boolean(data.imapConfigured));
         setSyncStates(data.syncStates || []);
       }
     } catch {
       // non-fatal
     }
-  }, []);
+  }, [applyCounts]);
 
   // Load server-filtered, paginated threads ONLY when user explicitly presses Search or Enter
   const loadThreads = useCallback(
@@ -103,7 +119,7 @@ export default function InboxPanel({
           setTotal(data.total ?? (data.threads || []).length);
           setPage(data.page ?? pageNum);
           setTotalPages(data.totalPages ?? 1);
-          setCounts(data.counts || { unread: 0, needsReply: 0, paymentScreenshots: 0 });
+          applyCounts(data.counts || { unread: 0, needsReply: 0, paymentScreenshots: 0 });
           setImapConfigured(Boolean(data.imapConfigured));
           setSyncStates(data.syncStates || []);
         }
@@ -111,7 +127,7 @@ export default function InboxPanel({
         setLoading(false);
       }
     },
-    [filter, q]
+    [filter, q, applyCounts]
   );
 
   const loadThreadDetail = useCallback(async (threadKey: string) => {
@@ -177,7 +193,6 @@ export default function InboxPanel({
     [hasSearched, loadCountsOnly, loadThreads, page]
   );
 
-  // On open: fetch summary counts ONLY (no thread list rows, no automatic heavy IMAP connect — use manual Refresh Inbox or 10-min cron!)
   useEffect(() => {
     void loadCountsOnly();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -188,7 +203,24 @@ export default function InboxPanel({
     setReplyText('');
     setReplyFiles([]);
     setBanner(null);
+
+    // Immediately decrement unread alert badges (Inbox, Unread, Needs Reply, Payment Screenshots)
+    // WITHOUT removing the thread from Needs Reply (needs_reply stays true until a reply is sent!)
+    if (t.unreadCount > 0) {
+      setThreads((prev) =>
+        prev.map((row) => (row.threadKey === t.threadKey ? { ...row, unreadCount: 0 } : row))
+      );
+      applyCounts({
+        unread: Math.max(0, counts.unread - 1),
+        needsReply: t.needsReply ? Math.max(0, counts.needsReply - 1) : counts.needsReply,
+        paymentScreenshots: t.hasPaymentScreenshot
+          ? Math.max(0, counts.paymentScreenshots - 1)
+          : counts.paymentScreenshots,
+      });
+    }
+
     await loadThreadDetail(t.threadKey);
+
     if (t.unreadCount > 0) {
       await fetch('/gh-command/email-management/api', {
         method: 'POST',
@@ -196,7 +228,38 @@ export default function InboxPanel({
         body: JSON.stringify({ action: 'inbox_mark_thread', threadKey: t.threadKey, isRead: true }),
       });
       await loadCountsOnly();
-      if (hasSearched) void loadThreads(page);
+    }
+  };
+
+  const handleRefetchAttachments = async (threadKey: string) => {
+    setRefetchingAtts(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/gh-command/email-management/api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'inbox_refetch_attachments', threadKey }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || 'Could not re-fetch attachments');
+      }
+      setBanner({
+        type: 'ok',
+        text:
+          data.updated > 0
+            ? `Fetched missing attachments for ${data.updated} message(s) without creating duplicates.`
+            : 'Checked Gmail — no additional attachments found for this thread.',
+      });
+      await loadThreadDetail(threadKey);
+      if (hasSearched) await loadThreads(page);
+    } catch (e: unknown) {
+      setBanner({
+        type: 'err',
+        text: e instanceof Error ? e.message : 'Attachment check failed.',
+      });
+    } finally {
+      setRefetchingAtts(false);
     }
   };
 
@@ -254,9 +317,9 @@ export default function InboxPanel({
         text: `Reply sent from ${threadDetail.summary.mailboxAlias} and threaded cleanly.`,
       });
       await loadThreadDetail(threadDetail.summary.threadKey);
+      await loadCountsOnly();
       if (hasSearched) await loadThreads(page);
     } catch (e: unknown) {
-      // Keep replyText & replyFiles intact on failure and link to Failed tab
       setBanner({
         type: 'err',
         text: `${e instanceof Error ? e.message : 'Network error — could not send reply'}. Your reply draft was preserved.`,
@@ -343,7 +406,6 @@ export default function InboxPanel({
         </div>
       )}
 
-      {/* Setup guidance when Gmail App Password has not been added to Vercel yet */}
       {!imapConfigured && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 space-y-2">
           <div className="font-bold flex items-center gap-1.5 text-sm">
@@ -351,21 +413,9 @@ export default function InboxPanel({
             Connect Gmail IMAP App Password in Vercel (1-minute setup · Rs. 0)
           </div>
           <p className="text-amber-900">
-            Your Inbox database, 10-minute scheduler, private attachment storage, and threaded reply engine are all live. To start pulling incoming emails addressed to{' '}
-            <strong>admin@gyanhub.com.np</strong> and <strong>info@gyanhub.com.np</strong>:
+            Your Inbox database, 10-minute scheduler, private attachment storage, and threaded reply engine are all live. Add{' '}
+            <code className="px-1.5 py-0.5 rounded bg-white border border-amber-300 font-bold">GMAIL_IMAP_PASSWORD</code> in Vercel Production settings to pull official emails.
           </p>
-          <ol className="list-decimal pl-5 space-y-1 text-amber-950">
-            <li>
-              Sign in to <strong>infogyanhubofficial@gmail.com</strong> → Google Account → Security → <strong>2-Step Verification → App passwords</strong> → create a new App Password named <code>GyanHub Inbox</code>.
-            </li>
-            <li>
-              In <strong>Vercel → tuition-website-live → Settings → Environment Variables</strong>, add a hidden Production variable named{' '}
-              <code className="px-1.5 py-0.5 rounded bg-white border border-amber-300 font-bold">GMAIL_IMAP_PASSWORD</code> with that 16-character password (never paste it in chat).
-            </li>
-            <li>
-              Redeploy once (or click <strong>Refresh Inbox</strong> after redeploy) — official threads will sync automatically every 10 minutes.
-            </li>
-          </ol>
         </div>
       )}
 
@@ -397,18 +447,18 @@ export default function InboxPanel({
         </div>
       )}
 
-      {/* Filter & Explicit Search Bar (no auto-load before clicking Search or pressing Enter) */}
+      {/* Filter & Explicit Search Bar — alert badges show ONLY unread counts and hide when 0 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5 text-xs">
           {(
             [
-              ['all', 'All Mail'],
-              ['unread', `Unread (${counts.unread})`],
-              ['needs_reply', `Needs Reply (${counts.needsReply})`],
-              ['payment_screenshots', `Payment Screenshots (${counts.paymentScreenshots})`],
-              ['archived', 'Archived'],
-            ] as const
-          ).map(([k, lbl]) => (
+              { k: 'all' as const, label: 'All Mail', badge: 0 },
+              { k: 'unread' as const, label: 'Unread', badge: counts.unread },
+              { k: 'needs_reply' as const, label: 'Needs Reply', badge: counts.needsReply },
+              { k: 'payment_screenshots' as const, label: 'Payment Screenshots', badge: counts.paymentScreenshots },
+              { k: 'archived' as const, label: 'Archived', badge: 0 },
+            ]
+          ).map(({ k, label, badge }) => (
             <button
               key={k}
               type="button"
@@ -416,13 +466,22 @@ export default function InboxPanel({
                 setFilter(k);
                 void loadThreads(1, k, q);
               }}
-              className={`px-3 py-1.5 rounded-xl font-semibold border transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold border transition-colors ${
                 filter === k
                   ? 'bg-[#1B3B8B] text-white border-[#1B3B8B]'
                   : 'bg-white text-slate-700 border-[#DCE5F7] hover:bg-[#F4F7FC]'
               }`}
             >
-              {lbl}
+              <span>{label}</span>
+              {badge > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${
+                    filter === k ? 'bg-[#F37021] text-white' : 'bg-[#F37021] text-white'
+                  }`}
+                >
+                  {badge}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -462,7 +521,7 @@ export default function InboxPanel({
                 <Search size={24} className="mx-auto text-slate-300" />
                 <div className="font-bold text-[#1B3B8B] text-sm">Search to see results</div>
                 <div>
-                  Choose a filter pill (such as <strong>Unread</strong>) or enter a search term and press <strong>Search</strong> / <strong>Enter</strong>.
+                  Choose a filter pill (such as <strong>All Mail</strong> or <strong>Unread</strong>) or enter a search term and press <strong>Search</strong> / <strong>Enter</strong>.
                 </div>
               </div>
             ) : loading && threads.length === 0 ? (
@@ -502,7 +561,18 @@ export default function InboxPanel({
                         {formatBsDateTime(t.lastAt)}
                       </span>
                     </div>
-                    <div className="text-xs font-semibold text-slate-800 truncate">{t.subject}</div>
+                    <div className="text-xs font-semibold text-slate-800 truncate flex items-center justify-between gap-2">
+                      <span className="truncate">{t.subject}</span>
+                      {t.attachmentCount > 0 && (
+                        <span
+                          title={`${t.attachmentCount} attachment${t.attachmentCount === 1 ? '' : 's'}`}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#EEF3FC] border border-[#DCE5F7] text-[#1B3B8B] text-[10px] font-bold shrink-0"
+                        >
+                          <Paperclip size={10} />
+                          <span>{t.attachmentCount}</span>
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[11px] text-slate-500 line-clamp-2">{t.snippet}</div>
                     <div className="flex flex-wrap items-center gap-1 pt-1">
                       {t.unreadCount > 0 && (
@@ -597,7 +667,18 @@ export default function InboxPanel({
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {threadDetail.summary.hasUncheckedAttachments && imapConfigured && (
+                    <button
+                      type="button"
+                      disabled={refetchingAtts}
+                      onClick={() => void handleRefetchAttachments(threadDetail.summary.threadKey)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] text-xs font-semibold text-[#9A3412] hover:bg-[#FFEDD5] disabled:opacity-50"
+                    >
+                      <Paperclip size={12} />
+                      {refetchingAtts ? 'Checking...' : 'Fetch missing attachments'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={async () => {
@@ -652,59 +733,175 @@ export default function InboxPanel({
                 {detailLoading ? (
                   <div className="text-center text-xs text-slate-500 py-8">Loading thread...</div>
                 ) : (
-                  (threadDetail.messages || []).map((m: any) => (
-                    <div
-                      key={m.id}
-                      className={`rounded-xl border p-3.5 text-xs space-y-2 ${
-                        m.direction === 'outbound'
-                          ? 'bg-blue-50/70 border-[#DCE5F7] ml-4'
-                          : 'bg-white border-slate-200 mr-4'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
-                        <div>
-                          <span className="font-bold text-[#1B3B8B]">
-                            {m.from_name || m.from_email}
-                          </span>{' '}
-                          <span className="text-[11px] text-slate-500">&lt;{m.from_email}&gt;</span>
-                          <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase font-semibold">
-                            {m.direction === 'outbound' ? 'Sent' : 'Received'}
-                          </span>
+                  (threadDetail.messages || []).map((m: any) => {
+                    const attachments: InboxAttachmentMeta[] = Array.isArray(m.attachments) ? m.attachments : [];
+                    return (
+                      <div
+                        key={m.id}
+                        className={`rounded-xl border p-3.5 text-xs space-y-2.5 ${
+                          m.direction === 'outbound'
+                            ? 'bg-blue-50/70 border-[#DCE5F7] ml-4'
+                            : 'bg-white border-slate-200 mr-4'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
+                          <div>
+                            <span className="font-bold text-[#1B3B8B]">
+                              {m.from_name || m.from_email}
+                            </span>{' '}
+                            <span className="text-[11px] text-slate-500">&lt;{m.from_email}&gt;</span>
+                            <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase font-semibold">
+                              {m.direction === 'outbound' ? 'Sent' : 'Received'}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-500">{formatBsDateTime(m.received_at)}</span>
                         </div>
-                        <span className="text-[11px] text-slate-500">{formatBsDateTime(m.received_at)}</span>
+
+                        {m.body_html_sanitized ? (
+                          <iframe
+                            title={`Message ${m.id}`}
+                            sandbox=""
+                            srcDoc={m.body_html_sanitized}
+                            className="w-full min-h-[160px] rounded-lg border border-slate-200 bg-white"
+                          />
+                        ) : (
+                          <pre className="whitespace-pre-wrap font-sans text-xs text-slate-800 leading-relaxed">
+                            {m.body_text || '(Empty message)'}
+                          </pre>
+                        )}
+
+                        {attachments.length > 0 && (
+                          <div className="pt-2 border-t border-slate-100 space-y-2">
+                            <div className="text-[11px] font-bold text-[#1B3B8B] flex items-center gap-1.5">
+                              <Paperclip size={12} />
+                              <span>
+                                Attachments ({attachments.length}) · Private signed links (10 min)
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {attachments.map((att, idx) => {
+                                const ct = String(att.contentType || '').toLowerCase();
+                                const isImage = ct.startsWith('image/');
+                                const isPdf = ct === 'application/pdf';
+                                const isBlocked =
+                                  att.status === 'too_large' ||
+                                  att.status === 'not_allowed' ||
+                                  att.status === 'upload_failed' ||
+                                  !att.signedUrl;
+
+                                if (isBlocked) {
+                                  return (
+                                    <div
+                                      key={idx}
+                                      className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-950 space-y-1"
+                                    >
+                                      <div className="font-bold flex items-center gap-1.5">
+                                        <AlertTriangle size={12} className="text-amber-700 shrink-0" />
+                                        <span className="truncate">{att.filename}</span>
+                                        <span className="text-[10px] font-mono text-amber-800 shrink-0">
+                                          ({formatAttachmentSize(att.size)})
+                                        </span>
+                                      </div>
+                                      <p className="text-[10px] leading-snug text-amber-900">
+                                        {att.reason ||
+                                          'Attachment could not be loaded (unsupported type, size over 10 MB, or missing storage file).'}
+                                      </p>
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <div
+                                    key={idx}
+                                    className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] p-2.5 flex flex-col gap-2"
+                                  >
+                                    {isImage && att.signedUrl && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setLightboxImage({
+                                            url: att.signedUrl!,
+                                            filename: att.filename,
+                                            downloadUrl: att.downloadUrl,
+                                          })
+                                        }
+                                        className="block w-full overflow-hidden rounded-lg border border-[#DCE5F7] bg-white hover:opacity-95 transition-opacity"
+                                      >
+                                        <img
+                                          src={att.signedUrl}
+                                          alt={att.filename}
+                                          className="w-full h-32 object-contain bg-white"
+                                          loading="lazy"
+                                        />
+                                      </button>
+                                    )}
+
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="min-w-0 flex items-start gap-1.5">
+                                        {isPdf ? (
+                                          <FileText size={14} className="text-[#B23B3B] shrink-0 mt-0.5" />
+                                        ) : (
+                                          <ImageIcon size={14} className="text-[#1B3B8B] shrink-0 mt-0.5" />
+                                        )}
+                                        <div className="min-w-0">
+                                          <p className="font-bold text-[#1B3B8B] truncate" title={att.filename}>
+                                            {att.filename}
+                                          </p>
+                                          <p className="text-[10px] text-slate-500">
+                                            {formatAttachmentSize(att.size)}
+                                            {att.isInline ? ' · Inline image' : ''}
+                                          </p>
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {isImage && att.signedUrl && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setLightboxImage({
+                                              url: att.signedUrl!,
+                                              filename: att.filename,
+                                              downloadUrl: att.downloadUrl,
+                                            })
+                                          }
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DCE5F7] bg-white text-[11px] font-semibold text-[#1B3B8B] hover:bg-[#EEF3FC]"
+                                        >
+                                          <ExternalLink size={11} /> Preview
+                                        </button>
+                                      )}
+                                      {isPdf && att.signedUrl && (
+                                        <a
+                                          href={att.signedUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DCE5F7] bg-white text-[11px] font-semibold text-[#1B3B8B] hover:bg-[#EEF3FC]"
+                                        >
+                                          <ExternalLink size={11} /> Open PDF
+                                        </a>
+                                      )}
+                                      {att.downloadUrl && (
+                                        <a
+                                          href={att.downloadUrl}
+                                          download={att.filename}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1B3B8B] text-white text-[11px] font-semibold hover:bg-[#142B6F]"
+                                        >
+                                          <Download size={11} /> Download
+                                        </a>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
-
-                      {m.body_html_sanitized ? (
-                        <iframe
-                          title={`Message ${m.id}`}
-                          sandbox=""
-                          srcDoc={m.body_html_sanitized}
-                          className="w-full min-h-[160px] rounded-lg border border-slate-200 bg-white"
-                        />
-                      ) : (
-                        <pre className="whitespace-pre-wrap font-sans text-xs text-slate-800 leading-relaxed">
-                          {m.body_text || '(Empty message)'}
-                        </pre>
-                      )}
-
-                      {Array.isArray(m.attachments) && m.attachments.length > 0 && (
-                        <div className="pt-1 flex flex-wrap gap-1.5">
-                          {m.attachments.map((att: any, idx: number) => (
-                            <a
-                              key={idx}
-                              href={att.signedUrl || '#'}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#DCE5F7] text-[#1B3B8B] font-semibold hover:bg-[#EEF3FC]"
-                            >
-                              <Paperclip size={11} />
-                              <span className="truncate max-w-[180px]">{att.filename}</span>
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 
@@ -766,6 +963,51 @@ export default function InboxPanel({
           )}
         </div>
       </div>
+
+      {/* Image Attachment Lightbox Modal */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-[10070] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#DCE5F7] shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-[#1B3B8B] text-white flex items-center justify-between gap-2">
+              <span className="text-xs sm:text-sm font-bold truncate">{lightboxImage.filename}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                {lightboxImage.downloadUrl && (
+                  <a
+                    href={lightboxImage.downloadUrl}
+                    download={lightboxImage.filename}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F37021] text-white text-xs font-bold hover:bg-[#d95a12]"
+                  >
+                    <Download size={12} /> Download
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setLightboxImage(null)}
+                  className="p-1.5 rounded-lg hover:bg-white/15"
+                  aria-label="Close image preview"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 overflow-auto flex items-center justify-center bg-slate-50">
+              <img
+                src={lightboxImage.url}
+                alt={lightboxImage.filename}
+                className="max-w-full max-h-[76vh] object-contain rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

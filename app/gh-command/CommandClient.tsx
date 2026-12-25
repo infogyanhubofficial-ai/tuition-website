@@ -39,6 +39,8 @@ import {
   aggregateCourseAndBatchAnalytics,
   sameReferenceBatch,
 } from "@/lib/course-analytics-batches";
+import TransactionCalendarView from "@/components/registrar/TransactionCalendarView";
+import { adYmdToBs, getKathmanduTodayAdYmd, type BsYearMonth } from "@/lib/bs-calendar-grid";
 import { createClient } from '@/lib/command-client';
 import {
   ResponsiveContainer,
@@ -1838,20 +1840,8 @@ function AccountsManager({ supabase }: { supabase: any }) {
                   </div>
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-[13px] gh-num">
                     <div>
-                      <dt className="text-[#5B6472] font-medium">Agreed Fees</dt>
-                      <dd className="font-bold text-[#334155] break-words">
-                        {c.agreedFees !== null ? money(c.agreedFees) : "—"}
-                      </dd>
-                    </div>
-                    <div>
                       <dt className="text-[#5B6472] font-medium">Revenue</dt>
                       <dd className="font-bold text-[#111827] break-words">{money(c.revenue)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#5B6472] font-medium">Student Due</dt>
-                      <dd className="font-bold text-amber-700 break-words">
-                        {c.studentOutstanding !== null ? money(c.studentOutstanding) : "—"}
-                      </dd>
                     </div>
                     <div>
                       <dt className="text-[#5B6472] font-medium">Tutor</dt>
@@ -1894,13 +1884,11 @@ function AccountsManager({ supabase }: { supabase: any }) {
               aria-label="Course analytics manual accounting table"
               className="hidden md:block gh-table-region rounded-xl border border-[#DCE3ED] bg-white overflow-x-auto w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
             >
-              <table className="w-full min-w-[920px] text-sm text-left border-collapse">
+              <table className="w-full min-w-[720px] text-sm text-left border-collapse">
                 <thead className="bg-[#EEF4FD] text-[#12326B] text-xs uppercase tracking-wider font-bold border-b border-[#DCE3ED]">
                   <tr>
                     <th scope="col" className="px-4 py-3">Course</th>
-                    <th scope="col" className="px-3 py-3 text-right" title="Total agreed student fees from active orders">Agreed Fees</th>
                     <th scope="col" className="px-3 py-3 text-right">Revenue</th>
-                    <th scope="col" className="px-3 py-3 text-right" title="Agreed Student Fees − Verified Payments">Student Due</th>
                     <th scope="col" className="px-3 py-3 text-right">Tutor</th>
                     <th scope="col" className="px-3 py-3 text-right" title="Outstanding tutor remuneration">Tutor Due</th>
                     <th scope="col" className="px-3 py-3 text-right">Marketing</th>
@@ -1927,14 +1915,8 @@ function AccountsManager({ supabase }: { supabase: any }) {
                           {c.name}
                         </button>
                       </td>
-                      <td className="px-3 py-3 text-right font-mono text-[#334155] whitespace-nowrap gh-num">
-                        {c.agreedFees !== null ? money(c.agreedFees) : <span className="text-slate-400" title="No linked student order records">—</span>}
-                      </td>
                       <td className="px-3 py-3 text-right font-mono text-[#111827] whitespace-nowrap gh-num">
                         {money(c.revenue)}
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono text-amber-700 whitespace-nowrap gh-num">
-                        {c.studentOutstanding !== null ? money(c.studentOutstanding) : <span className="text-slate-400">—</span>}
                       </td>
                       <td className="px-3 py-3 text-right font-mono text-[#991B1B] whitespace-nowrap gh-num">
                         {c.tutor > 0 ? money(c.tutor) : "—"}
@@ -1959,7 +1941,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
                   ))}
                   {globalAnalytics.courseStats.length === 0 && (
                     <tr>
-                      <td colSpan={9} className="px-4 py-6 text-center text-sm text-[#5B6472]">
+                      <td colSpan={7} className="px-4 py-6 text-center text-sm text-[#5B6472]">
                         No course analytics entries logged in manual accounts yet.
                       </td>
                     </tr>
@@ -1975,13 +1957,11 @@ function AccountsManager({ supabase }: { supabase: any }) {
             aria-label="Course batches editable economics table"
             className="gh-table-region rounded-xl border border-[#DCE3ED] bg-white overflow-x-auto w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
           >
-            <table className="w-full min-w-[840px] text-sm text-left border-collapse">
+            <table className="w-full min-w-[660px] text-sm text-left border-collapse">
               <thead className="bg-[#EEF4FD] text-[#12326B] text-xs uppercase tracking-wider font-bold border-b border-[#DCE3ED]">
                 <tr>
                   <th scope="col" className="px-4 py-3">Reference Batch</th>
-                  <th scope="col" className="px-3 py-3 text-right" title="Total agreed student fees from active orders">Agreed Fees</th>
                   <th scope="col" className="px-3 py-3 text-right">Revenue (NPR)</th>
-                  <th scope="col" className="px-3 py-3 text-right" title="Agreed Student Fees − Verified Payments">Student Due</th>
                   <th scope="col" className="px-3 py-3 text-right">Tutor (NPR)</th>
                   <th scope="col" className="px-3 py-3 text-right" title="Outstanding tutor remuneration">Tutor Due</th>
                   <th scope="col" className="px-3 py-3 text-right">Marketing (NPR)</th>
@@ -2000,9 +1980,6 @@ function AccountsManager({ supabase }: { supabase: any }) {
                     >
                       {b.batch}
                     </td>
-                    <td className="px-2 py-2 sm:py-3 text-right font-mono text-[#334155] whitespace-nowrap">
-                      {b.agreedFees !== null ? money(b.agreedFees) : <span className="text-slate-400">—</span>}
-                    </td>
                     <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#334155]">
                       <input
                         key={`${b.batch}-rev-${b.revenue}`}
@@ -2020,9 +1997,6 @@ function AccountsManager({ supabase }: { supabase: any }) {
                         }}
                         className="bg-transparent border-b border-transparent focus:border-[#F37021] focus:outline-none text-right font-mono w-full"
                       />
-                    </td>
-                    <td className="px-2 py-2 sm:py-3 text-right font-mono text-amber-700 whitespace-nowrap">
-                      {b.studentOutstanding !== null ? money(b.studentOutstanding) : <span className="text-slate-400">—</span>}
                     </td>
                     <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#B23B3B]">
                       <input
@@ -2075,7 +2049,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
                 {expandedCourseBatches.length === 0 && (
                   <tr>
                     <td
-                      colSpan={8}
+                      colSpan={6}
                       className="px-4 py-6 text-center text-xs text-[#5A6A85] font-medium"
                     >
                       No batches for this course.
@@ -3064,6 +3038,47 @@ function LedgerSection({
   const [ledgerDateRange, setLedgerDateRange] =
     useState<DateRangeOption>("CURRENT_BS_MONTH");
   const [ledgerCustomRange, setLedgerCustomRange] = useState({ start: "", end: "" });
+  const [txViewMode, setTxViewMode] = useState<"list" | "calendar">("list");
+
+  const calendarInitialMonth = useMemo<BsYearMonth>(() => {
+    const parseKey = (key: string): BsYearMonth => {
+      const [yStr, mStr] = key.split("-");
+      return { year: Number(yStr) || 2083, month: Math.max(0, (Number(mStr) || 1) - 1) };
+    };
+    if (ledgerDateRange === "PREVIOUS_BS_MONTH") return parseKey(previousBsMonth.key);
+    if (ledgerDateRange === "CUSTOM" && ledgerCustomRange.start) {
+      const p = adYmdToBs(ledgerCustomRange.start);
+      return { year: p.year, month: p.month };
+    }
+    const todayP = adYmdToBs(getKathmanduTodayAdYmd());
+    return { year: todayP.year, month: todayP.month };
+  }, [ledgerDateRange, ledgerCustomRange.start, previousBsMonth.key]);
+
+  // Transactions filtered by Untraced, Status, Type, and Category across all dates (for Calendar View month browsing)
+  const calendarFilteredRows = useMemo(() => {
+    let list: Transaction[] = rows;
+    if (showUntracedOnly) {
+      list = list.filter((r) => !r.is_accounting);
+    } else {
+      list = list.filter((r) => r.is_accounting);
+      if (externalStatus !== "ALL") {
+        list = list.filter((r) => r.accounting_status === externalStatus);
+      }
+      if (externalType !== "ALL") {
+        list = list.filter((r) => deriveTransactionType(r.category) === externalType);
+      }
+    }
+    if (externalCategory !== "ALL") {
+      list = list.filter((r) => r.category === externalCategory);
+    }
+    return list;
+  }, [rows, showUntracedOnly, externalStatus, externalType, externalCategory]);
+
+  const calendarCategoryLabels = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const k of CATEGORY_ORDER) out[k] = CATEGORY_RULES[k].label;
+    return out;
+  }, []);
 
   const rule = CATEGORY_RULES[draft.category];
 
@@ -3542,10 +3557,27 @@ function LedgerSection({
 
       <div className="bg-white border border-[#DCE5F7] rounded-xl overflow-hidden shadow-2xs flex flex-col h-fit min-w-0">
         {/* Compact Single-Line Top Header */}
-        <div className="flex items-center justify-between gap-2 px-3 sm:px-4 py-1.5 bg-[#EEF3FC] border-b border-[#DCE5F7]">
-          <p className="text-xs font-bold text-[#1B3B8B] whitespace-nowrap truncate">
-            Recent Transactions ({headerBracketText})
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#EEF3FC] border-b border-[#DCE5F7]">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <p className="text-xs font-bold text-[#1B3B8B] truncate">
+              Recent Transactions ({headerBracketText})
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                setTxViewMode((m) => (m === "calendar" ? "list" : "calendar"))
+              }
+              aria-pressed={txViewMode === "calendar"}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors shrink-0 ${
+                txViewMode === "calendar"
+                  ? "bg-[#1B3B8B] text-white border-[#1B3B8B]"
+                  : "bg-white text-[#1B3B8B] border-[#C5D5F2] hover:bg-[#E1ECFC]"
+              }`}
+            >
+              <Calendar size={12} aria-hidden="true" />
+              <span>{txViewMode === "calendar" ? "List View" : "Calendar View"}</span>
+            </button>
+          </div>
           <span className="text-[11px] font-mono font-bold text-[#F37021] whitespace-nowrap shrink-0">
             {visibleRows.length}
           </span>
@@ -3715,6 +3747,18 @@ function LedgerSection({
           )}
         </div>
 
+        {txViewMode === "calendar" ? (
+          <TransactionCalendarView
+            transactions={calendarFilteredRows}
+            initialMonth={calendarInitialMonth}
+            syllabi={syllabi}
+            categoryLabels={calendarCategoryLabels}
+            subTypeLabels={SUB_TYPE_LABELS}
+            formatMoney={money}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+          />
+        ) : (
         <div className="max-h-[540px] overflow-y-auto w-full">
           <div className="flex flex-col gap-1.5 sm:gap-2 p-2 sm:p-4">
             {visibleRows.map((r: Transaction) => {
@@ -3832,6 +3876,7 @@ function LedgerSection({
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );

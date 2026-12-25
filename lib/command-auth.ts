@@ -29,7 +29,37 @@ function getGhCredentials(): Credential[] {
 /* ---------- Basic Auth + signed session cookie for /gh-command ---------- */
 
 const COOKIE = "gh_cmd_session";
+const ACTOR_COOKIE = "gh_cmd_actor";
 const MAX_AGE = 60 * 60 * 8; // 8 hours
+
+function findBasicAuthUser(request: NextRequest, creds: Credential[]): string | null {
+  const auth = request.headers.get("authorization");
+  if (!auth?.startsWith("Basic ")) return null;
+  try {
+    const bytes = Uint8Array.from(atob(auth.slice(6)), (c) => c.charCodeAt(0));
+    const decoded = new TextDecoder().decode(bytes);
+    const i = decoded.indexOf(":");
+    if (i === -1) return null;
+    const user = decoded.slice(0, i);
+    const pass = decoded.slice(i + 1);
+    let matched: string | null = null;
+    for (const c of creds) {
+      if (safeEqual(user, c.user) && safeEqual(pass, c.pass)) matched = c.user;
+    }
+    return matched;
+  } catch {
+    return null;
+  }
+}
+
+export function commandActor(request: NextRequest): string {
+  const fromCookie = request.cookies.get(ACTOR_COOKIE)?.value?.trim();
+  if (fromCookie && /^[a-zA-Z0-9._@ -]{1,80}$/.test(fromCookie)) return fromCookie;
+  const creds = getGhCredentials();
+  const basic = findBasicAuthUser(request, creds);
+  if (basic) return basic;
+  return "Registrar";
+}
 
 async function sign(value: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey(
@@ -121,8 +151,16 @@ export async function commandAccess(
 
     if (allowCredentials && isBasicAuthOk(request, creds)) {
       const exp = String(Date.now() + MAX_AGE * 1000);
+      const actor = findBasicAuthUser(request, creds) || "Registrar";
       const res = NextResponse.next();
       res.cookies.set(COOKIE, `${exp}.${await sign(exp, secret)}`, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: MAX_AGE,
+      });
+      res.cookies.set(ACTOR_COOKIE, actor, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         sameSite: "lax",

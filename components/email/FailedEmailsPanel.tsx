@@ -31,6 +31,7 @@ interface FailureRow {
   rawError: string;
   attempts: number;
   isUncertain: boolean;
+  isRead: boolean;
 }
 
 const STAGE_OPTIONS = [
@@ -48,12 +49,13 @@ const STAGE_OPTIONS = [
 ];
 
 export default function FailedEmailsPanel({
-  onCountChange,
+  onUnreadCountChange,
 }: {
-  onCountChange?: (count: number) => void;
+  onUnreadCountChange?: (count: number) => void;
 }) {
   const [rows, setRows] = useState<FailureRow[]>([]);
   const [total, setTotal] = useState(0);
+  const [unreadTotal, setUnreadTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [stage, setStage] = useState('');
@@ -91,8 +93,10 @@ export default function FailedEmailsPanel({
         setPage(data.page ?? pageNum);
         setTotalPages(data.totalPages ?? 1);
         setSelectedIds([]);
+        const nextUnread = Number(data.unreadCount ?? list.filter((r) => !r.isRead).length);
+        setUnreadTotal(nextUnread);
         if (!nextStage && !nextQ.trim()) {
-          onCountChange?.(data.unresolvedCount ?? data.total ?? list.length);
+          onUnreadCountChange?.(nextUnread);
         }
       } catch (e: unknown) {
         setBanner({ type: 'err', text: e instanceof Error ? e.message : 'Unable to load failures' });
@@ -100,7 +104,36 @@ export default function FailedEmailsPanel({
         setLoading(false);
       }
     },
-    [stage, q, onCountChange]
+    [stage, q, onUnreadCountChange]
+  );
+
+  // Mark a failure as read in DB when opened — decreases badge immediately without resolving the item
+  const markFailureOpened = useCallback(
+    async (row: FailureRow) => {
+      if (row.isRead) return;
+      // Optimistic local & badge update immediately
+      setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, isRead: true } : r)));
+      setUnreadTotal((prev) => {
+        const next = Math.max(0, prev - 1);
+        onUnreadCountChange?.(next);
+        return next;
+      });
+      try {
+        const res = await fetch('/gh-command/email-management/api', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'mark_failure_read', failureId: row.id }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && typeof data?.unreadFailures === 'number') {
+          setUnreadTotal(data.unreadFailures);
+          onUnreadCountChange?.(data.unreadFailures);
+        }
+      } catch {
+        // non-fatal
+      }
+    },
+    [onUnreadCountChange]
   );
 
   // Loads immediately when the Failed tab opens (the single intentional exception to search-only lists)
@@ -210,12 +243,13 @@ export default function FailedEmailsPanel({
           <div className="min-w-0">
             <div className="text-sm font-bold text-[#1B3B8B] flex flex-wrap items-center gap-2">
               <span>Failed Emails &amp; Sync Issues</span>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                  total > 0 ? 'bg-red-600 text-white' : 'bg-emerald-100 text-emerald-800'
-                }`}
-              >
-                {total} unresolved
+              {unreadTotal > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-600 text-white">
+                  {unreadTotal} unread
+                </span>
+              )}
+              <span className="text-[11px] font-semibold text-slate-500">
+                ({total} unresolved)
               </span>
             </div>
             <div className="text-[11px] text-slate-500">
@@ -358,7 +392,12 @@ export default function FailedEmailsPanel({
                 const checked = selectedIds.includes(row.id);
                 const isBusy = busyId === row.id || busyId === 'bulk';
                 return (
-                  <tr key={row.id} className="hover:bg-[#F4F7FC]/60 align-top">
+                  <tr
+                    key={row.id}
+                    className={`align-top transition-colors ${
+                      !row.isRead ? 'bg-red-50/40 hover:bg-red-50/70' : 'hover:bg-[#F4F7FC]/60'
+                    }`}
+                  >
                     <td className="px-3 py-3">
                       <input
                         type="checkbox"
@@ -379,7 +418,16 @@ export default function FailedEmailsPanel({
                       />
                     </td>
                     <td className="px-3 py-3 whitespace-nowrap text-slate-600 font-medium">
-                      {row.createdAtBs}
+                      <span className="inline-flex items-center gap-1.5">
+                        {!row.isRead && (
+                          <span
+                            className="inline-block w-2 h-2 rounded-full bg-red-600 shrink-0"
+                            title="Unread failure"
+                            aria-label="Unread failure"
+                          />
+                        )}
+                        <span>{row.createdAtBs}</span>
+                      </span>
                     </td>
                     <td className="px-3 py-3">
                       <div className="font-semibold text-slate-900">{row.recipientName || '—'}</div>
@@ -415,6 +463,7 @@ export default function FailedEmailsPanel({
                         <button
                           type="button"
                           onClick={() => {
+                            void markFailureOpened(row);
                             if (row.jobId) setViewingJobId(row.jobId);
                             else setDetailRow(row);
                           }}

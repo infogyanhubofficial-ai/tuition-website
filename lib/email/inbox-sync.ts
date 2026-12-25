@@ -9,11 +9,13 @@ import { renderBrandedEmail } from './design-system';
 import { plainTextToSafeHtml } from './composer-copy';
 import { recordEmailFailure } from './failures-server';
 import {
-  ALLOWED_ATTACHMENT_MIMES,
   buildThreadKey,
+  classifyAttachmentCandidate,
   detectPaymentScreenshotSignal,
   extractAliasMatch,
+  normalizeContentId,
   sanitizeInboxHtml,
+  type InboxAttachmentMeta,
   type OfficialMailboxAlias,
 } from './inbox-utils';
 
@@ -62,6 +64,213 @@ function getHeaderStrings(headers: Map<string, any> | undefined, keys: string[])
     }
   }
   return out;
+}
+
+async function processParsedAttachments(
+  db: ReturnType<typeof registryDatabase>,
+  parsedAttachments: any[] | undefined
+): Promise<InboxAttachmentMeta[]> {
+  const savedAttachments: InboxAttachmentMeta[] = [];
+  for (const att of parsedAttachments || []) {
+    const ct = String(att.contentType || 'application/octet-stream').trim().toLowerCase();
+    const contentBuf: Buffer | undefined = Buffer.isBuffer(att.content) ? att.content : undefined;
+    const rawSize = Number(att.size ?? contentBuf?.length ?? 0);
+    const contentId = normalizeContentId(att.cid || att.contentId);
+    const isInline =
+      String(att.contentDisposition || '').toLowerCase() === 'inline' || Boolean(contentId);
+
+    const extFromMime =
+      ct === 'image/jpeg'
+        ? 'jpg'
+        : ct === 'image/png'
+        ? 'png'
+        : ct === 'image/webp'
+        ? 'webp'
+        : ct === 'image/gif'
+        ? 'gif'
+        : ct === 'application/pdf'
+        ? 'pdf'
+        : 'bin';
+    const rawName = String(att.filename || (isInline ? `inline-image.${extFromMime}` : `attachment.${extFromMime}`));
+    const safeName = rawName.replace(/[^a-z0-9._-]/gi, '_').slice(0, 90) || `attachment.${extFromMime}`;
+
+    const check = classifyAttachmentCandidate({ filename: safeName, contentType: ct, size: rawSize });
+    if (!check.allowed) {
+      savedAttachments.push({
+        filename: safeName,
+        contentType: ct,
+        size: rawSize,
+        storagePath: null,
+        contentId,
+        isInline,
+        status: check.status,
+        reason: check.reason,
+      });
+      continue;
+    }
+
+    if (!contentBuf || contentBuf.length === 0) continue;
+
+    const storagePath = `inbox/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}-${safeName}`;
+    const { error: upErr } = await db.storage
+      .from('email-inbox-attachments')
+      .upload(storagePath, contentBuf, { contentType: ct, upsert: false });
+
+    if (!upErr) {
+      savedAttachments.push({
+        filename: safeName,
+        contentType: ct,
+        size: contentBuf.length,
+        storagePath,
+        contentId,
+        isInline,
+        status: 'stored',
+        reason: null,
+      });
+    } else {
+      savedAttachments.push({
+        filename: safeName,
+        contentType: ct,
+        size: contentBuf.length,
+        storagePath: null,
+        contentId,
+        isInline,
+        status: 'upload_failed',
+        reason: 'Attachment upload to private storage failed. Click Check Attachments to retry.',
+      });
+    }
+  }
+  return savedAttachments;
+}
+
+/**
+ * Re-fetches attachments & inline images for already-synced Inbox messages that
+ * were imported before rich attachment/inline support — updates existing rows in
+ * place and NEVER inserts duplicate messages.
+ */
+async function backfillAttachmentsWithClient(
+  client: ImapFlow,
+  db: ReturnType<typeof registryDatabase>,
+  options?: { threadKey?: string; limit?: number }
+): Promise<{ checked: number; updated: number }> {
+  const limit = Math.min(20, Math.max(1, options?.limit ?? 8));
+  let q = db
+    .from('email_inbox_messages')
+    .select('id, gmail_folder, gmail_uid, subject, body_text, attachments')
+    .not('gmail_uid', 'is', null)
+    .in('gmail_folder', ['INBOX', '[Gmail]/Sent Mail'])
+    .order('received_at', { ascending: false })
+    .limit(limit);
+
+  if (options?.threadKey) {
+    q = q.eq('thread_key', options.threadKey);
+  } else {
+    q = q.is('attachments_synced_at', null);
+  }
+
+  const { data: rows } = await q;
+  const targets = (rows || []).filter((r: any) => {
+    const existingAtts = Array.isArray(r.attachments) ? r.attachments : [];
+    // Re-fetch when explicitly requested for a thread without stored attachments, or when never checked
+    return existingAtts.length === 0 || existingAtts.some((a: any) => a?.status === 'upload_failed');
+  });
+
+  if (targets.length === 0) return { checked: 0, updated: 0 };
+
+  const byFolder = new Map<string, any[]>();
+  for (const r of targets) {
+    const folder = String(r.gmail_folder || 'INBOX');
+    const arr = byFolder.get(folder) || [];
+    arr.push(r);
+    byFolder.set(folder, arr);
+  }
+
+  let checked = 0;
+  let updated = 0;
+  const nowIso = new Date().toISOString();
+
+  for (const [folder, folderRows] of byFolder.entries()) {
+    try {
+      const lock = await client.getMailboxLock(folder);
+      try {
+        const uids = folderRows.map((r) => Number(r.gmail_uid)).filter((u) => Number.isFinite(u) && u > 0);
+        const byUid = new Map<number, any>();
+        for (const r of folderRows) byUid.set(Number(r.gmail_uid), r);
+
+        if (uids.length > 0) {
+          for await (const msg of client.fetch(uids, { uid: true, source: true }, { uid: true })) {
+            const row = byUid.get(Number(msg.uid));
+            if (!row || !msg.source) continue;
+            checked++;
+            const parsed = await simpleParser(msg.source);
+            const savedAttachments = await processParsedAttachments(db, parsed.attachments);
+            const sanitizedHtml = sanitizeInboxHtml(typeof parsed.html === 'string' ? parsed.html : '').slice(0, 120_000);
+            const hasPaySignal = detectPaymentScreenshotSignal({
+              subject: row.subject,
+              bodyText: row.body_text,
+              attachments: savedAttachments.filter((a) => a.status === 'stored'),
+            });
+
+            const patch: Record<string, any> = {
+              attachments_synced_at: nowIso,
+            };
+            if (savedAttachments.length > 0) {
+              patch.attachments = savedAttachments;
+              if (sanitizedHtml) patch.body_html_sanitized = sanitizedHtml;
+              if (hasPaySignal) patch.has_payment_screenshot = true;
+              updated++;
+            }
+            await db.from('email_inbox_messages').update(patch).eq('id', row.id);
+          }
+        }
+        // Mark any expunged UIDs as checked so we don't repeatedly re-query them
+        for (const r of folderRows) {
+          if (!r.attachments_synced_at) {
+            await db
+              .from('email_inbox_messages')
+              .update({ attachments_synced_at: nowIso })
+              .eq('id', r.id)
+              .is('attachments_synced_at', null);
+          }
+        }
+      } finally {
+        lock.release();
+      }
+    } catch {
+      // Non-fatal: continue with other folders
+    }
+  }
+
+  return { checked, updated };
+}
+
+export async function backfillMissingInboxAttachments(options?: {
+  threadKey?: string;
+  limit?: number;
+}): Promise<{ ok: boolean; checked: number; updated: number; error?: string }> {
+  if (!isGmailImapConfigured()) {
+    return { ok: false, checked: 0, updated: 0, error: 'Gmail IMAP is not configured.' };
+  }
+  const db = registryDatabase();
+  const client = new ImapFlow({
+    host: 'imap.gmail.com',
+    port: 993,
+    secure: true,
+    auth: { user: getGmailImapUser(), pass: process.env.GMAIL_IMAP_PASSWORD!.trim() },
+    logger: false,
+    connectionTimeout: 10_000,
+    greetingTimeout: 8_000,
+    socketTimeout: 15_000,
+  });
+  try {
+    await client.connect();
+    const res = await backfillAttachmentsWithClient(client, db, options);
+    return { ok: true, ...res };
+  } catch (err: unknown) {
+    return { ok: false, checked: 0, updated: 0, error: err instanceof Error ? err.message : 'IMAP backfill failed' };
+  } finally {
+    await client.logout().catch(() => {});
+  }
 }
 
 /**
@@ -279,41 +488,16 @@ export async function syncGmailInbox(options?: { maxPerFolder?: number }): Promi
                 counterpartyEmail,
               });
 
-              // Upload image/PDF attachments (<= 10MB) to private Supabase Storage bucket
-              const savedAttachments: Array<{
-                filename: string;
-                contentType: string;
-                size: number;
-                storagePath: string;
-              }> = [];
-
-              for (const att of parsed.attachments || []) {
-                const ct = String(att.contentType || '').toLowerCase();
-                if (!ALLOWED_ATTACHMENT_MIMES.has(ct)) continue;
-                if (!att.content || att.content.length > 10 * 1024 * 1024) continue;
-                const safeName = String(att.filename || 'attachment')
-                  .replace(/[^a-z0-9._-]/gi, '_')
-                  .slice(0, 80);
-                const storagePath = `inbox/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}-${safeName}`;
-                const { error: upErr } = await db.storage
-                  .from('email-inbox-attachments')
-                  .upload(storagePath, att.content, { contentType: ct, upsert: false });
-                if (!upErr) {
-                  savedAttachments.push({
-                    filename: safeName,
-                    contentType: ct,
-                    size: att.content.length,
-                    storagePath,
-                  });
-                }
-              }
+              // Upload allowed image/PDF attachments & inline images (<= 10MB) to private Storage bucket,
+              // and record metadata notices for oversized/disallowed attachments without storing them.
+              const savedAttachments = await processParsedAttachments(db, parsed.attachments);
 
               const hasPaymentScreenshot =
                 direction === 'inbound' &&
                 detectPaymentScreenshotSignal({
                   subject,
                   bodyText,
-                  attachments: savedAttachments,
+                  attachments: savedAttachments.filter((a) => a.status === 'stored'),
                 });
 
               // Match counterparty email to latest active booking & contact (unmatched mail still saved!)
@@ -384,6 +568,7 @@ export async function syncGmailInbox(options?: { maxPerFolder?: number }): Promi
                     needs_reply: direction === 'inbound' && !isAutomatedReport,
                     has_payment_screenshot: hasPaymentScreenshot,
                     attachments: savedAttachments,
+                    attachments_synced_at: new Date().toISOString(),
                     linked_order_id: linkedOrderId,
                     linked_contact_id: linkedContactId,
                     linked_student_name: linkedStudentName,
@@ -446,6 +631,8 @@ export async function syncGmailInbox(options?: { maxPerFolder?: number }): Promi
         folderResults[folder] = { imported: folderImported, lastUid: highestUid, error: errMsg };
       }
     }
+    // Also run a bounded pass to backfill missing attachments/inline images on already-synced messages (zero duplicates)
+    await backfillAttachmentsWithClient(client, db, { limit: 8 }).catch(() => {});
   } finally {
     await client.logout().catch(() => {});
   }

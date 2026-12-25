@@ -12,6 +12,7 @@ export interface OfficialInboxThreadSummary {
   lastAt: string;
   unreadCount: number;
   messageCount: number;
+  attachmentCount: number;
   needsReply: boolean;
   hasPaymentScreenshot: boolean;
   isArchived: boolean;
@@ -22,16 +23,26 @@ export interface OfficialInboxThreadSummary {
 }
 
 export interface OfficialInboxCounts {
+  /** Unread active threads (badge on Inbox tab & Unread filter) */
   unread: number;
+  /** Unread active threads needing reply (badge on Needs Reply filter) */
   needsReply: number;
+  /** Unread active threads with payment screenshots (badge on Payment Screenshots filter) */
   paymentScreenshots: number;
+  /** Total active threads needing reply (including opened ones, NOT used as an alert badge) */
+  needsReplyTotal: number;
+  /** Total active threads with payment screenshots (NOT used as an alert badge) */
+  paymentScreenshotsTotal: number;
   totalActive: number;
 }
 
 /**
  * Single authoritative query & thread aggregator shared by BOTH `inbox_counts`
- * and `inbox_threads` so the unread badge ALWAYS matches the exact threads
- * visible in the Inbox UI — zero limit mismatch, zero archived/unread drift.
+ * and `inbox_threads` so EVERY alert badge reflects UNOPENED (unread) items only:
+ * - Opening a thread marks it read -> alert badges drop immediately.
+ * - Opening does NOT clear `needs_reply` -> the thread remains in the Needs Reply
+ *   filter until a reply is sent.
+ * - A new incoming reply marks the thread unread again -> alert badges increment.
  */
 export async function loadOfficialInboxState(options?: {
   filter?: string;
@@ -55,9 +66,8 @@ export async function loadOfficialInboxState(options?: {
   const page = Math.max(1, Number(options?.page || 1));
   const pageSize = Math.min(50, Math.max(5, Number(options?.pageSize || 20)));
 
-  const selectCols = options?.countsOnly
-    ? 'id, thread_key, mailbox_alias, direction, from_email, from_name, to_emails, subject, snippet, received_at, is_read, is_archived, needs_reply, has_payment_screenshot, linked_order_id, linked_contact_id, linked_student_name, linked_course_name'
-    : 'id, thread_key, mailbox_alias, direction, from_email, from_name, to_emails, subject, snippet, received_at, is_read, is_archived, needs_reply, has_payment_screenshot, linked_order_id, linked_contact_id, linked_student_name, linked_course_name';
+  const selectCols =
+    'id, thread_key, mailbox_alias, direction, from_email, from_name, to_emails, subject, snippet, received_at, is_read, is_archived, needs_reply, has_payment_screenshot, attachments, linked_order_id, linked_contact_id, linked_student_name, linked_course_name';
 
   // Fetch recent messages + ALWAYS include any unread/non-archived messages so unread threads are never truncated by limits
   const [{ data: recentMsgs, error: mErr }, { data: unreadMsgs }, { data: syncStates }] = await Promise.all([
@@ -83,7 +93,14 @@ export async function loadOfficialInboxState(options?: {
       page,
       pageSize,
       totalPages: 1,
-      counts: { unread: 0, needsReply: 0, paymentScreenshots: 0, totalActive: 0 },
+      counts: {
+        unread: 0,
+        needsReply: 0,
+        paymentScreenshots: 0,
+        needsReplyTotal: 0,
+        paymentScreenshotsTotal: 0,
+        totalActive: 0,
+      },
       imapConfigured: isGmailImapConfigured(),
       syncStates: [],
     };
@@ -110,6 +127,7 @@ export async function loadOfficialInboxState(options?: {
       m.direction === 'outbound'
         ? m.linked_student_name || partyEmail
         : m.from_name || m.linked_student_name || partyEmail;
+    const msgAttCount = Array.isArray(m.attachments) ? m.attachments.length : 0;
 
     const existing = threadMap.get(key);
     if (!existing) {
@@ -123,6 +141,7 @@ export async function loadOfficialInboxState(options?: {
         lastAt: m.received_at,
         unreadCount: m.is_read ? 0 : 1,
         messageCount: 1,
+        attachmentCount: msgAttCount,
         needsReply: Boolean(m.needs_reply),
         hasPaymentScreenshot: Boolean(m.has_payment_screenshot),
         isArchived: Boolean(m.is_archived),
@@ -133,6 +152,7 @@ export async function loadOfficialInboxState(options?: {
       });
     } else {
       existing.messageCount++;
+      existing.attachmentCount += msgAttCount;
       if (!m.is_read) existing.unreadCount++;
       if (m.needs_reply) existing.needsReply = true;
       if (m.has_payment_screenshot) existing.hasPaymentScreenshot = true;
@@ -149,8 +169,10 @@ export async function loadOfficialInboxState(options?: {
   const nonArchived = allThreads.filter((t) => !t.isArchived);
   const counts: OfficialInboxCounts = {
     unread: nonArchived.filter((t) => t.unreadCount > 0).length,
-    needsReply: nonArchived.filter((t) => t.needsReply).length,
-    paymentScreenshots: nonArchived.filter((t) => t.hasPaymentScreenshot).length,
+    needsReply: nonArchived.filter((t) => t.needsReply && t.unreadCount > 0).length,
+    paymentScreenshots: nonArchived.filter((t) => t.hasPaymentScreenshot && t.unreadCount > 0).length,
+    needsReplyTotal: nonArchived.filter((t) => t.needsReply).length,
+    paymentScreenshotsTotal: nonArchived.filter((t) => t.hasPaymentScreenshot).length,
     totalActive: nonArchived.length,
   };
 
@@ -183,7 +205,6 @@ export async function loadOfficialInboxState(options?: {
     return true;
   });
 
-  // Sort unread first when viewing Unread, otherwise newest first
   filtered.sort((a, b) => String(b.lastAt || '').localeCompare(String(a.lastAt || '')));
 
   const total = filtered.length;

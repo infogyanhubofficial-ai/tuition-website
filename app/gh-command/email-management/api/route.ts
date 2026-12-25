@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { commandAccess } from '@/lib/command-auth';
+import { commandAccess, commandActor } from '@/lib/command-auth';
 import { registryDatabase } from '@/lib/certificate-registry';
 import {
   executeContactImport,
@@ -49,7 +49,12 @@ import {
   buildCertificateEmailVariables,
   parseValidSyllabusId,
 } from '@/lib/email/certificate-links';
-import { isGmailImapConfigured, sendThreadedInboxReply } from '@/lib/email/inbox-sync';
+import {
+  backfillMissingInboxAttachments,
+  isGmailImapConfigured,
+  sendThreadedInboxReply,
+} from '@/lib/email/inbox-sync';
+import { resolveInlineCidImages } from '@/lib/email/inbox-utils';
 import { loadOfficialInboxState } from '@/lib/email/inbox-query';
 import { evaluatePaymentReminderEligibility } from '@/lib/email/payment-reminder-policy';
 import { explainEmailFailure, formatSourcePageLabel, isQuotaDelayedError } from '@/lib/email/failures';
@@ -89,6 +94,9 @@ export async function GET(req: NextRequest) {
         campaignsRes,
         quotaRes,
         unresolvedFailRows,
+        unreadFailRows,
+        failJobIdsRes,
+        legacyFailJobsRes,
         delayedQuotaJobs,
         inboxUnreadRes,
       ] = await Promise.all([
@@ -115,9 +123,24 @@ export async function GET(req: NextRequest) {
         db.from('email_campaigns').select('*').order('created_at', { ascending: false }).limit(30),
         db.from('email_quota_usage').select('*').in('period_key', [todayKey, monthKey]),
         db.from('email_failures').select('id', { count: 'exact', head: true }).is('resolved_at', null),
+        db.from('email_failures').select('id', { count: 'exact', head: true }).is('resolved_at', null).is('read_at', null),
+        db.from('email_failures').select('job_id').not('job_id', 'is', null).limit(500),
+        db
+          .from('email_jobs')
+          .select('id, last_error')
+          .in('status', ['failed', 'dead_letter', 'uncertain'])
+          .limit(200),
         db.from('email_jobs').select('id', { count: 'exact', head: true }).eq('status', 'queued').ilike('last_error', 'Deferred:%cap reached%'),
         loadOfficialInboxState({ countsOnly: true }),
       ]);
+
+      const trackedFailJobIds = new Set(
+        (failJobIdsRes.data || []).map((r: any) => String(r.job_id)).filter(Boolean)
+      );
+      const untrackedLegacyFailCount = (legacyFailJobsRes.data || []).filter(
+        (j: any) => !trackedFailJobIds.has(String(j.id)) && !isQuotaDelayedError(j.last_error)
+      ).length;
+      const unreadFailuresCount = (unreadFailRows.count ?? 0) + untrackedLegacyFailCount;
 
       const quotaMap: Record<string, number> = {};
       for (const q of quotaRes.data || []) {
@@ -232,11 +255,11 @@ export async function GET(req: NextRequest) {
             delayedQuota: delayedQuotaJobs.count ?? 0,
             failed: failedJobs.count ?? 0,
             uncertain: uncertainJobs.count ?? 0,
-            unresolvedFailures: Math.max(
-              unresolvedFailRows.count ?? 0,
-              (failedJobs.count ?? 0) + (uncertainJobs.count ?? 0)
-            ),
+            unresolvedFailures: (unresolvedFailRows.count ?? 0) + untrackedLegacyFailCount,
+            unreadFailures: unreadFailuresCount,
             inboxUnread: inboxUnreadRes.counts.unread,
+            inboxNeedsReplyUnread: inboxUnreadRes.counts.needsReply,
+            inboxPaymentScreenshotsUnread: inboxUnreadRes.counts.paymentScreenshots,
             sentToday: sentTodayJobs.count ?? 0,
             deliveredToday: deliveredTodayJobs.count ?? 0,
           },
@@ -672,6 +695,7 @@ export async function GET(req: NextRequest) {
           recommendedAction: f.recommended_action,
           attempts: f.attempts ?? 1,
           isUncertain: Boolean(f.is_uncertain),
+          isRead: Boolean(f.read_at),
           resolvedAt: f.resolved_at || null,
           createdAt: f.created_at,
           createdAtBs: formatBsDateTime(f.created_at),
@@ -705,6 +729,7 @@ export async function GET(req: NextRequest) {
             recommendedAction: ex.recommendedAction,
             attempts: j.attempts ?? 1,
             isUncertain: ex.isUncertain,
+            isRead: false,
             resolvedAt: null,
             createdAt: j.updated_at || j.created_at,
             createdAtBs: formatBsDateTime(j.updated_at || j.created_at),
@@ -734,6 +759,7 @@ export async function GET(req: NextRequest) {
           pageSize,
           totalPages,
           unresolvedCount: filtered.filter((r) => !r.resolvedAt).length,
+          unreadCount: filtered.filter((r) => !r.resolvedAt && !r.isRead).length,
         },
         { headers: NO_STORE }
       );
@@ -763,22 +789,40 @@ export async function GET(req: NextRequest) {
       const list = msgs || [];
       if (list.length === 0) return NextResponse.json({ error: 'Thread not found' }, { status: 404 });
 
-      // Generate short-lived (10-minute) signed URLs for private attachments
+      // Generate short-lived (10-minute) signed preview & download URLs for private attachments
+      // and rewrite inline cid: image references inside sanitized HTML.
       const enriched = [];
+      let hasUncheckedAttachments = false;
       for (const m of list) {
         const atts = Array.isArray(m.attachments) ? m.attachments : [];
+        if (m.gmail_uid != null && !m.attachments_synced_at && atts.length === 0) {
+          hasUncheckedAttachments = true;
+        }
         const signedAtts = [];
         for (const a of atts) {
           let signedUrl: string | null = null;
+          let downloadUrl: string | null = null;
           if (a?.storagePath) {
-            const { data: sData } = await db.storage
-              .from('email-inbox-attachments')
-              .createSignedUrl(a.storagePath, 600);
-            signedUrl = sData?.signedUrl || null;
+            const [{ data: viewData }, { data: dlData }] = await Promise.all([
+              db.storage.from('email-inbox-attachments').createSignedUrl(a.storagePath, 600),
+              db.storage
+                .from('email-inbox-attachments')
+                .createSignedUrl(a.storagePath, 600, { download: a.filename || true }),
+            ]);
+            signedUrl = viewData?.signedUrl || null;
+            downloadUrl = dlData?.signedUrl || signedUrl;
           }
-          signedAtts.push({ ...a, signedUrl });
+          signedAtts.push({
+            ...a,
+            status: a?.status || (a?.storagePath ? 'stored' : 'not_allowed'),
+            signedUrl,
+            downloadUrl,
+          });
         }
-        enriched.push({ ...m, attachments: signedAtts });
+        const resolvedHtml = m.body_html_sanitized
+          ? resolveInlineCidImages(m.body_html_sanitized, signedAtts)
+          : null;
+        enriched.push({ ...m, body_html_sanitized: resolvedHtml, attachments: signedAtts });
       }
 
       // Also fetch matching recent outbound email_jobs for this student to merge into timeline if not already represented
@@ -831,6 +875,7 @@ export async function GET(req: NextRequest) {
           counterpartyEmail,
         isArchived: list.every((m: any) => Boolean(m.is_archived)),
         hasPaymentScreenshot: list.some((m: any) => Boolean(m.has_payment_screenshot)),
+        hasUncheckedAttachments,
         linkedOrderId: list.find((m: any) => m.linked_order_id)?.linked_order_id || null,
         linkedContactId: list.find((m: any) => m.linked_contact_id)?.linked_contact_id || null,
         linkedStudentName: list.find((m: any) => m.linked_student_name)?.linked_student_name || null,
@@ -3215,6 +3260,85 @@ export async function POST(req: NextRequest) {
           }
         }
         return NextResponse.json({ ok: true, resolved }, { headers: NO_STORE });
+      }
+
+      case 'mark_failure_read': {
+        const failureId = String(body.failureId || '').trim();
+        if (!failureId) return NextResponse.json({ error: 'Missing failureId' }, { status: 400 });
+        const nowIso = new Date().toISOString();
+        const actor = commandActor(req);
+
+        if (failureId.startsWith('job:')) {
+          const jobId = failureId.slice(4);
+          const { data: existing } = await db
+            .from('email_failures')
+            .select('id')
+            .eq('job_id', jobId)
+            .is('resolved_at', null)
+            .maybeSingle();
+          if (existing?.id) {
+            await db
+              .from('email_failures')
+              .update({ read_at: nowIso, read_by: actor })
+              .eq('id', existing.id);
+          } else {
+            const { data: job } = await db
+              .from('email_jobs')
+              .select('id, recipient_email, recipient_name, subject, template_slug, provider, last_error, status, attempts, source_event_type, rule_key, initiated_by')
+              .eq('id', jobId)
+              .maybeSingle();
+            if (job) {
+              const ex = explainEmailFailure({ rawError: job.last_error, status: job.status, provider: job.provider });
+              await db.from('email_failures').insert({
+                job_id: job.id,
+                stage: ex.stage,
+                source_page: formatSourcePageLabel(job.source_event_type, job.rule_key, job.initiated_by),
+                recipient_email: job.recipient_email,
+                recipient_name: job.recipient_name || null,
+                subject: job.subject,
+                template_slug: job.template_slug,
+                provider: job.provider,
+                raw_error: job.last_error || job.status,
+                plain_reason: ex.plainReason,
+                recommended_action: ex.recommendedAction,
+                attempts: job.attempts || 1,
+                is_uncertain: ex.isUncertain,
+                read_at: nowIso,
+                read_by: actor,
+              });
+            }
+          }
+        } else {
+          await db
+            .from('email_failures')
+            .update({ read_at: nowIso, read_by: actor })
+            .eq('id', failureId)
+            .is('read_at', null);
+        }
+
+        const [{ count: unreadRows }, { data: trackedJobs }, { data: legacyJobs }] = await Promise.all([
+          db.from('email_failures').select('id', { count: 'exact', head: true }).is('resolved_at', null).is('read_at', null),
+          db.from('email_failures').select('job_id').not('job_id', 'is', null).limit(500),
+          db.from('email_jobs').select('id, last_error').in('status', ['failed', 'dead_letter', 'uncertain']).limit(200),
+        ]);
+        const trackedSet = new Set((trackedJobs || []).map((r: any) => String(r.job_id)).filter(Boolean));
+        const legacyUnread = (legacyJobs || []).filter(
+          (j: any) => !trackedSet.has(String(j.id)) && !isQuotaDelayedError(j.last_error)
+        ).length;
+
+        return NextResponse.json(
+          { ok: true, unreadFailures: (unreadRows ?? 0) + legacyUnread },
+          { headers: NO_STORE }
+        );
+      }
+
+      case 'inbox_refetch_attachments': {
+        const threadKey = typeof body.threadKey === 'string' ? body.threadKey.trim() : undefined;
+        const result = await backfillMissingInboxAttachments({
+          threadKey: threadKey || undefined,
+          limit: threadKey ? 15 : 10,
+        });
+        return NextResponse.json(result, { headers: NO_STORE });
       }
 
       case 'retry_failure': {

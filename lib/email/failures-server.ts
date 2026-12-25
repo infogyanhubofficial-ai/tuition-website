@@ -60,6 +60,9 @@ export async function recordEmailFailure(input: {
             recommended_action: explained.recommendedAction,
             attempts: Math.max(Number(existing.attempts || 1), Number(input.attempts || 1)),
             is_uncertain: explained.isUncertain,
+            // A new failure on the same item makes it unread again for alert badges
+            read_at: null,
+            read_by: null,
             updated_at: new Date().toISOString(),
           })
           .eq('id', existing.id);
