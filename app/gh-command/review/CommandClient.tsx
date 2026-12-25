@@ -3,6 +3,7 @@
 import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
 import { commandRegistry } from '@/lib/command-registry';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { CommandBrandChip } from "@/components/registrar/CommandUI";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -244,16 +245,14 @@ function SectionHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex justify-between items-end flex-wrap gap-4 pb-5 border-b border-[#DCE3ED]">
-      <div>
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#B44209] mb-1">
-          {eyebrow}
-        </p>
-        <h1 className="text-2xl md:text-3xl font-sans font-extrabold text-[#12326B] tracking-tight">
+    <div className="flex justify-between items-end flex-wrap gap-4 pb-5 border-b border-[#DCE5F7]">
+      <div className="space-y-1">
+        <CommandBrandChip eyebrow={eyebrow} />
+        <h1 className="text-2xl md:text-3xl font-sans font-extrabold text-[#1B3B8B] tracking-tight">
           {title}
         </h1>
         {subtitle && (
-          <p className="text-[#5B6472] font-medium mt-1 text-sm">{subtitle}</p>
+          <p className="text-[#5A6A85] font-medium mt-1 text-sm">{subtitle}</p>
         )}
       </div>
       {action}

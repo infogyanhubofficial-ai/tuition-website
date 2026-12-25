@@ -1,0 +1,57 @@
+/* ============================================================================
+   GyanHub Command Center Unified Theme (Design Only — Zero Behaviour Changes)
+   Canonical tokens across every /gh-command route:
+     - Primary Blue:  #1B3B8B
+     - Accent Orange: #F37021
+     - Workspace BG:  #F4F7FC
+     - Card Border:   #DCE5F7
+     - Table Header:  #EEF3FC
+============================================================================ */
+
+.gh-command-theme {
+  --gh-cmd-blue: #1B3B8B;
+  --gh-cmd-blue-dark: #142B6F;
+  --gh-cmd-orange: #F37021;
+  --gh-cmd-bg: #F4F7FC;
+  --gh-cmd-border: #DCE5F7;
+  --gh-cmd-table-head: #EEF3FC;
+}
+
+/* Normalize legacy workspace backgrounds & borders across all /gh-command pages */
+.gh-command-theme .bg-\[\#F7F9FC\] {
+  background-color: #F4F7FC;
+}
+
+.gh-command-theme .border-\[\#DCE3ED\] {
+  border-color: #DCE5F7;
+}
+
+.gh-command-theme .bg-\[\#EEF4FD\] {
+  background-color: #EEF3FC;
+}
+
+.gh-command-theme .text-\[\#12326B\],
+.gh-command-theme .text-\[\#0D2350\] {
+  color: #1B3B8B;
+}
+
+.gh-command-theme .bg-\[\#12326B\] {
+  background-color: #1B3B8B;
+}
+
+.gh-command-theme .bg-\[\#F26B1D\] {
+  background-color: #F37021;
+}
+
+.gh-command-theme .border-t-\[\#F26B1D\] {
+  border-top-color: #F37021;
+}
+
+.gh-command-theme .text-\[\#F26B1D\] {
+  color: #F37021;
+}
+
+/* Consistent focus rings & smooth table borders inside /gh-command */
+.gh-command-theme table thead th {
+  color: #1B3B8B;
+}

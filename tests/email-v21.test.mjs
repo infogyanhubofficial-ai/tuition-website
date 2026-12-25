@@ -343,3 +343,15 @@ test('Phase 6: Gmail IMAP Inbox filters strictly to admin@/info@, sanitizes HTML
   assert.ok(m046.includes('email-inbox-attachments') && m046.includes('*/10 * * * *'));
   assert.ok(m046.includes('ROLLBACK PROCEDURE'));
 });
+
+test('Phase 7: Unified GyanHub Command Center theme primitives and layout tokens across all /gh-command pages', () => {
+  const ui = fs.readFileSync(path.join(process.cwd(), 'components/registrar/CommandUI.tsx'), 'utf8');
+  assert.ok(ui.includes('#1B3B8B') && ui.includes('#F37021') && ui.includes('#F4F7FC') && ui.includes('#DCE5F7'));
+  assert.ok(ui.includes('CommandBrandChip') && ui.includes('CommandPageHeader') && ui.includes('CommandModal'));
+
+  const layout = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/layout.tsx'), 'utf8');
+  assert.ok(layout.includes('command-theme.css') && layout.includes('gh-command-theme'));
+
+  const shell = fs.readFileSync(path.join(process.cwd(), 'components/registrar/RegistrarShell.tsx'), 'utf8');
+  assert.ok(shell.includes('CommandBrandChip') && shell.includes('#1B3B8B') && shell.includes('#F37021'));
+});

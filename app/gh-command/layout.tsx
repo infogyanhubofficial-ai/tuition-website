@@ -1,5 +1,6 @@
 import { privatePage } from "@/lib/page-metadata";
 import CommandSessionMonitor from "@/lib/command-session-monitor";
+import "./command-theme.css";
 
 export const metadata = privatePage("Command center");
 
@@ -9,9 +10,9 @@ export default function Layout({
   children: React.ReactNode;
 }) {
   return (
-    <>
+    <div className="gh-command-theme">
       <CommandSessionMonitor />
       {children}
-    </>
+    </div>
   );
 }

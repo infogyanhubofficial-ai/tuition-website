@@ -436,7 +436,8 @@ export default function EmailManagementClient() {
   return (
     <RegistrarShell
       title="Email Management"
-      subtitle="Audiences, campaigns, templates & automated student notifications"
+      eyebrow="Communications"
+      subtitle="Inbox, audiences, campaigns, templates & automated student notifications"
       headerRight={
         <>
           {overview && (
@@ -474,16 +475,16 @@ export default function EmailManagementClient() {
     >
       <div className="space-y-5">
         {/* Section Tabs */}
-        <div className="bg-white rounded-xl border border-slate-200 px-3 py-2 flex items-center gap-1 overflow-x-auto">
+        <div className="bg-white rounded-2xl border border-[#DCE5F7] px-3 py-2 flex items-center gap-1 overflow-x-auto shadow-2xs">
           {TABS.map((t) => (
             <button
               key={t.key}
               type="button"
               onClick={() => setTab(t.key)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
                 tab === t.key
-                  ? 'bg-[#0D2350] text-white'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-[#0D2350]'
+                  ? 'bg-[#1B3B8B] text-white shadow-2xs'
+                  : 'text-[#5A6A85] hover:bg-[#F4F7FC] hover:text-[#1B3B8B]'
               }`}
             >
               {t.icon}

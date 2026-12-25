@@ -17,6 +17,7 @@ import {
   X,
   LogOut,
 } from 'lucide-react';
+import { CommandBrandChip } from './CommandUI';
 
 export interface RegistrarNavItem {
   key: string;
@@ -46,11 +47,13 @@ export const REGISTRAR_NAV_ITEMS: RegistrarNavItem[] = [
 
 export function RegistrarShell({
   title,
+  eyebrow = 'Operations',
   subtitle,
   headerRight,
   children,
 }: {
   title: string;
+  eyebrow?: string;
   subtitle?: string;
   headerRight?: React.ReactNode;
   children: React.ReactNode;
@@ -79,9 +82,9 @@ export function RegistrarShell({
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#F7F9FC] text-[#111827] font-sans flex flex-col md:flex-row overflow-hidden">
+    <div className="fixed inset-0 z-[9999] bg-[#F4F7FC] text-[#111827] font-sans flex flex-col md:flex-row overflow-hidden">
       {/* Mobile Header */}
-      <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-4 py-2.5 shrink-0 shadow-md">
+      <div className="md:hidden flex items-center justify-between bg-[#1B3B8B] text-white px-4 py-2.5 shrink-0 shadow-md">
         <div className="flex items-center gap-2.5">
           <img
             src="/logo.png"
@@ -147,7 +150,7 @@ export function RegistrarShell({
                 onClick={() => setSidebarOpen(false)}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
                   active
-                    ? 'bg-[#F26B1D] text-white shadow-sm'
+                    ? 'bg-[#F37021] text-white shadow-sm'
                     : 'text-blue-100/90 hover:bg-white/10 hover:text-white'
                 }`}
               >
@@ -172,12 +175,13 @@ export function RegistrarShell({
       </aside>
 
       {/* Main Content Workspace */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 shrink-0">
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#F4F7FC]">
+        <header className="bg-white border-b border-[#DCE5F7] px-4 sm:px-6 py-3.5 shrink-0">
           <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl font-extrabold text-[#0D2350] tracking-tight truncate">{title}</h1>
-              {subtitle && <p className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>}
+            <div className="min-w-0 space-y-1">
+              <CommandBrandChip eyebrow={eyebrow} />
+              <h1 className="text-lg sm:text-xl font-extrabold text-[#1B3B8B] tracking-tight truncate">{title}</h1>
+              {subtitle && <p className="text-xs text-[#5A6A85] truncate">{subtitle}</p>}
             </div>
             {headerRight && <div className="flex flex-wrap items-center gap-2 shrink-0">{headerRight}</div>}
           </div>
