@@ -46,6 +46,8 @@ import {
   buildPaymentScreenshotMailto,
 } from '@/lib/email/fonepay-qr';
 import { isGmailImapConfigured, sendThreadedInboxReply } from '@/lib/email/inbox-sync';
+import { explainEmailFailure, formatSourcePageLabel, isQuotaDelayedError } from '@/lib/email/failures';
+import { recordEmailFailure } from '@/lib/email/failures-server';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -80,6 +82,9 @@ export async function GET(req: NextRequest) {
         rulesRes,
         campaignsRes,
         quotaRes,
+        unresolvedFailRows,
+        delayedQuotaJobs,
+        inboxUnreadRes,
       ] = await Promise.all([
         db.from('email_contacts').select('id', { count: 'exact', head: true }),
         db
@@ -103,6 +108,9 @@ export async function GET(req: NextRequest) {
         db.from('email_automation_rules').select('*').order('rule_key', { ascending: true }),
         db.from('email_campaigns').select('*').order('created_at', { ascending: false }).limit(30),
         db.from('email_quota_usage').select('*').in('period_key', [todayKey, monthKey]),
+        db.from('email_failures').select('id', { count: 'exact', head: true }).is('resolved_at', null),
+        db.from('email_jobs').select('id', { count: 'exact', head: true }).eq('status', 'queued').ilike('last_error', 'Deferred:%cap reached%'),
+        db.from('email_inbox_messages').select('id', { count: 'exact', head: true }).eq('is_archived', false).eq('is_read', false),
       ]);
 
       const quotaMap: Record<string, number> = {};
@@ -214,9 +222,15 @@ export async function GET(req: NextRequest) {
             delivered: deliveredJobs.count ?? 0,
             bounced: bouncedDeliveries.count ?? 0,
             complained: complainedDeliveries.count ?? 0,
-            delayed: delayedDeliveries.count ?? 0,
+            delayed: (delayedDeliveries.count ?? 0) + (delayedQuotaJobs.count ?? 0),
+            delayedQuota: delayedQuotaJobs.count ?? 0,
             failed: failedJobs.count ?? 0,
             uncertain: uncertainJobs.count ?? 0,
+            unresolvedFailures: Math.max(
+              unresolvedFailRows.count ?? 0,
+              (failedJobs.count ?? 0) + (uncertainJobs.count ?? 0)
+            ),
+            inboxUnread: inboxUnreadRes.count ?? 0,
             sentToday: sentTodayJobs.count ?? 0,
             deliveredToday: deliveredTodayJobs.count ?? 0,
           },
@@ -371,24 +385,47 @@ export async function GET(req: NextRequest) {
     }
 
     if (view === 'campaigns') {
+      const q = (req.nextUrl.searchParams.get('q') || '').trim().toLowerCase();
+      const statusFilter = (req.nextUrl.searchParams.get('status') || '').trim().toLowerCase();
+      const scheduledOnly = req.nextUrl.searchParams.get('scheduledOnly') === '1';
+      const page = Math.max(1, Number(req.nextUrl.searchParams.get('page') || 1));
+      const pageSize = Math.min(50, Math.max(5, Number(req.nextUrl.searchParams.get('pageSize') || 20)));
+
       const { data, error } = await db
         .from('email_campaigns')
         .select('*')
         .order('created_at', { ascending: false })
-        .limit(60);
+        .limit(200);
       if (error) throw error;
       const all = data || [];
       const savedAudiences = all.filter((c) => Boolean(c.filters?.isSavedAudience));
-      const campaigns = all.filter((c) => !c.filters?.isSavedAudience);
+      let campaigns = all.filter((c) => !c.filters?.isSavedAudience);
+
+      if (scheduledOnly) {
+        campaigns = campaigns.filter((c) => ['scheduled', 'sending', 'paused'].includes(String(c.status || '')));
+      } else if (statusFilter && statusFilter !== 'all') {
+        campaigns = campaigns.filter((c) => String(c.status || '').toLowerCase() === statusFilter);
+      }
+      if (q) {
+        campaigns = campaigns.filter(
+          (c) =>
+            String(c.name || '').toLowerCase().includes(q) ||
+            String(c.template_slug || '').toLowerCase().includes(q)
+        );
+      }
+
+      const total = campaigns.length;
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const paged = campaigns.slice((page - 1) * pageSize, page * pageSize);
 
       // Attach live job progress counts per campaign
-      const campIds = campaigns.map((c) => c.id);
+      const campIds = paged.map((c) => c.id);
       const progressByCamp: Record<string, { queued: number; sent: number; delivered: number; failed: number }> = {};
       if (campIds.length > 0) {
         const { data: jobRows } = await db
           .from('email_jobs')
           .select('campaign_id, status')
-          .in('campaign_id', campIds.slice(0, 60));
+          .in('campaign_id', campIds);
         for (const j of jobRows || []) {
           if (!j.campaign_id) continue;
           const p = progressByCamp[j.campaign_id] || { queued: 0, sent: 0, delivered: 0, failed: 0 };
@@ -402,8 +439,12 @@ export async function GET(req: NextRequest) {
 
       return NextResponse.json(
         {
-          campaigns: campaigns.map((c) => ({ ...c, progress: progressByCamp[c.id] || { queued: 0, sent: 0, delivered: 0, failed: 0 } })),
+          campaigns: paged.map((c) => ({ ...c, progress: progressByCamp[c.id] || { queued: 0, sent: 0, delivered: 0, failed: 0 } })),
           savedAudiences,
+          total,
+          page,
+          pageSize,
+          totalPages,
         },
         { headers: NO_STORE }
       );
@@ -568,6 +609,160 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    if (view === 'inbox_counts') {
+      const [{ data: msgs, error: mErr }, { data: syncStates }] = await Promise.all([
+        db
+          .from('email_inbox_messages')
+          .select('thread_key, is_read, is_archived, needs_reply, has_payment_screenshot')
+          .eq('is_archived', false)
+          .limit(500),
+        db.from('email_inbox_sync_state').select('*').order('folder', { ascending: true }),
+      ]);
+      if (mErr) {
+        return NextResponse.json(
+          {
+            counts: { unread: 0, needsReply: 0, paymentScreenshots: 0 },
+            imapConfigured: isGmailImapConfigured(),
+            syncStates: [],
+          },
+          { headers: NO_STORE }
+        );
+      }
+      const unreadThreads = new Set<string>();
+      const needsReplyThreads = new Set<string>();
+      const paymentThreads = new Set<string>();
+      for (const m of msgs || []) {
+        const tk = String(m.thread_key);
+        if (!m.is_read) unreadThreads.add(tk);
+        if (m.needs_reply) needsReplyThreads.add(tk);
+        if (m.has_payment_screenshot) paymentThreads.add(tk);
+      }
+      return NextResponse.json(
+        {
+          counts: {
+            unread: unreadThreads.size,
+            needsReply: needsReplyThreads.size,
+            paymentScreenshots: paymentThreads.size,
+          },
+          imapConfigured: isGmailImapConfigured(),
+          syncStates: syncStates || [],
+        },
+        { headers: NO_STORE }
+      );
+    }
+
+    if (view === 'failures') {
+      const includeResolved = req.nextUrl.searchParams.get('includeResolved') === '1';
+      const stageFilter = (req.nextUrl.searchParams.get('stage') || '').trim();
+      const q = (req.nextUrl.searchParams.get('q') || '').trim().toLowerCase();
+
+      // 1. Fetch recorded failures from email_failures
+      let fQuery = db
+        .from('email_failures')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (!includeResolved) fQuery = fQuery.is('resolved_at', null);
+      if (stageFilter) fQuery = fQuery.eq('stage', stageFilter);
+
+      const [{ data: failRows }, { data: failedJobs }] = await Promise.all([
+        fQuery,
+        db
+          .from('email_jobs')
+          .select('id, campaign_id, recipient_email, recipient_name, subject, template_slug, provider, status, attempts, last_error, source_event_type, rule_key, initiated_by, created_at, updated_at')
+          .in('status', ['failed', 'dead_letter', 'uncertain'])
+          .order('updated_at', { ascending: false })
+          .limit(100),
+      ]);
+
+      const seenJobIds = new Set<string>();
+      const unified: any[] = [];
+
+      for (const f of failRows || []) {
+        if (f.job_id) seenJobIds.add(String(f.job_id));
+        unified.push({
+          id: f.id,
+          recordType: 'failure_row',
+          jobId: f.job_id || null,
+          stage: f.stage,
+          sourcePage: f.source_page || 'Email Management',
+          recipientEmail: f.recipient_email || '—',
+          recipientName: f.recipient_name || '',
+          subject: f.subject || f.template_slug || '(No subject)',
+          templateSlug: f.template_slug || null,
+          provider: f.provider || null,
+          rawError: f.raw_error || '',
+          plainReason: f.plain_reason,
+          recommendedAction: f.recommended_action,
+          attempts: f.attempts ?? 1,
+          isUncertain: Boolean(f.is_uncertain),
+          resolvedAt: f.resolved_at || null,
+          createdAt: f.created_at,
+          createdAtBs: formatBsDateTime(f.created_at),
+        });
+      }
+
+      // Include any legacy failed/dead_letter/uncertain jobs not yet mirrored in email_failures (excluding quota-delayed)
+      if (!includeResolved) {
+        for (const j of failedJobs || []) {
+          if (seenJobIds.has(String(j.id))) continue;
+          if (isQuotaDelayedError(j.last_error)) continue;
+          const ex = explainEmailFailure({
+            rawError: j.last_error,
+            status: j.status,
+            provider: j.provider,
+          });
+          if (stageFilter && ex.stage !== stageFilter) continue;
+          unified.push({
+            id: `job:${j.id}`,
+            recordType: 'legacy_job',
+            jobId: j.id,
+            stage: ex.stage,
+            sourcePage: formatSourcePageLabel(j.source_event_type, j.rule_key, j.initiated_by),
+            recipientEmail: j.recipient_email || '—',
+            recipientName: j.recipient_name || '',
+            subject: j.subject || j.template_slug || '(No subject)',
+            templateSlug: j.template_slug || null,
+            provider: j.provider || null,
+            rawError: j.last_error || '',
+            plainReason: ex.plainReason,
+            recommendedAction: ex.recommendedAction,
+            attempts: j.attempts ?? 1,
+            isUncertain: ex.isUncertain,
+            resolvedAt: null,
+            createdAt: j.updated_at || j.created_at,
+            createdAtBs: formatBsDateTime(j.updated_at || j.created_at),
+          });
+        }
+      }
+
+      const filtered = q
+        ? unified.filter((r) =>
+            `${r.recipientEmail} ${r.subject} ${r.sourcePage} ${r.plainReason} ${r.stage}`
+              .toLowerCase()
+              .includes(q)
+          )
+        : unified;
+
+      const page = Math.max(1, Number(req.nextUrl.searchParams.get('page') || 1));
+      const pageSize = Math.min(50, Math.max(5, Number(req.nextUrl.searchParams.get('pageSize') || 25)));
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
+
+      return NextResponse.json(
+        {
+          failures: paged,
+          total,
+          page,
+          pageSize,
+          totalPages,
+          unresolvedCount: filtered.filter((r) => !r.resolvedAt).length,
+        },
+        { headers: NO_STORE }
+      );
+    }
+
     if (view === 'inbox_threads') {
       const filter = req.nextUrl.searchParams.get('filter') || 'all';
       const q = (req.nextUrl.searchParams.get('q') || '').trim().toLowerCase();
@@ -661,9 +856,19 @@ export async function GET(req: NextRequest) {
         return true;
       });
 
+      const page = Math.max(1, Number(req.nextUrl.searchParams.get('page') || 1));
+      const pageSize = Math.min(50, Math.max(5, Number(req.nextUrl.searchParams.get('pageSize') || 20)));
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const pagedThreads = filtered.slice((page - 1) * pageSize, page * pageSize);
+
       return NextResponse.json(
         {
-          threads: filtered,
+          threads: pagedThreads,
+          total,
+          page,
+          pageSize,
+          totalPages,
           counts,
           imapConfigured: isGmailImapConfigured(),
           syncStates: syncStates || [],
@@ -2814,6 +3019,40 @@ export async function POST(req: NextRequest) {
 
         let queued = 0;
         let skipped = 0;
+        let failed = 0;
+        const sourcePageLabel = formatSourcePageLabel(`manual_${source}_${templateSlug}`);
+        const subjectForAudit = previewSubjectTemplate || spec?.subject_template || templateSlug;
+
+        // Record validation / suppression failures for excluded recipients so every failure appears in Email Management -> Failed
+        for (const ex of excludedList) {
+          const rLow = ex.reason.toLowerCase();
+          if (rLow.includes('invalid') || rLow.includes('missing')) {
+            failed++;
+            await recordEmailFailure({
+              recipientEmail: ex.email,
+              recipientName: ex.name,
+              subject: subjectForAudit,
+              templateSlug,
+              sourcePage: sourcePageLabel,
+              stage: 'validation',
+              rawError: ex.reason,
+              attempts: 1,
+            });
+          } else if (rLow.includes('suppressed') || rLow.includes('unsubscribed') || rLow.includes('no marketing consent')) {
+            failed++;
+            await recordEmailFailure({
+              recipientEmail: ex.email,
+              recipientName: ex.name,
+              subject: subjectForAudit,
+              templateSlug,
+              sourcePage: sourcePageLabel,
+              stage: 'suppressed',
+              rawError: ex.reason,
+              attempts: 1,
+            });
+          }
+        }
+
         const stamp = Date.now();
         for (const item of eligible) {
           const courseSlug = item.resolvedCourse.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -2856,8 +3095,23 @@ export async function POST(req: NextRequest) {
                 }
               : null,
           });
-          if (res.enqueued) queued++;
-          else skipped++;
+          if (res.enqueued) {
+            queued++;
+          } else if (res.reason && res.reason !== 'duplicate') {
+            failed++;
+            await recordEmailFailure({
+              recipientEmail: item.normalizedEmail,
+              recipientName: item.name,
+              subject: subjectForAudit,
+              templateSlug,
+              sourcePage: sourcePageLabel,
+              stage: res.reason.includes('suppressed') || res.reason.includes('unsubscribed') ? 'suppressed' : 'validation',
+              rawError: res.reason,
+              attempts: 1,
+            });
+          } else {
+            skipped++;
+          }
         }
 
         return NextResponse.json(
@@ -2868,6 +3122,7 @@ export async function POST(req: NextRequest) {
             scheduledAtUtc,
             queued,
             skipped,
+            failed,
             updatedRecords,
           },
           { headers: NO_STORE }
@@ -2918,6 +3173,243 @@ export async function POST(req: NextRequest) {
           repliedBy: 'Registrar (Inbox)',
         });
         return NextResponse.json(result, { status: result.ok ? 200 : 400, headers: NO_STORE });
+      }
+
+      case 'resolve_failure': {
+        const ids: string[] = Array.isArray(body.failureIds)
+          ? body.failureIds.map((x: unknown) => String(x)).filter(Boolean)
+          : body.failureId
+          ? [String(body.failureId)]
+          : [];
+        const note = String(body.note || 'Marked resolved by Registrar').trim().slice(0, 300);
+        if (ids.length === 0) return NextResponse.json({ error: 'Missing failureId' }, { status: 400 });
+
+        const nowIso = new Date().toISOString();
+        let resolved = 0;
+        for (const id of ids) {
+          if (id.startsWith('job:')) {
+            const jobId = id.slice(4);
+            // Record a resolved entry in email_failures so legacy job doesn't reappear
+            const { data: job } = await db
+              .from('email_jobs')
+              .select('id, recipient_email, subject, template_slug, provider, last_error, status, attempts, source_event_type, rule_key, initiated_by')
+              .eq('id', jobId)
+              .maybeSingle();
+            if (job) {
+              const ex = explainEmailFailure({ rawError: job.last_error, status: job.status, provider: job.provider });
+              await db.from('email_failures').insert({
+                job_id: job.id,
+                stage: ex.stage,
+                source_page: formatSourcePageLabel(job.source_event_type, job.rule_key, job.initiated_by),
+                recipient_email: job.recipient_email,
+                subject: job.subject,
+                template_slug: job.template_slug,
+                provider: job.provider,
+                raw_error: job.last_error || job.status,
+                plain_reason: ex.plainReason,
+                recommended_action: ex.recommendedAction,
+                attempts: job.attempts || 1,
+                is_uncertain: ex.isUncertain,
+                resolved_at: nowIso,
+                resolved_by: 'Registrar',
+                resolution_note: note,
+              });
+              resolved++;
+            }
+          } else {
+            const { error: uErr } = await db
+              .from('email_failures')
+              .update({
+                resolved_at: nowIso,
+                resolved_by: 'Registrar',
+                resolution_note: note,
+                updated_at: nowIso,
+              })
+              .eq('id', id);
+            if (!uErr) resolved++;
+          }
+        }
+        return NextResponse.json({ ok: true, resolved }, { headers: NO_STORE });
+      }
+
+      case 'retry_failure': {
+        const ids: string[] = Array.isArray(body.failureIds)
+          ? body.failureIds.map((x: unknown) => String(x)).filter(Boolean)
+          : body.failureId
+          ? [String(body.failureId)]
+          : [];
+        const confirmUncertain = Boolean(body.confirmUncertain);
+        if (ids.length === 0) return NextResponse.json({ error: 'Missing failureId' }, { status: 400 });
+
+        let retried = 0;
+        let blocked = 0;
+        const details: Array<{ id: string; outcome: string; message: string }> = [];
+
+        for (const id of ids) {
+          let jobId: string | null = null;
+          let failRowId: string | null = null;
+          let isUncertain = false;
+
+          if (id.startsWith('job:')) {
+            jobId = id.slice(4);
+          } else {
+            const { data: fRow } = await db.from('email_failures').select('*').eq('id', id).maybeSingle();
+            if (!fRow) {
+              blocked++;
+              details.push({ id, outcome: 'missing', message: 'Failure record not found.' });
+              continue;
+            }
+            failRowId = fRow.id;
+            jobId = fRow.job_id || null;
+            isUncertain = Boolean(fRow.is_uncertain);
+          }
+
+          if (!jobId) {
+            blocked++;
+            details.push({
+              id,
+              outcome: 'no_job',
+              message: 'No linked email job to retry (e.g. sync or validation failure). Fix the underlying issue or use Edit Address & Retry.',
+            });
+            continue;
+          }
+
+          const { data: job } = await db.from('email_jobs').select('*').eq('id', jobId).maybeSingle();
+          if (!job) {
+            blocked++;
+            details.push({ id, outcome: 'missing_job', message: 'Original email job not found.' });
+            continue;
+          }
+
+          if ((job.status === 'uncertain' || isUncertain) && !confirmUncertain) {
+            blocked++;
+            details.push({
+              id,
+              outcome: 'uncertain_confirm_required',
+              message: 'May have been sent, check before retrying.',
+            });
+            continue;
+          }
+
+          // Respect one-time rules: never retry if a sent/delivered sibling already exists for the same one_time_scope_key
+          if (job.one_time_scope_key) {
+            const { data: priorSent } = await db
+              .from('email_jobs')
+              .select('id')
+              .eq('one_time_scope_key', job.one_time_scope_key)
+              .neq('id', job.id)
+              .in('status', ['queued', 'processing', 'sent', 'delivered'])
+              .limit(1);
+            if (priorSent && priorSent.length > 0) {
+              blocked++;
+              details.push({
+                id,
+                outcome: 'one_time_already_sent',
+                message: 'Blocked: this one-time email was already sent for this person, course, and batch.',
+              });
+              continue;
+            }
+          }
+
+          const nowIso = new Date().toISOString();
+          await db
+            .from('email_jobs')
+            .update({
+              status: 'queued',
+              attempts: 0,
+              next_attempt_at: nowIso,
+              last_error: null,
+              lease_token: null,
+              lease_expires_at: null,
+              updated_at: nowIso,
+            })
+            .eq('id', job.id)
+            .in('status', ['failed', 'dead_letter', 'uncertain', 'suppressed']);
+
+          if (failRowId) {
+            await db
+              .from('email_failures')
+              .update({
+                resolved_at: nowIso,
+                resolved_by: 'Registrar',
+                resolution_note: 'Re-queued for retry from Failed tab',
+                updated_at: nowIso,
+              })
+              .eq('id', failRowId);
+          }
+          retried++;
+          details.push({ id, outcome: 'retried', message: 'Queued for retry.' });
+        }
+
+        return NextResponse.json({ ok: retried > 0 || blocked === 0, retried, blocked, details }, { headers: NO_STORE });
+      }
+
+      case 'edit_and_retry_failure': {
+        const failureId = String(body.failureId || '').trim();
+        const newEmailRaw = String(body.newEmail || '').trim();
+        const cl = classifyEmail(newEmailRaw);
+        if (!failureId || cl.validity !== 'valid') {
+          return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
+        }
+
+        let jobId: string | null = null;
+        let failRow: any = null;
+        if (failureId.startsWith('job:')) {
+          jobId = failureId.slice(4);
+        } else {
+          const { data } = await db.from('email_failures').select('*').eq('id', failureId).maybeSingle();
+          failRow = data;
+          jobId = data?.job_id || null;
+        }
+
+        if (!jobId) {
+          return NextResponse.json(
+            { error: 'This failure has no linked email job body to resend. Please re-compose from the original page.' },
+            { status: 400 }
+          );
+        }
+
+        const { data: origJob } = await db.from('email_jobs').select('*').eq('id', jobId).maybeSingle();
+        if (!origJob) return NextResponse.json({ error: 'Original email job not found.' }, { status: 404 });
+
+        const enq = await enqueueEmailJob({
+          idempotencyKey: `edit_retry:${origJob.id}:${cl.normalized}:${Date.now()}`,
+          recipientEmail: cl.normalized,
+          recipientName: origJob.recipient_name,
+          purpose: origJob.purpose === 'marketing' ? 'marketing' : 'transactional',
+          campaignId: origJob.campaign_id,
+          templateSlug: origJob.template_slug,
+          priority: 15,
+          sourceEventType: origJob.source_event_type || 'failed_edit_retry',
+          sourceEventId: origJob.source_event_id || undefined,
+          overrideSubject: origJob.subject || null,
+          overrideHtml: origJob.html_body || null,
+          overrideText: origJob.text_body || null,
+          variables: (origJob.variables || {}) as Record<string, any>,
+          initiatedBy: 'Registrar (Failed Tab Edit & Retry)',
+        });
+
+        if (!enq.enqueued) {
+          return NextResponse.json(
+            { ok: false, error: `Could not queue retry for ${cl.normalized}: ${enq.reason}` },
+            { status: 400, headers: NO_STORE }
+          );
+        }
+
+        const nowIso = new Date().toISOString();
+        if (failRow?.id) {
+          await db
+            .from('email_failures')
+            .update({
+              resolved_at: nowIso,
+              resolved_by: 'Registrar',
+              resolution_note: `Retried with edited email: ${cl.normalized} (new job ${enq.jobId})`,
+              updated_at: nowIso,
+            })
+            .eq('id', failRow.id);
+        }
+
+        return NextResponse.json({ ok: true, newJobId: enq.jobId, recipientEmail: cl.normalized }, { headers: NO_STORE });
       }
 
       default:

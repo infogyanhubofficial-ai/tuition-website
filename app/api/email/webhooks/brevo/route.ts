@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { registryDatabase } from '@/lib/certificate-registry';
 import { normalizeEmail } from '@/lib/email/normalize';
+import { recordEmailFailure } from '@/lib/email/failures-server';
 
 function verifyBrevoSecret(req: NextRequest): boolean {
   const expected = process.env.BREVO_WEBHOOK_SECRET;
@@ -84,6 +85,17 @@ export async function POST(req: NextRequest) {
   }
 
   if (mapped === 'hard_bounce' || mapped === 'complaint' || mapped === 'unsubscribed') {
+    if (mapped === 'hard_bounce' || mapped === 'complaint') {
+      await recordEmailFailure({
+        jobId,
+        stage: mapped === 'complaint' ? 'complained' : 'bounced',
+        sourcePage: 'Brevo Delivery Webhook',
+        recipientEmail: recipient || null,
+        provider: 'brevo',
+        rawError: typeof payload.reason === 'string' ? payload.reason : `Brevo ${evRaw}`,
+        status: mapped === 'complaint' ? 'complained' : 'bounced',
+      });
+    }
     if (!contactId && recipient) {
       const { data: c } = await db
         .from('email_contacts')

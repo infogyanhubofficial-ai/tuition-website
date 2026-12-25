@@ -5,6 +5,7 @@ import AudienceWizard from '@/components/email/AudienceWizard';
 import SentEmailViewerModal from '@/components/email/SentEmailViewerModal';
 import UnifiedEmailComposer from '@/components/email/UnifiedEmailComposer';
 import InboxPanel from '@/components/email/InboxPanel';
+import FailedEmailsPanel from '@/components/email/FailedEmailsPanel';
 import { RegistrarShell } from '@/components/registrar/RegistrarShell';
 import { NepaliDatePicker, Time12hPicker } from '@/components/email/NepaliDatePicker';
 import { formatBsDateTime, todayBsParts, bsPartsToAdIsoDate } from '@/lib/email/nepali-date';
@@ -30,11 +31,14 @@ import {
   Plus,
   Eye,
   X,
+  ShieldAlert,
+  Search,
 } from 'lucide-react';
 
 type TabKey =
   | 'overview'
   | 'inbox'
+  | 'failed'
   | 'contacts'
   | 'audiences'
   | 'templates'
@@ -58,7 +62,10 @@ interface OverviewData {
     bounced?: number;
     complained?: number;
     delayed?: number;
+    delayedQuota?: number;
     failed: number;
+    unresolvedFailures?: number;
+    inboxUnread?: number;
     uncertain?: number;
     sentToday?: number;
     deliveredToday?: number;
@@ -136,6 +143,7 @@ interface OverviewData {
 const TABS: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
   { key: 'overview', label: 'Overview', icon: <Mail size={14} /> },
   { key: 'inbox', label: 'Inbox', icon: <Inbox size={14} /> },
+  { key: 'failed', label: 'Failed', icon: <ShieldAlert size={14} /> },
   { key: 'contacts', label: 'Contacts', icon: <Users size={14} /> },
   { key: 'audiences', label: 'Audiences', icon: <Users size={14} /> },
   { key: 'campaigns', label: 'Compose & Campaigns', icon: <Send size={14} /> },
@@ -148,16 +156,27 @@ const TABS: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
 
 export default function EmailManagementClient() {
   const [tab, setTab] = useState<TabKey>('overview');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [liveFailureCount, setLiveFailureCount] = useState<number | null>(null);
   const [campStatusTab, setCampStatusTab] = useState<string>('all');
+  const [campSearchQ, setCampSearchQ] = useState<string>('');
+  const [campPage, setCampPage] = useState<number>(1);
+  const [campTotal, setCampTotal] = useState<number>(0);
+  const [campTotalPages, setCampTotalPages] = useState<number>(1);
+  const [campaignsSearched, setCampaignsSearched] = useState<boolean>(false);
+  const [scheduledSearched, setScheduledSearched] = useState<boolean>(false);
+  const [audiencesSearched, setAudiencesSearched] = useState<boolean>(false);
+  const [campaignsLoading, setCampaignsLoading] = useState<boolean>(false);
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Contacts state
+  // Contacts state (Item 3: load ONLY after clicking Search or pressing Enter)
   const [contacts, setContacts] = useState<any[]>([]);
   const [contactsTotal, setContactsTotal] = useState(0);
+  const [contactsPage, setContactsPage] = useState(1);
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const [contactsSearched, setContactsSearched] = useState(false);
   const [contactSearch, setContactSearch] = useState('');
   const [contactStatus, setContactStatus] = useState('');
   const [pastedImport, setPastedImport] = useState('');
@@ -166,12 +185,14 @@ export default function EmailManagementClient() {
   const [importConsent, setImportConsent] = useState(false);
   const [importPreview, setImportPreview] = useState<any>(null);
 
-  // Templates state
+  // Templates state (Item 1: manual Refresh Preview + stale guard)
   const [templates, setTemplates] = useState<any[]>([]);
   const [selectedSlug, setSelectedSlug] = useState<string>('');
   const [editSubject, setEditSubject] = useState('');
   const [editHtml, setEditHtml] = useState('');
   const [editText, setEditText] = useState('');
+  const [tplPreviewStale, setTplPreviewStale] = useState(false);
+  const [tplPreviewLoading, setTplPreviewLoading] = useState(false);
   const [testRecipient, setTestRecipient] = useState('infogyanhubofficial@gmail.com');
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
   const [renderedPreview, setRenderedPreview] = useState<{
@@ -213,8 +234,11 @@ export default function EmailManagementClient() {
   const [campOrientLink, setCampOrientLink] = useState('');
   const [campOrientInstr, setCampOrientInstr] = useState('');
 
-  // Deliveries state
+  // Deliveries state (Item 3: load ONLY after clicking Search or pressing Enter)
   const [jobs, setJobs] = useState<any[]>([]);
+  const [jobsTotal, setJobsTotal] = useState(0);
+  const [jobsPage, setJobsPage] = useState(1);
+  const [deliveriesSearched, setDeliveriesSearched] = useState(false);
   const [deliveriesLoading, setDeliveriesLoading] = useState(false);
   const [resendAuditLogs, setResendAuditLogs] = useState<any[]>([]);
   const [jobStatusFilter, setJobStatusFilter] = useState('');
@@ -222,11 +246,12 @@ export default function EmailManagementClient() {
   const [jobSearch, setJobSearch] = useState('');
   const [jobDateFrom, setJobDateFrom] = useState('');
 
-  // Phase 2: Sent emails viewer & Overview Sent Emails list + Automation template preview
+  // Phase 2: Sent emails viewer & Overview Sent Emails list (Item 3: Search-only) + Automation template preview
   const [viewingJobId, setViewingJobId] = useState<string | null>(null);
   const [sentRows, setSentRows] = useState<any[]>([]);
   const [sentTotal, setSentTotal] = useState(0);
   const [sentPage, setSentPage] = useState(1);
+  const [sentSearched, setSentSearched] = useState(false);
   const [sentLoading, setSentLoading] = useState(false);
   const [sentQ, setSentQ] = useState('');
   const [sentType, setSentType] = useState('');
@@ -280,6 +305,7 @@ export default function EmailManagementClient() {
   const loadSentEmails = useCallback(
     async (pageNum = 1) => {
       setSentLoading(true);
+      setSentSearched(true);
       try {
         const params = new URLSearchParams({ view: 'sent_emails', page: String(pageNum), pageSize: '15' });
         if (sentQ.trim()) params.set('q', sentQ.trim());
@@ -302,114 +328,79 @@ export default function EmailManagementClient() {
     [sentQ, sentType, sentStatus, sentCourse, sentBatch, sentDateFrom]
   );
 
+  // Deep-link support (e.g. /gh-command/email-management?tab=failed)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const t = new URLSearchParams(window.location.search).get('tab') as TabKey | null;
+    if (t && TABS.some((x) => x.key === t)) {
+      setTab(t);
+    }
+  }, []);
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/gh-command/email-management/api?view=overview');
+      const res = await fetch('/gh-command/email-management/api?view=overview', { cache: 'no-store' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load overview');
       setOverview(data);
+      setLiveFailureCount(data.metrics?.unresolvedFailures ?? data.metrics?.failed ?? 0);
       setSettingsForm(data.settings);
       setAllowlistText((data.settings?.test_allowlist || []).join(', '));
-      void loadSentEmails(1);
+      // Item 3: Do NOT auto-load sent email rows on page open; wait for Search!
     } catch (e: unknown) {
       setBanner({ type: 'err', text: e instanceof Error ? e.message : 'Failed to load Email Management' });
     } finally {
       setLoading(false);
     }
-  }, [loadSentEmails]);
+  }, []);
 
   const loadContacts = useCallback(
-    async (view: 'contacts' | 'suppressed') => {
-      const params = new URLSearchParams({ view, page: '1', pageSize: '50' });
-      if (contactSearch) params.set('q', contactSearch);
-      if (view === 'contacts' && contactStatus) params.set('status', contactStatus);
-      const res = await fetch(`/gh-command/email-management/api?${params.toString()}`);
-      const data = await res.json();
-      if (res.ok) {
-        setContacts(data.rows || []);
-        setContactsTotal(data.total ?? 0);
+    async (view: 'contacts' | 'suppressed', pageNum = 1) => {
+      setContactsLoading(true);
+      setContactsSearched(true);
+      try {
+        const params = new URLSearchParams({ view, page: String(pageNum), pageSize: '25' });
+        if (contactSearch.trim()) params.set('q', contactSearch.trim());
+        if (view === 'contacts' && contactStatus) params.set('status', contactStatus);
+        const res = await fetch(`/gh-command/email-management/api?${params.toString()}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (res.ok) {
+          setContacts(data.rows || []);
+          setContactsTotal(data.total ?? 0);
+          setContactsPage(pageNum);
+        }
+      } finally {
+        setContactsLoading(false);
       }
     },
     [contactSearch, contactStatus]
   );
 
-  const loadTemplates = useCallback(async () => {
-    const res = await fetch('/gh-command/email-management/api?view=templates');
-    const data = await res.json();
-    if (res.ok) {
-      const list = data.templates || [];
-      setTemplates(list);
-      if (list.length > 0 && !selectedSlug) {
-        const first = list[0];
-        setSelectedSlug(first.slug);
-        setEditSubject(first.subject_template);
-        setEditHtml(first.html_template);
-        setEditText(first.text_template);
-      }
-    }
-  }, [selectedSlug]);
-
-  const loadCampaigns = useCallback(async () => {
-    const res = await fetch('/gh-command/email-management/api?view=campaigns');
-    const data = await res.json();
-    if (res.ok) {
-      setCampaigns(data.campaigns || []);
-      setSavedAudiences(data.savedAudiences || []);
-    }
-  }, []);
-
-  const loadDeliveries = useCallback(async () => {
-    setDeliveriesLoading(true);
-    try {
-      const params = new URLSearchParams({ view: 'deliveries', page: '1' });
-      if (jobStatusFilter) params.set('status', jobStatusFilter);
-      if (jobProviderFilter) params.set('provider', jobProviderFilter);
-      if (jobSearch.trim()) params.set('q', jobSearch.trim());
-      if (jobDateFrom) params.set('from', jobDateFrom);
-      const [res, auditRes] = await Promise.all([
-        fetch(`/gh-command/email-management/api?${params.toString()}`),
-        fetch('/gh-command/email-management/api?view=resend_audit'),
-      ]);
-      const data = await res.json();
-      if (res.ok) setJobs(data.jobs || []);
-      if (auditRes.ok) {
-        const aData = await auditRes.json();
-        setResendAuditLogs(aData.logs || []);
-      }
-    } finally {
-      setDeliveriesLoading(false);
-    }
-  }, [jobStatusFilter, jobProviderFilter, jobSearch, jobDateFrom]);
-
-  useEffect(() => {
-    loadOverview();
-  }, [loadOverview]);
-
-  useEffect(() => {
-    if (tab === 'contacts') loadContacts('contacts');
-    if (tab === 'suppressed') loadContacts('suppressed');
-    if (tab === 'templates') loadTemplates();
-    if (tab === 'campaigns' || tab === 'scheduled' || tab === 'audiences') loadCampaigns();
-    if (tab === 'deliveries') loadDeliveries();
-  }, [tab, loadContacts, loadTemplates, loadCampaigns, loadDeliveries]);
-
   const loadTemplatePreview = useCallback(
     async (slug: string, subj: string, html: string, txt: string) => {
       if (!slug) return;
-      const res = await fetch('/gh-command/email-management/api', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'preview_template',
-          slug,
-          subject_template: subj,
-          html_template: html,
-          text_template: txt,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && data.preview) setRenderedPreview(data.preview);
+      setTplPreviewLoading(true);
+      try {
+        const res = await fetch('/gh-command/email-management/api', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'preview_template',
+            slug,
+            subject_template: subj,
+            html_template: html,
+            text_template: txt,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.preview) {
+          setRenderedPreview(data.preview);
+          setTplPreviewStale(false);
+        }
+      } finally {
+        setTplPreviewLoading(false);
+      }
     },
     []
   );
@@ -421,6 +412,97 @@ export default function EmailManagementClient() {
     if (res.ok) setTemplateVersions(data.versions || []);
   }, []);
 
+  const loadTemplates = useCallback(async () => {
+    const res = await fetch('/gh-command/email-management/api?view=templates', { cache: 'no-store' });
+    const data = await res.json();
+    if (res.ok) {
+      const list = data.templates || [];
+      setTemplates(list);
+      if (list.length > 0 && !selectedSlug) {
+        const first = list[0];
+        setSelectedSlug(first.slug);
+        setEditSubject(first.subject_template);
+        setEditHtml(first.html_template);
+        setEditText(first.text_template);
+        setTplPreviewStale(false);
+        // Render preview ONCE when the Templates editor opens
+        void loadTemplatePreview(first.slug, first.subject_template, first.html_template, first.text_template);
+        void loadTemplateVersions(first.slug);
+      }
+    }
+  }, [selectedSlug, loadTemplatePreview, loadTemplateVersions]);
+
+  const loadCampaigns = useCallback(
+    async (opts?: { pageNum?: number; scheduledOnly?: boolean; forAudiences?: boolean; status?: string; q?: string }) => {
+      const pageNum = opts?.pageNum ?? 1;
+      const scheduledOnly = Boolean(opts?.scheduledOnly);
+      const statusVal = opts?.status ?? campStatusTab;
+      const qVal = opts?.q ?? campSearchQ;
+      setCampaignsLoading(true);
+      if (opts?.forAudiences) setAudiencesSearched(true);
+      else if (scheduledOnly) setScheduledSearched(true);
+      else setCampaignsSearched(true);
+      try {
+        const params = new URLSearchParams({ view: 'campaigns', page: String(pageNum), pageSize: '15' });
+        if (scheduledOnly) params.set('scheduledOnly', '1');
+        else if (statusVal && statusVal !== 'all') params.set('status', statusVal);
+        if (qVal.trim()) params.set('q', qVal.trim());
+        const res = await fetch(`/gh-command/email-management/api?${params.toString()}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (res.ok) {
+          setCampaigns(data.campaigns || []);
+          setSavedAudiences(data.savedAudiences || []);
+          setCampPage(data.page ?? pageNum);
+          setCampTotal(data.total ?? (data.campaigns || []).length);
+          setCampTotalPages(data.totalPages ?? 1);
+        }
+      } finally {
+        setCampaignsLoading(false);
+      }
+    },
+    [campStatusTab, campSearchQ]
+  );
+
+  const loadDeliveries = useCallback(
+    async (pageNum = 1) => {
+      setDeliveriesLoading(true);
+      setDeliveriesSearched(true);
+      try {
+        const params = new URLSearchParams({ view: 'deliveries', page: String(pageNum) });
+        if (jobStatusFilter) params.set('status', jobStatusFilter);
+        if (jobProviderFilter) params.set('provider', jobProviderFilter);
+        if (jobSearch.trim()) params.set('q', jobSearch.trim());
+        if (jobDateFrom) params.set('from', jobDateFrom);
+        const [res, auditRes] = await Promise.all([
+          fetch(`/gh-command/email-management/api?${params.toString()}`, { cache: 'no-store' }),
+          fetch('/gh-command/email-management/api?view=resend_audit', { cache: 'no-store' }),
+        ]);
+        const data = await res.json();
+        if (res.ok) {
+          setJobs(data.jobs || []);
+          setJobsTotal(data.total ?? 0);
+          setJobsPage(pageNum);
+        }
+        if (auditRes.ok) {
+          const aData = await auditRes.json();
+          setResendAuditLogs(aData.logs || []);
+        }
+      } finally {
+        setDeliveriesLoading(false);
+      }
+    },
+    [jobStatusFilter, jobProviderFilter, jobSearch, jobDateFrom]
+  );
+
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview]);
+
+  // Item 3: Only load templates metadata when Templates tab opens — NEVER auto-load contacts, sent emails, campaigns, scheduled, or deliveries!
+  useEffect(() => {
+    if (tab === 'templates') loadTemplates();
+  }, [tab, loadTemplates]);
+
   const selectTemplate = (slug: string) => {
     setSelectedSlug(slug);
     const t = templates.find((x) => x.slug === slug);
@@ -428,6 +510,7 @@ export default function EmailManagementClient() {
       setEditSubject(t.subject_template);
       setEditHtml(t.html_template);
       setEditText(t.text_template);
+      setTplPreviewStale(false);
       loadTemplatePreview(slug, t.subject_template, t.html_template, t.text_template);
       loadTemplateVersions(slug);
     }
@@ -476,21 +559,43 @@ export default function EmailManagementClient() {
       <div className="space-y-5">
         {/* Section Tabs */}
         <div className="bg-white rounded-2xl border border-[#DCE5F7] px-3 py-2 flex items-center gap-1 overflow-x-auto shadow-2xs">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
-                tab === t.key
-                  ? 'bg-[#1B3B8B] text-white shadow-2xs'
-                  : 'text-[#5A6A85] hover:bg-[#F4F7FC] hover:text-[#1B3B8B]'
-              }`}
-            >
-              {t.icon}
-              <span>{t.label}</span>
-            </button>
-          ))}
+          {TABS.map((t) => {
+            const failBadge = t.key === 'failed' ? (liveFailureCount ?? overview?.metrics.unresolvedFailures ?? 0) : 0;
+            const unreadBadge = t.key === 'inbox' ? (overview?.metrics.inboxUnread ?? 0) : 0;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setTab(t.key)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+                  tab === t.key
+                    ? 'bg-[#1B3B8B] text-white shadow-2xs'
+                    : 'text-[#5A6A85] hover:bg-[#F4F7FC] hover:text-[#1B3B8B]'
+                }`}
+              >
+                {t.icon}
+                <span>{t.label}</span>
+                {t.key === 'failed' && (
+                  <span
+                    className={`ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                      failBadge > 0
+                        ? 'bg-red-600 text-white'
+                        : tab === 'failed'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {failBadge}
+                  </span>
+                )}
+                {t.key === 'inbox' && unreadBadge > 0 && (
+                  <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[#F37021] text-white">
+                    {unreadBadge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
       <div className="space-y-6">
@@ -510,7 +615,10 @@ export default function EmailManagementClient() {
         {loading && !overview && <div className="text-sm text-slate-500 py-8">Loading Email Management...</div>}
 
         {/* INBOX TAB (Phase 6: Gmail IMAP Official Inbox & Threaded Reply) */}
-        {tab === 'inbox' && <InboxPanel />}
+        {tab === 'inbox' && <InboxPanel onOpenFailedTab={() => setTab('failed')} />}
+
+        {/* FAILED TAB (Item 4: Every email failure across all pages, automations, sweeps & Gmail sync) */}
+        {tab === 'failed' && <FailedEmailsPanel onCountChange={(c) => setLiveFailureCount(c)} />}
 
         {/* OVERVIEW TAB */}
         {tab === 'overview' && overview && (
@@ -545,6 +653,17 @@ export default function EmailManagementClient() {
               >
                 <Zap size={14} /> Automations ({overview.rules.filter((r) => r.enabled).length} Active)
               </button>
+              <button
+                type="button"
+                onClick={() => setTab('failed')}
+                className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold border ${
+                  (liveFailureCount ?? overview.metrics.unresolvedFailures ?? 0) > 0
+                    ? 'bg-red-50 border-red-200 text-red-700 hover:bg-red-100'
+                    : 'bg-white border-[#DCE3ED] text-[#12326B] hover:bg-[#EEF4FD]'
+                }`}
+              >
+                <ShieldAlert size={14} /> Failed ({liveFailureCount ?? overview.metrics.unresolvedFailures ?? 0})
+              </button>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -555,8 +674,8 @@ export default function EmailManagementClient() {
                 { label: 'Unsubscribed / Suppressed', val: overview.metrics.unsubscribed + overview.metrics.invalidOrSuppressed },
                 { label: 'Sent Today (Accepted)', val: overview.metrics.sentToday ?? 0 },
                 { label: 'Delivered Today (Webhook)', val: overview.metrics.deliveredToday ?? 0 },
-                { label: 'Bounced / Complained / Delayed', val: `${overview.metrics.bounced ?? 0} / ${overview.metrics.complained ?? 0} / ${overview.metrics.delayed ?? 0}` },
-                { label: 'Pending / Failed / Uncertain', val: `${overview.metrics.queued} / ${overview.metrics.failed} / ${overview.metrics.uncertain ?? 0}` },
+                { label: 'Delayed (Waiting for Quota)', val: (overview.metrics.delayedQuota ?? 0) + (overview.metrics.delayed ?? 0) },
+                { label: 'Unresolved Failed / Uncertain', val: `${liveFailureCount ?? overview.metrics.unresolvedFailures ?? overview.metrics.failed} / ${overview.metrics.uncertain ?? 0}` },
               ].map((m) => (
                 <div key={m.label} className="bg-white rounded-xl border border-slate-200 p-4">
                   <div className="text-xs text-slate-500">{m.label}</div>
@@ -656,22 +775,25 @@ export default function EmailManagementClient() {
               </div>
             </div>
 
-            {/* Phase 2: Overview Sent Emails List (Search, Filters, Pagination, Click-to-Preview) */}
+            {/* Phase 2 + Item 3: Overview Sent Emails List (Load ONLY after clicking Search or pressing Enter) */}
             <div className="bg-white rounded-xl border border-[#DCE5F7] overflow-hidden">
               <div className="p-4 border-b border-[#DCE5F7] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-sm font-bold text-[#1B3B8B]">Sent Emails ({sentTotal})</h2>
+                    <h2 className="text-sm font-bold text-[#1B3B8B]">
+                      Sent Emails{sentSearched ? ` (${sentTotal})` : ''}
+                    </h2>
                     <p className="text-xs text-slate-500">
-                      Click any row to view the exact stored email (desktop, mobile, plain text), delivery status, and linked booking or lead.
+                      Press Search to load sent emails. Click any row to view the exact stored email (desktop, mobile, plain text), delivery status, and linked booking or lead.
                     </p>
                   </div>
                   <button
                     type="button"
+                    disabled={sentLoading}
                     onClick={() => loadSentEmails(1)}
-                    className="px-3 py-1.5 rounded-lg bg-[#1B3B8B] text-white text-xs font-semibold hover:opacity-95"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1B3B8B] text-white text-xs font-bold hover:opacity-95 disabled:opacity-50"
                   >
-                    Apply Filters
+                    <Search size={13} /> Search
                   </button>
                 </div>
 
@@ -705,7 +827,7 @@ export default function EmailManagementClient() {
                     <option value="">All statuses</option>
                     <option value="delivered">Delivered</option>
                     <option value="sent">Sent (Accepted)</option>
-                    <option value="queued">Queued / Scheduled</option>
+                    <option value="queued">Queued / Delayed</option>
                     <option value="failed">Failed</option>
                     <option value="dead_letter">Dead Letter</option>
                     <option value="suppressed">Suppressed</option>
@@ -714,12 +836,14 @@ export default function EmailManagementClient() {
                   <input
                     value={sentCourse}
                     onChange={(e) => setSentCourse(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && loadSentEmails(1)}
                     placeholder="Filter course..."
                     className="rounded-lg border border-slate-300 px-2.5 py-1.5"
                   />
                   <input
                     value={sentBatch}
                     onChange={(e) => setSentBatch(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && loadSentEmails(1)}
                     placeholder="Filter batch..."
                     className="rounded-lg border border-slate-300 px-2.5 py-1.5"
                   />
@@ -731,6 +855,13 @@ export default function EmailManagementClient() {
                 </div>
               </div>
 
+              {!sentSearched ? (
+                <div className="px-4 py-10 text-center space-y-1.5 text-xs text-slate-500">
+                  <Search size={22} className="mx-auto text-slate-300" />
+                  <div className="font-bold text-sm text-[#1B3B8B]">Search to see results</div>
+                  <div>Enter filters or click <strong>Search</strong> (or press <strong>Enter</strong>) to load sent emails.</div>
+                </div>
+              ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-[#F4F7FC] text-slate-600 border-b border-[#DCE5F7]">
@@ -814,8 +945,9 @@ export default function EmailManagementClient() {
                   </tbody>
                 </table>
               </div>
+              )}
 
-              {sentTotal > 15 && (
+              {sentSearched && sentTotal > 15 && (
                 <div className="px-4 py-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
                   <span>
                     Page {sentPage} of {Math.max(1, Math.ceil(sentTotal / 15))} ({sentTotal} total)
@@ -958,6 +1090,7 @@ export default function EmailManagementClient() {
                   <input
                     value={contactSearch}
                     onChange={(e) => setContactSearch(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts', 1)}
                     placeholder="Search email or name..."
                     className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
                   />
@@ -975,14 +1108,15 @@ export default function EmailManagementClient() {
                   )}
                   <button
                     type="button"
-                    onClick={() => loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts')}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium"
+                    disabled={contactsLoading}
+                    onClick={() => loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts', 1)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1B3B8B] text-white text-xs font-bold hover:opacity-95 disabled:opacity-50"
                   >
-                    Filter
+                    <Search size={13} /> Search
                   </button>
                 </div>
                 <div className="flex items-center gap-3 text-xs text-slate-500">
-                  <span>Total: {contactsTotal}</span>
+                  <span>{contactsSearched ? `Matched: ${contactsTotal}` : `Total Contacts: ${overview?.metrics.totalContacts ?? 0}`}</span>
                   <a
                     href="/gh-command/email-management/api?view=export_contacts"
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
@@ -991,6 +1125,14 @@ export default function EmailManagementClient() {
                   </a>
                 </div>
               </div>
+              {!contactsSearched ? (
+                <div className="px-4 py-10 text-center space-y-1.5 text-xs text-slate-500">
+                  <Search size={22} className="mx-auto text-slate-300" />
+                  <div className="font-bold text-sm text-[#1B3B8B]">Search to see results</div>
+                  <div>Enter a name, email, or status filter, then click <strong>Search</strong> or press <strong>Enter</strong>.</div>
+                </div>
+              ) : (
+              <>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
@@ -1020,7 +1162,7 @@ export default function EmailManagementClient() {
                               disabled={busy}
                               onClick={async () => {
                                 await postAction({ action: 'update_contact_status', contactId: c.id, mode: 'unsubscribe' });
-                                loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts');
+                                loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts', contactsPage);
                               }}
                               className="px-2 py-1 rounded border border-slate-300 hover:bg-slate-100"
                             >
@@ -1033,7 +1175,7 @@ export default function EmailManagementClient() {
                               disabled={busy}
                               onClick={async () => {
                                 await postAction({ action: 'update_contact_status', contactId: c.id, mode: 'suppress' });
-                                loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts');
+                                loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts', contactsPage);
                               }}
                               className="px-2 py-1 rounded border border-red-200 text-red-700 hover:bg-red-50"
                             >
@@ -1046,13 +1188,40 @@ export default function EmailManagementClient() {
                     {contacts.length === 0 && (
                       <tr>
                         <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
-                          No contacts match this view yet.
+                          {contactsLoading ? 'Searching contacts...' : 'No contacts match your search.'}
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
               </div>
+              {contactsTotal > 25 && (
+                <div className="px-4 py-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+                  <span>
+                    Page {contactsPage} of {Math.max(1, Math.ceil(contactsTotal / 25))} ({contactsTotal} total)
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={contactsPage <= 1 || contactsLoading}
+                      onClick={() => loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts', contactsPage - 1)}
+                      className="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={contactsPage * 25 >= contactsTotal || contactsLoading}
+                      onClick={() => loadContacts(tab === 'suppressed' ? 'suppressed' : 'contacts', contactsPage + 1)}
+                      className="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+              </>
+              )}
             </div>
           </div>
         )}
@@ -1086,7 +1255,7 @@ export default function EmailManagementClient() {
                   <label className="block font-medium text-slate-700 mb-1">Subject</label>
                   <input
                     value={editSubject}
-                    onChange={(e) => setEditSubject(e.target.value)}
+                    onChange={(e) => { setEditSubject(e.target.value); setTplPreviewStale(true); }}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
@@ -1095,7 +1264,7 @@ export default function EmailManagementClient() {
                   <textarea
                     rows={7}
                     value={editHtml}
-                    onChange={(e) => setEditHtml(e.target.value)}
+                    onChange={(e) => { setEditHtml(e.target.value); setTplPreviewStale(true); }}
                     className="w-full rounded-lg border border-slate-300 p-2.5 font-mono"
                   />
                 </div>
@@ -1104,13 +1273,28 @@ export default function EmailManagementClient() {
                   <textarea
                     rows={4}
                     value={editText}
-                    onChange={(e) => setEditText(e.target.value)}
+                    onChange={(e) => { setEditText(e.target.value); setTplPreviewStale(true); }}
                     className="w-full rounded-lg border border-slate-300 p-2.5 font-mono"
                   />
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                    <label className="font-medium text-slate-700">Live Branded Email Preview (Exact Delivery Renderer)</label>
+                    <div className="flex items-center gap-2">
+                      <label className="font-medium text-slate-700">Branded Email Preview</label>
+                      <button
+                        type="button"
+                        disabled={tplPreviewLoading || !selectedSlug}
+                        onClick={() => loadTemplatePreview(selectedSlug, editSubject, editHtml, editText)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors disabled:opacity-50 ${
+                          tplPreviewStale
+                            ? 'bg-[#F37021] text-white hover:bg-[#d95a12]'
+                            : 'bg-[#1B3B8B] text-white hover:bg-[#142B6F]'
+                        }`}
+                      >
+                        <RefreshCw size={11} className={tplPreviewLoading ? 'animate-spin' : ''} />
+                        {tplPreviewLoading ? 'Refreshing...' : 'Refresh Preview'}
+                      </button>
+                    </div>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -1126,15 +1310,14 @@ export default function EmailManagementClient() {
                       >
                         Mobile (375px)
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => loadTemplatePreview(selectedSlug, editSubject, editHtml, editText)}
-                        className="px-2.5 py-1 rounded border border-blue-300 text-blue-700 bg-blue-50 text-[11px] font-medium"
-                      >
-                        Refresh Preview
-                      </button>
                     </div>
                   </div>
+                  {tplPreviewStale && (
+                    <div className="mb-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-center gap-1.5 font-semibold">
+                      <AlertTriangle size={14} className="text-amber-600 shrink-0" />
+                      Preview is out of date, click Refresh (Save &amp; Send Test stay locked until refreshed)
+                    </div>
+                  )}
                   {renderedPreview && (
                     <div className="mb-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] space-y-1">
                       <div><strong>Subject:</strong> {renderedPreview.subject}</div>
@@ -1164,7 +1347,8 @@ export default function EmailManagementClient() {
                 <div className="flex flex-wrap items-center gap-2 pt-2">
                   <button
                     type="button"
-                    disabled={busy || !selectedSlug}
+                    disabled={busy || !selectedSlug || tplPreviewStale}
+                    title={tplPreviewStale ? 'Click Refresh Preview before saving' : undefined}
                     onClick={async () => {
                       const r = await postAction({
                         action: 'save_template',
@@ -1233,7 +1417,8 @@ export default function EmailManagementClient() {
                   />
                   <button
                     type="button"
-                    disabled={busy || !selectedSlug}
+                    disabled={busy || !selectedSlug || tplPreviewStale}
+                    title={tplPreviewStale ? 'Click Refresh Preview before sending a test email' : undefined}
                     onClick={async () => {
                       const r = await postAction({
                         action: 'send_test',
@@ -1452,7 +1637,23 @@ export default function EmailManagementClient() {
             />
 
             <div className="bg-white rounded-2xl border border-[#DCE3ED] overflow-hidden">
-              <div className="p-4 border-b border-[#DCE3ED] text-sm font-bold text-[#12326B]">Saved Reusable Audiences</div>
+              <div className="p-4 border-b border-[#DCE3ED] flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-bold text-[#12326B]">Saved Reusable Audiences</div>
+                <button
+                  type="button"
+                  disabled={campaignsLoading}
+                  onClick={() => loadCampaigns({ forAudiences: true })}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1B3B8B] text-white text-xs font-bold hover:opacity-95 disabled:opacity-50"
+                >
+                  <Search size={13} /> Search Saved Audiences
+                </button>
+              </div>
+              {!audiencesSearched ? (
+                <div className="p-8 text-center text-xs text-[#5B6472] space-y-1">
+                  <div className="font-bold text-sm text-[#1B3B8B]">Search to see results</div>
+                  <div>Click <strong>Search Saved Audiences</strong> to load your saved reusable groups.</div>
+                </div>
+              ) : (
               <div className="divide-y divide-slate-100 text-xs">
                 {savedAudiences.map((a) => (
                   <div key={a.id} className="p-4 flex flex-wrap items-center justify-between gap-2">
@@ -1488,7 +1689,7 @@ export default function EmailManagementClient() {
                         type="button"
                         onClick={async () => {
                           await postAction({ action: 'delete_audience', audienceId: a.id });
-                          loadCampaigns();
+                          loadCampaigns({ forAudiences: true });
                         }}
                         className="px-3 py-1.5 rounded-lg border border-red-200 text-red-700"
                       >
@@ -1501,6 +1702,7 @@ export default function EmailManagementClient() {
                   <div className="p-6 text-center text-[#5B6472]">No saved audiences yet. Use the 4-step wizard above to create one.</div>
                 )}
               </div>
+              )}
             </div>
           </div>
         )}
@@ -1738,40 +1940,64 @@ export default function EmailManagementClient() {
           </div>
         )}
 
-        {/* SCHEDULED / CAMPAIGNS LIST */}
+        {/* SCHEDULED / CAMPAIGNS LIST (Item 3: Search-only with server pagination) */}
         {(tab === 'scheduled' || tab === 'campaigns') && (
           <div className="bg-white rounded-2xl border border-[#DCE3ED] overflow-hidden">
-            <div className="p-4 border-b border-[#DCE3ED] flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm font-bold text-[#12326B]">
-                {tab === 'scheduled' ? 'Upcoming Scheduled Emails (Nepal Time)' : 'Campaigns & Drafts'}
-              </div>
-              {tab === 'campaigns' && (
-                <div className="flex flex-wrap gap-1 text-[11px]">
-                  {[
-                    ['all', 'All'],
-                    ['draft', 'Drafts'],
-                    ['scheduled', 'Scheduled'],
-                    ['sending', 'In Progress'],
-                    ['completed', 'Completed'],
-                    ['paused', 'Paused'],
-                    ['cancelled', 'Cancelled'],
-                  ].map(([k, lbl]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setCampStatusTab(k)}
-                      className={`px-2.5 py-1 rounded-full font-semibold border ${
-                        campStatusTab === k
-                          ? 'bg-[#12326B] text-white border-[#12326B]'
-                          : 'bg-white text-[#5B6472] border-slate-200 hover:bg-slate-50'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
+            <div className="p-4 border-b border-[#DCE3ED] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-bold text-[#12326B]">
+                  {tab === 'scheduled' ? 'Upcoming Scheduled Emails (Nepal Time)' : 'Campaigns & Drafts'}
                 </div>
-              )}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <input
+                    value={campSearchQ}
+                    onChange={(e) => setCampSearchQ(e.target.value)}
+                    onKeyDown={(e) =>
+                      e.key === 'Enter' &&
+                      loadCampaigns({ pageNum: 1, scheduledOnly: tab === 'scheduled', status: campStatusTab, q: campSearchQ })
+                    }
+                    placeholder="Search campaign or template..."
+                    className="rounded-lg border border-slate-300 px-3 py-1.5"
+                  />
+                  {tab === 'campaigns' && (
+                    <select
+                      value={campStatusTab}
+                      onChange={(e) => setCampStatusTab(e.target.value)}
+                      className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                    >
+                      <option value="all">All statuses</option>
+                      <option value="draft">Drafts</option>
+                      <option value="scheduled">Scheduled</option>
+                      <option value="sending">In Progress</option>
+                      <option value="completed">Completed</option>
+                      <option value="paused">Paused</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    disabled={campaignsLoading}
+                    onClick={() =>
+                      loadCampaigns({ pageNum: 1, scheduledOnly: tab === 'scheduled', status: campStatusTab, q: campSearchQ })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1B3B8B] text-white font-bold hover:opacity-95 disabled:opacity-50"
+                  >
+                    <Search size={13} /> Search
+                  </button>
+                </div>
+              </div>
             </div>
+            {!(tab === 'scheduled' ? scheduledSearched : campaignsSearched) ? (
+              <div className="px-4 py-10 text-center space-y-1.5 text-xs text-slate-500">
+                <Search size={22} className="mx-auto text-slate-300" />
+                <div className="font-bold text-sm text-[#1B3B8B]">Search to see results</div>
+                <div>
+                  Enter a name or filter, then click <strong>Search</strong> or press <strong>Enter</strong> to load{' '}
+                  {tab === 'scheduled' ? 'scheduled emails' : 'campaigns'}.
+                </div>
+              </div>
+            ) : (
+            <>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead className="bg-[#F7F9FC] text-[#5B6472] border-b border-[#DCE3ED]">
@@ -1785,15 +2011,7 @@ export default function EmailManagementClient() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {campaigns
-                    .filter((c) =>
-                      tab === 'scheduled'
-                        ? ['scheduled', 'sending', 'paused'].includes(c.status)
-                        : campStatusTab === 'all'
-                        ? true
-                        : c.status === campStatusTab
-                    )
-                    .map((c) => (
+                  {campaigns.map((c) => (
                       <tr key={c.id}>
                         <td className="px-4 py-2.5 font-medium">{c.name}</td>
                         <td className="px-4 py-2.5">{c.template_slug}</td>
@@ -1834,7 +2052,7 @@ export default function EmailManagementClient() {
                               type="button"
                               onClick={async () => {
                                 await postAction({ action: 'campaign_control', campaignId: c.id, control: 'pause' });
-                                loadCampaigns();
+                                loadCampaigns({ pageNum: campPage, scheduledOnly: tab === 'scheduled' });
                               }}
                               className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300"
                             >
@@ -1846,7 +2064,7 @@ export default function EmailManagementClient() {
                               type="button"
                               onClick={async () => {
                                 await postAction({ action: 'campaign_control', campaignId: c.id, control: 'resume' });
-                                loadCampaigns();
+                                loadCampaigns({ pageNum: campPage, scheduledOnly: tab === 'scheduled' });
                               }}
                               className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-300 text-emerald-700"
                             >
@@ -1858,7 +2076,7 @@ export default function EmailManagementClient() {
                               type="button"
                               onClick={async () => {
                                 await postAction({ action: 'campaign_control', campaignId: c.id, control: 'cancel' });
-                                loadCampaigns();
+                                loadCampaigns({ pageNum: campPage, scheduledOnly: tab === 'scheduled' });
                               }}
                               className="inline-flex items-center gap-1 px-2 py-1 rounded border border-red-200 text-red-700"
                             >
@@ -1868,9 +2086,43 @@ export default function EmailManagementClient() {
                         </td>
                       </tr>
                     ))}
+                  {campaigns.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                        {campaignsLoading ? 'Searching...' : 'No campaigns match your search.'}
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
+            {campTotalPages > 1 && (
+              <div className="px-4 py-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+                <span>
+                  Page {campPage} of {campTotalPages} ({campTotal} total)
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={campPage <= 1 || campaignsLoading}
+                    onClick={() => loadCampaigns({ pageNum: campPage - 1, scheduledOnly: tab === 'scheduled' })}
+                    className="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={campPage >= campTotalPages || campaignsLoading}
+                    onClick={() => loadCampaigns({ pageNum: campPage + 1, scheduledOnly: tab === 'scheduled' })}
+                    className="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+            </>
+            )}
 
             {resendAuditLogs.length > 0 && (
               <div className="border-t border-slate-200 p-4 bg-amber-50/40 space-y-2">
@@ -1916,15 +2168,18 @@ export default function EmailManagementClient() {
           </div>
         )}
 
-        {/* DELIVERY HISTORY TAB */}
+        {/* DELIVERY HISTORY TAB (Item 3: Search-only with server pagination) */}
         {tab === 'deliveries' && (
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
             <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm font-bold text-slate-900">Searchable Delivery History &amp; Queue</div>
+              <div className="text-sm font-bold text-slate-900">
+                Searchable Delivery History &amp; Queue{deliveriesSearched ? ` (${jobsTotal})` : ''}
+              </div>
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <input
                   value={jobSearch}
                   onChange={(e) => setJobSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && loadDeliveries(1)}
                   placeholder="Search email, template, msg ID..."
                   className="rounded-lg border border-slate-300 px-3 py-1.5"
                 />
@@ -1943,7 +2198,7 @@ export default function EmailManagementClient() {
                   className="rounded-lg border border-slate-300 px-2.5 py-1.5"
                 >
                   <option value="">All statuses</option>
-                  <option value="queued">Queued</option>
+                  <option value="queued">Queued / Delayed</option>
                   <option value="sent">Sent (Accepted)</option>
                   <option value="delivered">Delivered (Webhook)</option>
                   <option value="suppressed">Suppressed</option>
@@ -1959,13 +2214,22 @@ export default function EmailManagementClient() {
                 />
                 <button
                   type="button"
-                  onClick={() => loadDeliveries()}
-                  className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium"
+                  disabled={deliveriesLoading}
+                  onClick={() => loadDeliveries(1)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1B3B8B] text-white font-bold hover:opacity-95 disabled:opacity-50"
                 >
-                  Search
+                  <Search size={13} /> Search
                 </button>
               </div>
             </div>
+            {!deliveriesSearched ? (
+              <div className="px-4 py-10 text-center space-y-1.5 text-xs text-slate-500">
+                <Search size={22} className="mx-auto text-slate-300" />
+                <div className="font-bold text-sm text-[#1B3B8B]">Search to see results</div>
+                <div>Choose filters or enter a search term, then click <strong>Search</strong> or press <strong>Enter</strong> to load email history.</div>
+              </div>
+            ) : (
+            <>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
@@ -2005,7 +2269,7 @@ export default function EmailManagementClient() {
                             type="button"
                             onClick={async () => {
                               await postAction({ action: 'retry_job', jobId: j.id });
-                              loadDeliveries();
+                              loadDeliveries(jobsPage);
                             }}
                             className="px-2 py-1 rounded border border-blue-200 text-blue-700"
                           >
@@ -2018,13 +2282,40 @@ export default function EmailManagementClient() {
                   {jobs.length === 0 && (
                     <tr>
                       <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
-                        {deliveriesLoading ? 'Loading email delivery history...' : 'No email delivery jobs recorded yet.'}
+                        {deliveriesLoading ? 'Searching email delivery history...' : 'No email delivery jobs match your search.'}
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
+            {jobsTotal > 30 && (
+              <div className="px-4 py-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+                <span>
+                  Page {jobsPage} of {Math.max(1, Math.ceil(jobsTotal / 30))} ({jobsTotal} total)
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={jobsPage <= 1 || deliveriesLoading}
+                    onClick={() => loadDeliveries(jobsPage - 1)}
+                    className="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={jobsPage * 30 >= jobsTotal || deliveriesLoading}
+                    onClick={() => loadDeliveries(jobsPage + 1)}
+                    className="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
+            </>
+            )}
 
             {resendAuditLogs.length > 0 && (
               <div className="border-t border-slate-200 p-4 bg-amber-50/40 space-y-2">

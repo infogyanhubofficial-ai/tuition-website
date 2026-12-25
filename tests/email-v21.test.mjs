@@ -48,12 +48,21 @@ test('12-hour AM/PM Nepal time formatting and BS scheduling UTC conversion', () 
   assert.equal(formatBsDateTime(utc), 'Poush 9, 2083 (Thursday), 8:00 PM');
 });
 
-test('All Registrar /gh-command pages include Email Management navigation', () => {
+test('All Registrar /gh-command pages share one unified CommandLayoutShell via app/gh-command/layout.tsx', () => {
+  const layout = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/layout.tsx'), 'utf8');
+  assert.ok(layout.includes('CommandLayoutShell'), 'app/gh-command/layout.tsx must mount CommandLayoutShell');
+
+  const shell = fs.readFileSync(path.join(process.cwd(), 'components/registrar/CommandLayoutShell.tsx'), 'utf8');
+  assert.ok(shell.includes('/gh-command/email-management'), 'CommandLayoutShell must include Email Management nav');
+  assert.ok(shell.includes('/gh-command/login'), 'CommandLayoutShell must bypass shell on /gh-command/login');
+  assert.ok(shell.includes('fixed inset-0') && shell.includes('w-64'), 'CommandLayoutShell must lock the outer frame & 256px sidebar');
+
   const pages = [
     'app/gh-command/CommandClient.tsx',
     'app/gh-command/batches/CommandClient.tsx',
     'app/gh-command/bookings/CommandClient.tsx',
     'app/gh-command/certificate/CommandClient.tsx',
+    'app/gh-command/certificate/bulk-upload/CommandClient.tsx',
     'app/gh-command/crm/CommandClient.tsx',
     'app/gh-command/orders/CommandClient.tsx',
     'app/gh-command/review/CommandClient.tsx',
@@ -63,10 +72,8 @@ test('All Registrar /gh-command pages include Email Management navigation', () =
   for (const rel of pages) {
     const src = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
     assert.ok(
-      src.includes('/gh-command/email-management') ||
-        src.includes('REGISTRAR_EMAIL_NAV_ITEM') ||
-        src.includes('RegistrarShell'),
-      `${rel} must include unified Email Management navigation`
+      !src.includes('const navItems') && !src.includes('REGISTRAR_EMAIL_NAV_ITEM') && !src.includes('lg:hidden fixed top-0'),
+      `${rel} must not contain a duplicated navigation sidebar or mobile top bar — layout comes from app/gh-command/layout.tsx`
     );
   }
 });
@@ -352,6 +359,81 @@ test('Phase 7: Unified GyanHub Command Center theme primitives and layout tokens
   const layout = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/layout.tsx'), 'utf8');
   assert.ok(layout.includes('command-theme.css') && layout.includes('gh-command-theme'));
 
-  const shell = fs.readFileSync(path.join(process.cwd(), 'components/registrar/RegistrarShell.tsx'), 'utf8');
-  assert.ok(shell.includes('CommandBrandChip') && shell.includes('#1B3B8B') && shell.includes('#F37021'));
+  const shell = fs.readFileSync(path.join(process.cwd(), 'components/registrar/CommandLayoutShell.tsx'), 'utf8');
+  assert.ok(shell.includes('#0D2350') && shell.includes('#F37021') && shell.includes('#F4F7FC'));
+  const regShell = fs.readFileSync(path.join(process.cwd(), 'components/registrar/RegistrarShell.tsx'), 'utf8');
+  assert.ok(regShell.includes('CommandPageHeader'));
+});
+
+test('Round 2 Item 1: All email composers use manual Refresh Preview and block Send/Schedule while stale', () => {
+  const composer = fs.readFileSync(path.join(process.cwd(), 'components/email/UnifiedEmailComposer.tsx'), 'utf8');
+  assert.ok(composer.includes('initializedOpenRef'), 'Must initialize and fetch preview strictly once on open');
+  assert.ok(composer.includes('Refresh Preview'), 'Must show Refresh Preview button');
+  assert.ok(composer.includes('Preview is out of date, click Refresh'), 'Must warn when preview is stale');
+  assert.ok(composer.includes('disabled={sending || loading || previewStale || !previewData?.eligibleCount}'), 'Send/Schedule must be disabled while preview is stale');
+  assert.ok(!composer.includes('setTimeout(() => { void loadPreview'), 'Must not debounce auto-fetch preview on edits');
+
+  const emailMgmt = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/email-management/EmailManagementClient.tsx'), 'utf8');
+  assert.ok(emailMgmt.includes('tplPreviewStale') && emailMgmt.includes('Preview is out of date, click Refresh'));
+});
+
+test('Round 2 Item 3: Email Management lists require Search before loading rows (except Failed tab)', () => {
+  const emailMgmt = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/email-management/EmailManagementClient.tsx'), 'utf8');
+  assert.ok(emailMgmt.includes('Search to see results'));
+  assert.ok(!emailMgmt.includes("if (tab === 'contacts') loadContacts"), 'Contacts must not auto-load on tab open');
+  assert.ok(!emailMgmt.includes("if (tab === 'deliveries') loadDeliveries"), 'Email History must not auto-load on tab open');
+  assert.ok(!emailMgmt.includes('void loadSentEmails(1)'), 'Sent emails must not auto-load inside loadOverview');
+
+  const inbox = fs.readFileSync(path.join(process.cwd(), 'components/email/InboxPanel.tsx'), 'utf8');
+  assert.ok(inbox.includes('Search to see results'));
+  assert.ok(inbox.includes('view=inbox_counts'), 'Inbox must load counts only on open');
+
+  const wizard = fs.readFileSync(path.join(process.cwd(), 'components/email/AudienceWizard.tsx'), 'utf8');
+  assert.ok(wizard.includes('Search to see results'));
+});
+
+test('Round 2 Item 4 & 5: Failure explanations, quota-delayed exclusion, Migration 047, and Gmail sync failure logging', async () => {
+  const f = await import('../lib/email/failures.ts');
+
+  // Quota-waiting emails must be Delayed, NOT Failed
+  assert.equal(f.isQuotaDelayedError('deferred: resend daily cap reached'), true);
+  assert.equal(f.isQuotaDelayedError('deferred: brevo daily cap reached for tomorrow'), true);
+  assert.equal(f.isQuotaDelayedError('550 5.1.1 User unknown'), false);
+
+  // Uncertain outcomes MUST display exact required warning
+  const unc = f.explainEmailFailure({ stage: 'uncertain', rawError: 'ETIMEDOUT after request dispatch' });
+  assert.equal(unc.isUncertain, true);
+  assert.ok(unc.recommendedAction.includes('May have been sent, check before retrying'));
+
+  // Gmail sync auth failure produces plain-language actionable message
+  const gs = f.explainEmailFailure({ stage: 'gmail_sync_failure', rawError: 'AUTHENTICATIONFAILED Invalid credentials' });
+  assert.equal(gs.isUncertain, false);
+  assert.ok(gs.plainReason.toLowerCase().includes('gmail'));
+  assert.ok(gs.recommendedAction.includes('GMAIL_IMAP_PASSWORD'));
+
+  // Validation, bounce, complaint, suppression, sweep failures all explain cleanly
+  for (const stage of ['validation', 'provider_rejected', 'bounced', 'complained', 'suppressed', 'sweep_failure']) {
+    const exp = f.explainEmailFailure({ stage, rawError: 'test error' });
+    assert.ok(exp.plainReason.length > 10, `${stage} must have plain reason`);
+    assert.ok(exp.recommendedAction.length > 10, `${stage} must have recommended action`);
+  }
+
+  // Source page labels map cleanly
+  assert.equal(f.formatSourcePageLabel(null, 'a2_fully_enrolled'), 'Automation (a2_fully_enrolled)');
+  assert.equal(f.formatSourcePageLabel('manual_bookings_m2_payment_reminder'), 'Bookings & Leads');
+  assert.equal(f.formatSourcePageLabel('manual_crm_m3_online_marketing'), 'CRM');
+  assert.equal(f.formatSourcePageLabel('manual_certificates_a5_certificate_ready'), 'Certificates');
+
+  // Migration 047 has table, RLS, and rollback
+  const m047 = fs.readFileSync(path.join(process.cwd(), 'supabase/migrations/202612250047_email_failures_tracking.sql'), 'utf8');
+  assert.ok(m047.includes('public.email_failures') && m047.includes('ENABLE ROW LEVEL SECURITY') && m047.includes('ROLLBACK PROCEDURE'));
+
+  // Inbox sync records failures into email_failures
+  const syncSrc = fs.readFileSync(path.join(process.cwd(), 'lib/email/inbox-sync.ts'), 'utf8');
+  assert.ok(syncSrc.includes('recordEmailFailure') && syncSrc.includes("'gmail_sync_failure'"));
+
+  // Failed tab UI exists with required actions
+  const failedUi = fs.readFileSync(path.join(process.cwd(), 'components/email/FailedEmailsPanel.tsx'), 'utf8');
+  assert.ok(failedUi.includes('May have been sent, check before retrying'));
+  assert.ok(failedUi.includes('Retry Selected') && failedUi.includes('Edit &amp; Retry') && failedUi.includes('View email'));
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Mail,
   X,
@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   RotateCcw,
+  RefreshCw,
   CalendarClock,
   Search,
   UserPlus,
@@ -163,15 +164,23 @@ export default function UnifiedEmailComposer({
   });
   const [scheduleTime24, setScheduleTime24] = useState<string>('20:00');
 
-  // Preview state
+  // Preview state (strictly render once on open, then ONLY on explicit "Refresh Preview" click)
+  const initializedOpenRef = useRef(false);
+  const leftPaneRef = useRef<HTMLDivElement | null>(null);
   const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile' | 'text'>('desktop');
   const [previewIdx, setPreviewIdx] = useState<number>(0);
   const [previewData, setPreviewData] = useState<any>(null);
+  const [previewStale, setPreviewStale] = useState<boolean>(false);
   const [showExcluded, setShowExcluded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [confirmingSend, setConfirmingSend] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err' | 'warn'; text: string; showFailedLink?: boolean } | null>(null);
+
+  const markPreviewStale = useCallback(() => {
+    setPreviewStale(true);
+    setConfirmingSend(false);
+  }, []);
 
   // Phase 4: Send History — audited "Resend anyway" approvals + View previous email modal
   const [resendApprovals, setResendApprovals] = useState<Record<string, { originalJobId: string; reason: string }>>({});
@@ -189,32 +198,46 @@ export default function UnifiedEmailComposer({
     setClosing(d.closing);
   }, []);
 
-  // Reset when opened
+  // Initialize ONCE when modal transitions closed -> open (immune to parent re-renders or inline prop objects!)
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initializedOpenRef.current = false;
+      return;
+    }
+    if (initializedOpenRef.current) return;
+    initializedOpenRef.current = true;
+
+    const d = getDefaultCopyForTemplate(defaultTemplate);
+    const initBookingStatus = bookingsQuery?.selectedOrderIds?.length
+      ? 'all'
+      : defaultTemplate === 'a1_booking_confirmed_due'
+      ? 'confirmed'
+      : bookingsQuery?.bookingStatus || 'all';
+    const initPaymentStatus =
+      defaultTemplate === 'm2_payment_reminder'
+        ? 'outstanding'
+        : bookingsQuery?.paymentStatus || 'all';
+    const initVenueVal = initialVenue || 'GyanHub, Near Eyeplex Mall, New Baneshwor, Kathmandu';
+    const initTimingVal = initialTiming || '19:00';
+
     setTemplateSlug(defaultTemplate);
-    applyDefaults(defaultTemplate);
+    setSubject(d.subject);
+    setGreeting(d.greeting);
+    setMainMessage(d.mainMessage);
+    setExtraParagraphs('');
+    setClosing(d.closing);
     setCourseNameOverride(initialCourseName);
     setBatchLabel(initialBatchLabel);
     setStartDate(initialStartDate);
-    setTiming(initialTiming || '19:00');
-    setVenue(initialVenue || 'GyanHub, Near Eyeplex Mall, New Baneshwor, Kathmandu');
-    setBookingStatus(
-      bookingsQuery?.selectedOrderIds?.length
-        ? 'all'
-        : defaultTemplate === 'a1_booking_confirmed_due'
-        ? 'confirmed'
-        : bookingsQuery?.bookingStatus || 'all'
-    );
-    setPaymentStatus(
-      defaultTemplate === 'm2_payment_reminder'
-        ? 'outstanding'
-        : bookingsQuery?.paymentStatus || 'all'
-    );
+    setTiming(initTimingVal);
+    setVenue(initVenueVal);
+    setBookingStatus(initBookingStatus);
+    setPaymentStatus(initPaymentStatus);
     setScheduleMode('now');
     setConfirmingSend(false);
     setFeedback(null);
     setPreviewIdx(0);
+    setPreviewStale(false);
     setUpdateAllEditedRecords(false);
     setRecipientSearch('');
     setEditingKey(null);
@@ -225,34 +248,104 @@ export default function UnifiedEmailComposer({
     setResendDialogErr(null);
     setViewingPriorJobId(null);
 
-    if (initialRecipients && initialRecipients.length > 0) {
-      setRecipients(
-        initialRecipients.map((r) => ({
+    const hasInitRecs = Boolean(initialRecipients && initialRecipients.length > 0);
+    const mappedInitRecs: ComposerRecipient[] = hasInitRecs
+      ? initialRecipients!.map((r) => ({
           ...r,
           originalEmail: r.originalEmail ?? r.email,
           selected: true,
           updateSavedRecord: false,
         }))
-      );
-      setRecipientsLoaded(true);
-      setHasManualRecipientEdits(true);
-    } else {
-      setRecipients([]);
-      setRecipientsLoaded(false);
-      setHasManualRecipientEdits(false);
-    }
-  }, [
-    open,
-    defaultTemplate,
-    applyDefaults,
-    initialCourseName,
-    initialBatchLabel,
-    initialStartDate,
-    initialTiming,
-    initialVenue,
-    bookingsQuery,
-    initialRecipients,
-  ]);
+      : [];
+
+    setRecipients(mappedInitRecs);
+    setRecipientsLoaded(hasInitRecs);
+    setHasManualRecipientEdits(hasInitRecs);
+
+    // Fetch initial preview strictly ONCE on open
+    const initialPayload = {
+      action: 'manual_compose_preview',
+      source,
+      mode,
+      templateSlug: defaultTemplate,
+      campaignName,
+      previewRecipientIndex: 0,
+      scheduleMode: 'now',
+      scheduledAtUtc: null,
+      bookingsQuery:
+        source === 'bookings'
+          ? {
+              mode,
+              courseFilter: bookingsQuery?.selectedOrderIds?.length ? '' : bookingsQuery?.courseFilter || '',
+              batchId: bookingsQuery?.selectedOrderIds?.length ? '' : bookingsQuery?.batchId || '',
+              batchNo: bookingsQuery?.selectedOrderIds?.length ? '' : bookingsQuery?.batchNo || '',
+              bookingStatus: initBookingStatus,
+              paymentStatus: initPaymentStatus,
+              selectedOrderIds: bookingsQuery?.selectedOrderIds || [],
+            }
+          : undefined,
+      campaignQuery: source === 'campaign' ? campaignQuery : undefined,
+      customRecipients: hasInitRecs ? mappedInitRecs : undefined,
+      resendApprovals: {},
+      overrides: {
+        subjectOverride: d.subject,
+        greetingOverride: d.greeting,
+        mainMessageOverride: d.mainMessage,
+        extraParagraphs: '',
+        closingOverride: d.closing,
+        courseNameOverride: initialCourseName,
+        batchLabel: initialBatchLabel,
+        orientationDate: '',
+        orientationTime: '19:00',
+        orientationEndTime: '20:00',
+        orientationLink: '',
+        venue: initVenueVal,
+        mapLink: 'https://maps.app.goo.gl/5ejsLX3YUsPtJjgQ9',
+        startDate: initialStartDate,
+        timing: initTimingVal,
+        instructions: '',
+      },
+    };
+
+    let cancelled = false;
+    setLoading(true);
+    fetch('/gh-command/email-management/api', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(initialPayload),
+    })
+      .then(async (res) => {
+        const json = await res.json();
+        if (cancelled) return;
+        if (!res.ok) {
+          setFeedback({ type: 'err', text: json.error || 'Preview failed' });
+          return;
+        }
+        setPreviewData(json);
+        setPreviewStale(false);
+        if (!hasInitRecs && Array.isArray(json.eligibleRecipients)) {
+          setRecipients(
+            json.eligibleRecipients.map((r: any) => ({
+              ...r,
+              selected: true,
+              updateSavedRecord: false,
+            }))
+          );
+          setRecipientsLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFeedback({ type: 'err', text: 'Unable to load initial email preview.' });
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const scheduledAtUtc = useMemo(() => {
     if (scheduleMode !== 'later' || !scheduleDateAd || !scheduleTime24) return null;
@@ -373,10 +466,12 @@ export default function UnifiedEmailComposer({
     ]
   );
 
-  // Initial load & live preview refresh
-  const loadPreview = useCallback(async () => {
+  // Manual "Refresh Preview" handler — ONLY way preview refreshes after initial open (preserves text, recipients, and scroll position!)
+  const handleRefreshPreview = useCallback(async () => {
     if (!open) return;
+    const savedScrollTop = leftPaneRef.current?.scrollTop ?? 0;
     setLoading(true);
+    setFeedback(null);
     try {
       const res = await fetch('/gh-command/email-management/api', {
         method: 'POST',
@@ -385,11 +480,12 @@ export default function UnifiedEmailComposer({
       });
       const json = await res.json();
       if (!res.ok) {
-        setFeedback({ type: 'err', text: json.error || 'Preview failed' });
+        setFeedback({ type: 'err', text: json.error || 'Preview refresh failed' });
         return;
       }
       setPreviewData(json);
-      if (!recipientsLoaded && Array.isArray(json.eligibleRecipients)) {
+      setPreviewStale(false);
+      if (!hasManualRecipientEdits && Array.isArray(json.eligibleRecipients)) {
         setRecipients(
           json.eligibleRecipients.map((r: any) => ({
             ...r,
@@ -400,27 +496,23 @@ export default function UnifiedEmailComposer({
         setRecipientsLoaded(true);
       }
     } catch {
-      setFeedback({ type: 'err', text: 'Unable to load email preview.' });
+      setFeedback({ type: 'err', text: 'Network error: unable to reach the preview service. Your draft is preserved.' });
     } finally {
       setLoading(false);
+      if (leftPaneRef.current) {
+        leftPaneRef.current.scrollTop = savedScrollTop;
+      }
     }
-  }, [open, buildPayload, recipientsLoaded]);
+  }, [open, buildPayload, hasManualRecipientEdits]);
 
-  useEffect(() => {
-    if (!open) return;
-    const t = setTimeout(() => {
-      void loadPreview();
-    }, 260);
-    return () => clearTimeout(t);
-  }, [open, loadPreview]);
-
-  // Reload server recipient list when bookings filter changes
+  // Reload server recipient list when bookings filter changes (waits for Refresh Preview click!)
   const handleFilterChange = (kind: 'booking' | 'payment', val: string) => {
     if (kind === 'booking') setBookingStatus(val);
     else setPaymentStatus(val);
     setRecipientsLoaded(false);
     setHasManualRecipientEdits(false);
     setPreviewIdx(0);
+    markPreviewStale();
   };
 
   const handleTemplateSwitch = (slug: string) => {
@@ -437,7 +529,7 @@ export default function UnifiedEmailComposer({
       setRecipientsLoaded(false);
       setHasManualRecipientEdits(false);
     }
-    setConfirmingSend(false);
+    markPreviewStale();
   };
 
   const handleToggleRecipient = (key: string) => {
@@ -446,7 +538,7 @@ export default function UnifiedEmailComposer({
       prev.map((r) => (r.key === key ? { ...r, selected: !r.selected } : r))
     );
     setPreviewIdx(0);
-    setConfirmingSend(false);
+    markPreviewStale();
   };
 
   const handleSaveEditedEmail = (key: string) => {
@@ -462,6 +554,7 @@ export default function UnifiedEmailComposer({
     );
     setEditingKey(null);
     setEditingEmailVal('');
+    markPreviewStale();
   };
 
   const handleAddRecipient = () => {
@@ -494,9 +587,14 @@ export default function UnifiedEmailComposer({
     setRecipientsLoaded(true);
     setHasManualRecipientEdits(true);
     setPreviewIdx(0);
+    markPreviewStale();
   };
 
   const handleSendTest = async () => {
+    if (previewStale) {
+      setFeedback({ type: 'warn', text: 'Preview is out of date. Click Refresh Preview first so you verify the exact email before testing.' });
+      return;
+    }
     setSending(true);
     setFeedback(null);
     try {
@@ -514,13 +612,22 @@ export default function UnifiedEmailComposer({
         text: `Test email sent to infogyanhubofficial@gmail.com with your exact edited text (${json.provider || 'resend'}).`,
       });
     } catch (e: unknown) {
-      setFeedback({ type: 'err', text: e instanceof Error ? e.message : 'Test send failed' });
+      setFeedback({
+        type: 'err',
+        text: `${e instanceof Error ? e.message : 'Network error while sending test email'}. Your draft is preserved.`,
+        showFailedLink: true,
+      });
     } finally {
       setSending(false);
     }
   };
 
   const handleExecuteSend = async () => {
+    if (previewStale) {
+      setFeedback({ type: 'warn', text: 'Preview is out of date. Click Refresh Preview before sending.' });
+      setConfirmingSend(false);
+      return;
+    }
     if (!previewData || previewData.eligibleCount === 0) {
       setFeedback({ type: 'err', text: 'No eligible recipients selected.' });
       setConfirmingSend(false);
@@ -542,17 +649,41 @@ export default function UnifiedEmailComposer({
         body: JSON.stringify(buildPayload('manual_compose_send')),
       });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Send failed');
+      if (!res.ok) throw new Error(json.error || 'Send failed on server');
+      setConfirmingSend(false);
+      const qCount = Number(json.queued ?? 0);
+      const failCount = Number(json.failed ?? 0) + Number(json.skipped ?? 0);
+
+      if (qCount === 0 && failCount > 0) {
+        setFeedback({
+          type: 'err',
+          text: `0 emails succeeded and ${failCount} failed or were blocked. Review exact reasons in Email Management → Failed.`,
+          showFailedLink: true,
+        });
+      } else if (failCount > 0) {
+        setFeedback({
+          type: 'warn',
+          text: json.scheduled
+            ? `Scheduled ${qCount} email(s) for ${formatBsDate(scheduleDateAd)}, ${format24hTimeTo12h(scheduleTime24)}, while ${failCount} failed/skipped${json.updatedRecords ? ` (${json.updatedRecords} saved record(s) updated)` : ''}.`
+            : `Queued ${qCount} email(s) for delivery, while ${failCount} failed/skipped${json.updatedRecords ? ` (${json.updatedRecords} saved record(s) updated)` : ''}.`,
+          showFailedLink: true,
+        });
+      } else {
+        setFeedback({
+          type: 'ok',
+          text: json.scheduled
+            ? `Scheduled ${qCount} email(s) for ${formatBsDate(scheduleDateAd)}, ${format24hTimeTo12h(scheduleTime24)} (0 failed${json.updatedRecords ? `, ${json.updatedRecords} saved record(s) updated` : ''}).`
+            : `Queued ${qCount} email(s) for delivery (0 failed${json.updatedRecords ? `, ${json.updatedRecords} saved record(s) updated` : ''}).`,
+        });
+      }
+      onSuccess?.({ queued: qCount, skipped: failCount, scheduled: Boolean(json.scheduled) });
+    } catch (e: unknown) {
       setConfirmingSend(false);
       setFeedback({
-        type: 'ok',
-        text: json.scheduled
-          ? `Scheduled ${json.queued} email(s) for ${formatBsDate(scheduleDateAd)}, ${format24hTimeTo12h(scheduleTime24)} (${json.skipped} skipped${json.updatedRecords ? `, ${json.updatedRecords} saved record(s) updated` : ''}).`
-          : `Queued ${json.queued} email(s) for delivery (${json.skipped} skipped${json.updatedRecords ? `, ${json.updatedRecords} saved record(s) updated` : ''}).`,
+        type: 'err',
+        text: `Could not reach the server (${e instanceof Error ? e.message : 'Network error'}). Your draft and recipients have been kept intact — try again or check Failed emails.`,
+        showFailedLink: true,
       });
-      onSuccess?.({ queued: json.queued, skipped: json.skipped, scheduled: Boolean(json.scheduled) });
-    } catch (e: unknown) {
-      setFeedback({ type: 'err', text: e instanceof Error ? e.message : 'Send failed' });
     } finally {
       setSending(false);
     }
@@ -618,6 +749,7 @@ export default function UnifiedEmailComposer({
     setResendDialogTarget(null);
     setResendReasonInput('');
     setResendDialogErr(null);
+    markPreviewStale();
   };
 
   const shellContent = (
@@ -650,7 +782,10 @@ export default function UnifiedEmailComposer({
       </div>
 
       {/* Main Split Workspace */}
-      <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#DCE5F7]">
+      <div
+        ref={leftPaneRef}
+        className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#DCE5F7]"
+      >
         {/* Left: Recipients + Message + Schedule */}
         <div className="lg:col-span-6 p-4 sm:p-5 space-y-4 text-xs">
           {feedback && (
@@ -658,6 +793,8 @@ export default function UnifiedEmailComposer({
               className={`p-3 rounded-xl border flex items-start gap-2 ${
                 feedback.type === 'ok'
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : feedback.type === 'warn'
+                  ? 'bg-amber-50 border-amber-300 text-amber-950'
                   : 'bg-red-50 border-red-200 text-red-900'
               }`}
             >
@@ -666,7 +803,17 @@ export default function UnifiedEmailComposer({
               ) : (
                 <AlertTriangle size={15} className="mt-0.5 shrink-0" />
               )}
-              <span>{feedback.text}</span>
+              <div className="space-y-1">
+                <div>{feedback.text}</div>
+                {feedback.showFailedLink && (
+                  <a
+                    href="/gh-command/email-management?tab=failed"
+                    className="inline-flex items-center gap-1 font-bold underline text-[#1B3B8B] hover:text-[#F37021]"
+                  >
+                    Open Email Management → Failed to inspect or retry →
+                  </a>
+                )}
+              </div>
             </div>
           )}
 
@@ -742,6 +889,7 @@ export default function UnifiedEmailComposer({
                   onClick={() => {
                     setHasManualRecipientEdits(true);
                     setRecipients((prev) => prev.map((r) => ({ ...r, selected: true })));
+                    markPreviewStale();
                   }}
                   className="font-semibold text-[#1B3B8B] hover:underline"
                 >
@@ -753,6 +901,7 @@ export default function UnifiedEmailComposer({
                   onClick={() => {
                     setHasManualRecipientEdits(true);
                     setRecipients((prev) => prev.map((r) => ({ ...r, selected: false })));
+                    markPreviewStale();
                   }}
                   className="font-semibold text-slate-600 hover:underline"
                 >
@@ -998,31 +1147,31 @@ export default function UnifiedEmailComposer({
                   <label className="block text-slate-600 mb-1">Course Name</label>
                   <input
                     value={courseNameOverride}
-                    onChange={(e) => setCourseNameOverride(e.target.value)}
+                    onChange={(e) => { setCourseNameOverride(e.target.value); markPreviewStale(); }}
                     placeholder="Auto-inherited from booking"
                     className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
                   />
                 </div>
                 <div>
                   <label className="block text-slate-600 mb-1">Orientation Date (Nepali BS)</label>
-                  <NepaliDatePicker value={orientationDate} onChange={setOrientationDate} placeholder="Select Nepali date" />
+                  <NepaliDatePicker value={orientationDate} onChange={(v) => { setOrientationDate(v); markPreviewStale(); }} placeholder="Select Nepali date" />
                 </div>
                 <div>
                   <label className="block text-slate-600 mb-1">Batch Label</label>
                   <input
                     value={batchLabel}
-                    onChange={(e) => setBatchLabel(e.target.value)}
+                    onChange={(e) => { setBatchLabel(e.target.value); markPreviewStale(); }}
                     placeholder="Batch 12"
                     className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
                   />
                 </div>
                 <div>
                   <label className="block text-slate-600 mb-1">Start Time (AM/PM)</label>
-                  <Time12hPicker value={orientationTime} onChange={setOrientationTime} className="w-full" />
+                  <Time12hPicker value={orientationTime} onChange={(v) => { setOrientationTime(v); markPreviewStale(); }} className="w-full" />
                 </div>
                 <div>
                   <label className="block text-slate-600 mb-1">End Time (AM/PM)</label>
-                  <Time12hPicker value={orientationEndTime} onChange={setOrientationEndTime} className="w-full" />
+                  <Time12hPicker value={orientationEndTime} onChange={(v) => { setOrientationEndTime(v); markPreviewStale(); }} className="w-full" />
                 </div>
               </div>
               {mode === 'online' ? (
@@ -1030,7 +1179,7 @@ export default function UnifiedEmailComposer({
                   <label className="block text-slate-600 mb-1">Google Meet / Orientation Joining Link</label>
                   <input
                     value={orientationLink}
-                    onChange={(e) => setOrientationLink(e.target.value)}
+                    onChange={(e) => { setOrientationLink(e.target.value); markPreviewStale(); }}
                     placeholder="https://meet.google.com/xxx-xxxx-xxx"
                     className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
                   />
@@ -1041,7 +1190,7 @@ export default function UnifiedEmailComposer({
                     <label className="block text-slate-600 mb-1">Physical Venue</label>
                     <input
                       value={venue}
-                      onChange={(e) => setVenue(e.target.value)}
+                      onChange={(e) => { setVenue(e.target.value); markPreviewStale(); }}
                       className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
                     />
                   </div>
@@ -1049,7 +1198,7 @@ export default function UnifiedEmailComposer({
                     <label className="block text-slate-600 mb-1">Google Maps Link</label>
                     <input
                       value={mapLink}
-                      onChange={(e) => setMapLink(e.target.value)}
+                      onChange={(e) => { setMapLink(e.target.value); markPreviewStale(); }}
                       className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
                     />
                   </div>
@@ -1060,7 +1209,7 @@ export default function UnifiedEmailComposer({
                 <textarea
                   rows={2}
                   value={instructions}
-                  onChange={(e) => setInstructions(e.target.value)}
+                  onChange={(e) => { setInstructions(e.target.value); markPreviewStale(); }}
                   placeholder="Optional instructions shown inside the email..."
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 bg-white"
                 />
@@ -1077,7 +1226,8 @@ export default function UnifiedEmailComposer({
                 onClick={() => {
                   applyDefaults(templateSlug);
                   setInstructions('');
-                  setFeedback({ type: 'ok', text: 'Restored default text for this send.' });
+                  markPreviewStale();
+                  setFeedback({ type: 'ok', text: 'Restored default text for this send. Click Refresh Preview to update.' });
                 }}
                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1B3B8B] hover:text-[#F37021]"
               >
@@ -1100,7 +1250,7 @@ export default function UnifiedEmailComposer({
                 <label className="block font-semibold text-slate-700 mb-1">Subject</label>
                 <input
                   value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
+                  onChange={(e) => { setSubject(e.target.value); markPreviewStale(); }}
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                 />
               </div>
@@ -1108,7 +1258,7 @@ export default function UnifiedEmailComposer({
                 <label className="block font-semibold text-slate-700 mb-1">Greeting</label>
                 <input
                   value={greeting}
-                  onChange={(e) => setGreeting(e.target.value)}
+                  onChange={(e) => { setGreeting(e.target.value); markPreviewStale(); }}
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                 />
               </div>
@@ -1117,7 +1267,7 @@ export default function UnifiedEmailComposer({
                 <textarea
                   rows={3}
                   value={mainMessage}
-                  onChange={(e) => setMainMessage(e.target.value)}
+                  onChange={(e) => { setMainMessage(e.target.value); markPreviewStale(); }}
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                 />
               </div>
@@ -1126,7 +1276,7 @@ export default function UnifiedEmailComposer({
                 <textarea
                   rows={2}
                   value={extraParagraphs}
-                  onChange={(e) => setExtraParagraphs(e.target.value)}
+                  onChange={(e) => { setExtraParagraphs(e.target.value); markPreviewStale(); }}
                   placeholder="Optional extra note for this send only..."
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                 />
@@ -1136,7 +1286,7 @@ export default function UnifiedEmailComposer({
                 <textarea
                   rows={2}
                   value={closing}
-                  onChange={(e) => setClosing(e.target.value)}
+                  onChange={(e) => { setClosing(e.target.value); markPreviewStale(); }}
                   className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5"
                 />
               </div>
@@ -1245,16 +1395,24 @@ export default function UnifiedEmailComposer({
           )}
         </div>
 
-        {/* Right: Live Branded Preview + Recipient Switcher */}
+        {/* Right: Manual Refresh Preview + Recipient Switcher */}
         <div className="lg:col-span-6 p-4 sm:p-5 bg-[#F4F7FC] flex flex-col">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-[#1B3B8B]">
-              <Eye size={14} className="text-[#F37021]" /> Live Preview (Updates as You Type)
-              {loading && (
-                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 text-[#1B3B8B]">
-                  Updating…
-                </span>
-              )}
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#1B3B8B]">
+              <Eye size={14} className="text-[#F37021]" /> Email Preview
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleRefreshPreview}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-colors disabled:opacity-50 ${
+                  previewStale
+                    ? 'bg-[#F37021] hover:bg-[#d95a12] text-white shadow-sm'
+                    : 'bg-[#1B3B8B] hover:bg-[#142B6F] text-white'
+                }`}
+              >
+                <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+                <span>{loading ? 'Refreshing...' : 'Refresh Preview'}</span>
+              </button>
             </div>
             <div className="flex rounded-lg border border-[#DCE5F7] bg-white overflow-hidden text-xs">
               <button
@@ -1287,13 +1445,27 @@ export default function UnifiedEmailComposer({
             </div>
           </div>
 
-          {/* Recipient Switcher */}
+          {/* Stale preview warning banner */}
+          {previewStale && (
+            <div className="mb-2.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 font-semibold">
+                <AlertTriangle size={14} className="text-amber-600 shrink-0" />
+                Preview is out of date, click Refresh
+              </span>
+              <span className="text-[11px] text-amber-800">Send &amp; Schedule unlock once preview is refreshed.</span>
+            </div>
+          )}
+
+          {/* Recipient Switcher (waits for Refresh Preview click!) */}
           {eligibleForPreview.length > 0 && (
             <div className="mb-2.5 flex items-center gap-2 text-xs">
               <label className="font-semibold text-slate-600 shrink-0">Previewing as:</label>
               <select
                 value={previewIdx}
-                onChange={(e) => setPreviewIdx(Number(e.target.value))}
+                onChange={(e) => {
+                  setPreviewIdx(Number(e.target.value));
+                  markPreviewStale();
+                }}
                 className="flex-1 rounded-lg border border-[#DCE5F7] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1B3B8B]"
               >
                 {eligibleForPreview.map((r: any, idx: number) => (
@@ -1384,8 +1556,9 @@ export default function UnifiedEmailComposer({
       <div className="px-5 py-3 bg-white border-t border-[#DCE5F7] flex flex-wrap items-center justify-between gap-2 shrink-0">
         <button
           type="button"
-          disabled={sending}
+          disabled={sending || loading || previewStale}
           onClick={handleSendTest}
+          title={previewStale ? 'Click Refresh Preview before sending a test email' : undefined}
           className="px-3.5 py-2 rounded-lg border border-[#DCE5F7] text-xs font-semibold text-[#1B3B8B] hover:bg-[#F4F7FC] disabled:opacity-50"
         >
           Send Test to Myself (Gmail)
@@ -1400,7 +1573,7 @@ export default function UnifiedEmailComposer({
             </span>
             <button
               type="button"
-              disabled={sending}
+              disabled={sending || previewStale}
               onClick={handleExecuteSend}
               className="px-3 py-1 rounded-lg bg-[#F37021] text-white font-bold hover:bg-[#d95a12] disabled:opacity-50"
             >
@@ -1427,7 +1600,8 @@ export default function UnifiedEmailComposer({
             )}
             <button
               type="button"
-              disabled={sending || loading || !previewData?.eligibleCount}
+              disabled={sending || loading || previewStale || !previewData?.eligibleCount}
+              title={previewStale ? 'Preview is out of date — click Refresh Preview first' : undefined}
               onClick={() => setConfirmingSend(true)}
               className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-[#F37021] hover:bg-[#d95a12] text-white text-xs font-bold disabled:opacity-50"
             >

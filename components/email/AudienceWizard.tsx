@@ -62,8 +62,9 @@ export default function AudienceWizard({
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   }, [selectedCourses, catalogCourses, batchesByCourse]);
 
-  // Step 3: Mandatory detailed recipient preview
+  // Step 3: Search-only recipient preview (Item 3: zero list fetch until Search/Enter pressed)
   const [previewSearch, setPreviewSearch] = useState('');
+  const [previewSearched, setPreviewSearched] = useState(false);
   const [previewPage, setPreviewPage] = useState(1);
   const [excludedEmails, setExcludedEmails] = useState<string[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -111,6 +112,7 @@ export default function AudienceWizard({
   const loadPreview = useCallback(
     async (pageNum = 1, q = previewSearch, nextExcluded = excludedEmails) => {
       setPreviewLoading(true);
+      setPreviewSearched(true);
       setError(null);
       try {
         const scopes = buildScopes();
@@ -148,7 +150,6 @@ export default function AudienceWizard({
       ? excludedEmails.filter((e) => e !== email)
       : [...excludedEmails, email];
     setExcludedEmails(next);
-    loadPreview(previewPage, previewSearch, next);
   };
 
   return (
@@ -170,7 +171,6 @@ export default function AudienceWizard({
               key={s.n}
               type="button"
               onClick={() => {
-                if (s.n === 3) loadPreview(1);
                 setStep(s.n as 1 | 2 | 3 | 4);
               }}
               className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full font-semibold transition-colors ${
@@ -457,6 +457,7 @@ export default function AudienceWizard({
                   <input
                     value={previewSearch}
                     onChange={(e) => setPreviewSearch(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && loadPreview(1, previewSearch)}
                     placeholder="Search name, email, course..."
                     className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300"
                   />
@@ -466,7 +467,7 @@ export default function AudienceWizard({
                   onClick={() => loadPreview(1, previewSearch)}
                   className="px-3 py-1.5 rounded-lg bg-[#12326B] text-white font-semibold"
                 >
-                  Filter
+                  Search
                 </button>
               </div>
             </div>
@@ -492,7 +493,14 @@ export default function AudienceWizard({
               </div>
             )}
 
-            {previewLoading ? (
+            {!previewSearched ? (
+              <div className="py-10 text-center rounded-xl border border-dashed border-[#DCE3ED] bg-[#F7F9FC] space-y-1">
+                <div className="font-bold text-[#12326B] text-sm">Search to see results</div>
+                <p className="text-[#5B6472]">
+                  Press <strong>Search</strong> or <strong>Enter</strong> to load matching contacts for your selected criteria.
+                </p>
+              </div>
+            ) : previewLoading ? (
               <div className="py-8 text-center text-[#5B6472]">Loading actual server-side contacts...</div>
             ) : (
               <div className="border border-[#DCE3ED] rounded-xl overflow-x-auto">
@@ -635,7 +643,6 @@ export default function AudienceWizard({
               type="button"
               disabled={step === 1 && selectedSources.length === 0}
               onClick={() => {
-                if (step === 2) loadPreview(1);
                 setStep((step + 1) as 1 | 2 | 3 | 4);
               }}
               className="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-[#12326B] text-white text-xs font-bold hover:bg-[#0C2350] disabled:opacity-40"

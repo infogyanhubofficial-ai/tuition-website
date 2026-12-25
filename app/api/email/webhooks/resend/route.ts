@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { registryDatabase } from '@/lib/certificate-registry';
 import { normalizeEmail } from '@/lib/email/normalize';
 import { verifyResendWebhookSignature } from '@/lib/email/providers';
+import { recordEmailFailure } from '@/lib/email/failures-server';
 
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
@@ -81,6 +82,15 @@ export async function POST(req: NextRequest) {
   }
 
   if (mapped === 'hard_bounce' || mapped === 'complaint') {
+    await recordEmailFailure({
+      jobId,
+      stage: mapped === 'complaint' ? 'complained' : 'bounced',
+      sourcePage: 'Resend Delivery Webhook',
+      recipientEmail: recipient || null,
+      provider: 'resend',
+      rawError: payload.data?.bounce?.message || `Resend ${eventTypeRaw}`,
+      status: mapped === 'complaint' ? 'complained' : 'bounced',
+    });
     if (!contactId && recipient) {
       const { data: c } = await db
         .from('email_contacts')

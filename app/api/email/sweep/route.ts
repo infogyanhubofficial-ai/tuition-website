@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { commandAccess } from '@/lib/command-auth';
 import { processEmailQueueSlice } from '@/lib/email/engine';
 import { sweepEligibleFullyPaidAdmissions } from '@/lib/email/automations';
+import { recordEmailFailure } from '@/lib/email/failures-server';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -37,6 +38,12 @@ async function handleSweep(req: NextRequest) {
     return NextResponse.json({ ok: true, a2Sweep, ...result }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('[email/sweep] error:', err);
+    await recordEmailFailure({
+      stage: 'sweep_failure',
+      sourcePage: 'Scheduler / Sweep',
+      subject: 'Background Email Queue Sweep',
+      rawError: err instanceof Error ? err.message : 'Queue sweep failed',
+    });
     return NextResponse.json({ error: 'Queue sweep failed' }, { status: 500 });
   }
 }

@@ -7,6 +7,7 @@ import { getEmailSettings } from './engine';
 import { sendViaProvider, type EmailProviderName, type ProviderAttachment } from './providers';
 import { renderBrandedEmail } from './design-system';
 import { plainTextToSafeHtml } from './composer-copy';
+import { recordEmailFailure } from './failures-server';
 import {
   ALLOWED_ATTACHMENT_MIMES,
   buildThreadKey,
@@ -111,6 +112,34 @@ export async function syncGmailInbox(options?: { maxPerFolder?: number }): Promi
 
   try {
     await client.connect();
+  } catch (connErr: unknown) {
+    const errMsg = connErr instanceof Error ? connErr.message : 'IMAP connection failed';
+    await recordEmailFailure({
+      stage: 'gmail_sync_failure',
+      sourcePage: 'Gmail Inbox Sync',
+      recipientEmail: user,
+      subject: 'Gmail IMAP Connection',
+      rawError: errMsg,
+    });
+    await db.from('email_inbox_sync_state').upsert({
+      folder: 'INBOX',
+      last_synced_at: new Date().toISOString(),
+      last_status: 'error',
+      last_error: errMsg.slice(0, 300),
+      updated_at: new Date().toISOString(),
+    });
+    return {
+      ok: false,
+      configured: true,
+      imported: 0,
+      skippedPersonal: 0,
+      duplicates: 0,
+      folders: { INBOX: { imported: 0, lastUid: 0, error: errMsg } },
+      message: errMsg,
+    };
+  }
+
+  try {
 
     const targetFolders = ['INBOX', '[Gmail]/Sent Mail'];
     for (const folder of targetFolders) {
@@ -346,6 +375,13 @@ export async function syncGmailInbox(options?: { maxPerFolder?: number }): Promi
         folderResults[folder] = { imported: folderImported, lastUid: highestUid };
       } catch (folderErr: unknown) {
         const errMsg = folderErr instanceof Error ? folderErr.message : 'Folder sync failed';
+        await recordEmailFailure({
+          stage: 'gmail_sync_failure',
+          sourcePage: 'Gmail Inbox Sync',
+          recipientEmail: user,
+          subject: `Gmail Folder Sync (${folder})`,
+          rawError: errMsg,
+        });
         await db.from('email_inbox_sync_state').upsert({
           folder,
           last_uid: highestUid,
@@ -507,6 +543,19 @@ export async function sendThreadedInboxReply(input: {
   }
 
   if (result.outcome !== 'accepted') {
+    await recordEmailFailure({
+      jobId: jobRow?.id || null,
+      orderId: input.linkedOrderId || null,
+      stage: result.outcome === 'uncertain' ? 'uncertain' : 'provider_rejected',
+      sourcePage: 'Inbox Reply',
+      recipientEmail: normalizedTo,
+      recipientName: input.toName || null,
+      subject: rendered.subject,
+      templateSlug: 'inbox_reply',
+      provider,
+      rawError: result.error || 'Provider rejected reply',
+      status: result.outcome,
+    });
     return { ok: false, error: result.error || 'Provider rejected reply' };
   }
 

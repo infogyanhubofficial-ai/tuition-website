@@ -40,10 +40,18 @@ interface InboxThreadSummary {
   linkedCourseName: string | null;
 }
 
-export default function InboxPanel() {
+export default function InboxPanel({
+  onOpenFailedTab,
+}: {
+  onOpenFailedTab?: () => void;
+}) {
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [q, setQ] = useState('');
+  const [hasSearched, setHasSearched] = useState(false);
   const [threads, setThreads] = useState<InboxThreadSummary[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [counts, setCounts] = useState({ unread: 0, needsReply: 0, paymentScreenshots: 0 });
   const [imapConfigured, setImapConfigured] = useState<boolean>(true);
   const [syncStates, setSyncStates] = useState<any[]>([]);
@@ -58,25 +66,53 @@ export default function InboxPanel() {
   const [replyText, setReplyText] = useState('');
   const [replyFiles, setReplyFiles] = useState<Array<{ filename: string; contentType: string; contentBase64: string }>>([]);
   const [replying, setReplying] = useState(false);
-  const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string; showFailedLink?: boolean } | null>(null);
 
-  const loadThreads = useCallback(async () => {
-    setLoading(true);
+  // Load summary counts ONLY on open (no thread rows fetched before Search!)
+  const loadCountsOnly = useCallback(async () => {
     try {
-      const params = new URLSearchParams({ view: 'inbox_threads', filter });
-      if (q.trim()) params.set('q', q.trim());
-      const res = await fetch(`/gh-command/email-management/api?${params.toString()}`, { cache: 'no-store' });
+      const res = await fetch('/gh-command/email-management/api?view=inbox_counts', { cache: 'no-store' });
       const data = await res.json();
       if (res.ok) {
-        setThreads(data.threads || []);
         setCounts(data.counts || { unread: 0, needsReply: 0, paymentScreenshots: 0 });
         setImapConfigured(Boolean(data.imapConfigured));
         setSyncStates(data.syncStates || []);
       }
-    } finally {
-      setLoading(false);
+    } catch {
+      // non-fatal
     }
-  }, [filter, q]);
+  }, []);
+
+  // Load server-filtered, paginated threads ONLY when user explicitly presses Search or Enter
+  const loadThreads = useCallback(
+    async (pageNum = 1, nextFilter = filter, nextQ = q) => {
+      setLoading(true);
+      setHasSearched(true);
+      try {
+        const params = new URLSearchParams({
+          view: 'inbox_threads',
+          filter: nextFilter,
+          page: String(pageNum),
+          pageSize: '20',
+        });
+        if (nextQ.trim()) params.set('q', nextQ.trim());
+        const res = await fetch(`/gh-command/email-management/api?${params.toString()}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (res.ok) {
+          setThreads(data.threads || []);
+          setTotal(data.total ?? (data.threads || []).length);
+          setPage(data.page ?? pageNum);
+          setTotalPages(data.totalPages ?? 1);
+          setCounts(data.counts || { unread: 0, needsReply: 0, paymentScreenshots: 0 });
+          setImapConfigured(Boolean(data.imapConfigured));
+          setSyncStates(data.syncStates || []);
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [filter, q]
+  );
 
   const loadThreadDetail = useCallback(async (threadKey: string) => {
     setDetailLoading(true);
@@ -101,38 +137,52 @@ export default function InboxPanel() {
       try {
         const res = await fetch('/api/email/inbox-sync', { method: 'POST' });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Sync failed');
+        if (!res.ok || data.ok === false) {
+          throw new Error(data.error || 'Gmail sync failed');
+        }
         setImapConfigured(Boolean(data.configured));
         if (!silent) {
-          setBanner({
-            type: 'ok',
-            text: data.configured
-              ? `Synced Gmail (${data.imported} new official message(s) imported; personal mail skipped).`
-              : data.message || 'Gmail IMAP App Password not configured yet.',
-          });
+          const syncErrCount = Array.isArray(data.errors) ? data.errors.length : 0;
+          if (syncErrCount > 0) {
+            setBanner({
+              type: 'err',
+              text: `Gmail sync reported an issue: ${data.errors[0]}. Details are logged in Email Management → Failed.`,
+              showFailedLink: true,
+            });
+          } else {
+            setBanner({
+              type: 'ok',
+              text: data.configured
+                ? `Synced Gmail (${data.imported} new official message(s) imported; ${data.skippedPersonal ?? 0} personal message(s) skipped).`
+                : data.message || 'Gmail IMAP App Password not configured yet.',
+            });
+          }
         }
-        await loadThreads();
+        await loadCountsOnly();
+        if (hasSearched) {
+          await loadThreads(page);
+        }
       } catch (e: unknown) {
         if (!silent) {
-          setBanner({ type: 'err', text: e instanceof Error ? e.message : 'Sync failed' });
+          setBanner({
+            type: 'err',
+            text: `${e instanceof Error ? e.message : 'Sync failed'}. Recorded in Email Management → Failed.`,
+            showFailedLink: true,
+          });
         }
       } finally {
         setSyncing(false);
       }
     },
-    [loadThreads]
+    [hasSearched, loadCountsOnly, loadThreads, page]
   );
 
-  // Sync automatically when Inbox opens (silent if unconfigured)
+  // On open: fetch summary counts ONLY + run silent background sync (zero thread list rows fetched!)
   useEffect(() => {
-    void loadThreads();
+    void loadCountsOnly();
     void triggerSync(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    void loadThreads();
-  }, [filter, loadThreads]);
 
   const handleOpenThread = async (t: InboxThreadSummary) => {
     setSelectedThreadKey(t.threadKey);
@@ -146,7 +196,8 @@ export default function InboxPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'inbox_mark_thread', threadKey: t.threadKey, isRead: true }),
       });
-      void loadThreads();
+      await loadCountsOnly();
+      if (hasSearched) void loadThreads(page);
     }
   };
 
@@ -204,9 +255,14 @@ export default function InboxPanel() {
         text: `Reply sent from ${threadDetail.summary.mailboxAlias} and threaded cleanly.`,
       });
       await loadThreadDetail(threadDetail.summary.threadKey);
-      await loadThreads();
+      if (hasSearched) await loadThreads(page);
     } catch (e: unknown) {
-      setBanner({ type: 'err', text: e instanceof Error ? e.message : 'Reply failed' });
+      // Keep replyText & replyFiles intact on failure and link to Failed tab
+      setBanner({
+        type: 'err',
+        text: `${e instanceof Error ? e.message : 'Network error — could not send reply'}. Your reply draft was preserved.`,
+        showFailedLink: true,
+      });
     } finally {
       setReplying(false);
     }
@@ -219,13 +275,15 @@ export default function InboxPanel() {
       body: JSON.stringify({ action: 'inbox_mark_thread', threadKey, isArchived: nextArchived }),
     });
     setBanner({ type: 'ok', text: nextArchived ? 'Thread archived.' : 'Thread moved back to Inbox.' });
-    await loadThreads();
+    await loadCountsOnly();
+    if (hasSearched) await loadThreads(page);
     if (selectedThreadKey === threadKey) await loadThreadDetail(threadKey);
   };
 
   const lastSyncedLabel = syncStates[0]?.last_synced_at
     ? formatBsDateTime(syncStates[0].last_synced_at)
     : 'Not synced yet';
+  const lastSyncError = syncStates.find((s) => s.last_error)?.last_error || null;
 
   return (
     <div className="space-y-4">
@@ -259,6 +317,24 @@ export default function InboxPanel() {
           {syncing ? 'Syncing Gmail...' : 'Refresh Inbox'}
         </button>
       </div>
+
+      {lastSyncError && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900 flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <AlertTriangle size={14} className="shrink-0" />
+            <span>Last Gmail sync error: {lastSyncError}</span>
+          </span>
+          {onOpenFailedTab ? (
+            <button type="button" onClick={onOpenFailedTab} className="font-bold underline text-[#1B3B8B]">
+              View in Failed tab →
+            </button>
+          ) : (
+            <a href="/gh-command/email-management?tab=failed" className="font-bold underline text-[#1B3B8B]">
+              View in Failed tab →
+            </a>
+          )}
+        </div>
+      )}
 
       {/* Setup guidance when Gmail App Password has not been added to Vercel yet */}
       {!imapConfigured && (
@@ -294,17 +370,27 @@ export default function InboxPanel() {
               : 'bg-red-50 border-red-200 text-red-900'
           }`}
         >
-          <span className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {banner.type === 'ok' ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}
-            {banner.text}
-          </span>
+            <span>{banner.text}</span>
+            {banner.showFailedLink &&
+              (onOpenFailedTab ? (
+                <button type="button" onClick={onOpenFailedTab} className="font-bold underline text-[#1B3B8B]">
+                  Open Failed tab →
+                </button>
+              ) : (
+                <a href="/gh-command/email-management?tab=failed" className="font-bold underline text-[#1B3B8B]">
+                  Open Failed tab →
+                </a>
+              ))}
+          </div>
           <button type="button" onClick={() => setBanner(null)} className="p-1">
             <X size={13} />
           </button>
         </div>
       )}
 
-      {/* Filter & Search Bar */}
+      {/* Filter & Explicit Search Bar (no auto-load before clicking Search or pressing Enter) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5 text-xs">
           {(
@@ -330,15 +416,25 @@ export default function InboxPanel() {
             </button>
           ))}
         </div>
-        <div className="relative w-full sm:w-64">
-          <Search size={13} className="absolute left-3 top-2.5 text-slate-400" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && loadThreads()}
-            placeholder="Search sender, subject, or message..."
-            className="w-full rounded-xl border border-[#DCE5F7] bg-white pl-8 pr-3 py-1.5 text-xs"
-          />
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-64">
+            <Search size={13} className="absolute left-3 top-2.5 text-slate-400" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && loadThreads(1, filter, q)}
+              placeholder="Search sender, subject, or message..."
+              className="w-full rounded-xl border border-[#DCE5F7] bg-white pl-8 pr-3 py-1.5 text-xs"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => loadThreads(1, filter, q)}
+            className="px-3.5 py-1.5 rounded-xl bg-[#1B3B8B] text-white text-xs font-bold hover:bg-[#142B6F] disabled:opacity-50 shrink-0"
+          >
+            Search
+          </button>
         </div>
       </div>
 
@@ -347,16 +443,24 @@ export default function InboxPanel() {
         {/* Thread List */}
         <div className="lg:col-span-5 bg-white rounded-2xl border border-[#DCE5F7] overflow-hidden flex flex-col max-h-[680px]">
           <div className="px-4 py-2.5 bg-[#F4F7FC] border-b border-[#DCE5F7] text-xs font-bold text-[#1B3B8B] flex items-center justify-between">
-            <span>Threads ({threads.length})</span>
-            {loading && <span className="text-[11px] font-normal text-slate-500">Loading...</span>}
+            <span>{hasSearched ? `Threads (${total})` : 'Inbox Threads'}</span>
+            {loading && <span className="text-[11px] font-normal text-slate-500">Searching...</span>}
           </div>
           <div className="divide-y divide-[#EBF0FA] overflow-y-auto flex-1">
-            {threads.length === 0 ? (
+            {!hasSearched ? (
+              <div className="p-10 text-center text-xs text-slate-500 space-y-2">
+                <Search size={24} className="mx-auto text-slate-300" />
+                <div className="font-bold text-[#1B3B8B] text-sm">Search to see results</div>
+                <div>
+                  Choose a filter or enter a search term, then press <strong>Search</strong> or <strong>Enter</strong> to load inbox threads.
+                </div>
+              </div>
+            ) : threads.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500 space-y-1">
-                <div className="font-semibold text-slate-700">No threads in this view</div>
+                <div className="font-semibold text-slate-700">No threads match this search</div>
                 <div>
                   {imapConfigured
-                    ? 'Incoming replies to admin@gyanhub.com.np and info@gyanhub.com.np will appear here automatically.'
+                    ? 'Incoming replies to admin@gyanhub.com.np and info@gyanhub.com.np will appear here after syncing.'
                     : 'Add GMAIL_IMAP_PASSWORD in Vercel to begin importing official threads.'}
                 </div>
               </div>
@@ -410,6 +514,31 @@ export default function InboxPanel() {
               })
             )}
           </div>
+          {hasSearched && totalPages > 1 && (
+            <div className="px-3.5 py-2 border-t border-[#DCE5F7] bg-[#F4F7FC] flex items-center justify-between text-[11px] text-slate-600">
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  disabled={page <= 1 || loading}
+                  onClick={() => loadThreads(page - 1)}
+                  className="px-2.5 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => loadThreads(page + 1)}
+                  className="px-2.5 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Thread Conversation & Reply Pane */}

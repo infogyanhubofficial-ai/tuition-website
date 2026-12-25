@@ -20,6 +20,7 @@ import {
   buildBookingReference,
   buildPaymentScreenshotMailto,
 } from './fonepay-qr';
+import { recordEmailFailure } from './failures-server';
 
 export interface EmailSettings {
   id: number;
@@ -77,6 +78,18 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
 }> {
   const { normalized, validity } = classifyEmail(input.recipientEmail);
   if (validity !== 'valid') {
+    await recordEmailFailure({
+      campaignId: input.campaignId,
+      stage: 'validation',
+      sourceEventType: input.sourceEventType,
+      ruleKey: input.ruleKey,
+      initiatedBy: input.initiatedBy,
+      recipientEmail: input.recipientEmail,
+      recipientName: input.recipientName,
+      subject: input.overrideSubject || input.templateSlug,
+      templateSlug: input.templateSlug,
+      rawError: `Invalid recipient email (${validity})`,
+    });
     return { enqueued: false, reason: `recipient_${validity}` };
   }
 
@@ -339,6 +352,22 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
         })
         .eq('id', job.id)
         .eq('lease_token', leaseToken);
+      await recordEmailFailure({
+        jobId: job.id,
+        campaignId: job.campaign_id,
+        stage: 'suppressed',
+        sourceEventType: job.source_event_type,
+        ruleKey: job.rule_key,
+        initiatedBy: job.initiated_by,
+        recipientEmail: job.recipient_email,
+        recipientName: job.recipient_name,
+        subject: job.subject,
+        templateSlug: job.template_slug,
+        provider: job.provider,
+        rawError: 'Blocked by test_mode allowlist',
+        status: 'suppressed',
+        attempts: job.attempts || 1,
+      });
       suppressed++;
       continue;
     }
@@ -646,6 +675,22 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
         })
         .eq('id', job.id)
         .eq('lease_token', leaseToken);
+      await recordEmailFailure({
+        jobId: job.id,
+        campaignId: job.campaign_id,
+        stage: 'uncertain',
+        sourceEventType: job.source_event_type,
+        ruleKey: job.rule_key,
+        initiatedBy: job.initiated_by,
+        recipientEmail: job.recipient_email,
+        recipientName: job.recipient_name,
+        subject: subjectToSend,
+        templateSlug: job.template_slug,
+        provider,
+        rawError: `Uncertain outcome: ${result.error || 'timeout'}`,
+        status: 'uncertain',
+        attempts: job.attempts || 1,
+      });
       failed++;
     } else if (result.outcome === 'transient_error' && job.attempts < job.max_attempts) {
       const backoffMs = Math.min(3600_000, 60_000 * 2 ** job.attempts);
@@ -674,6 +719,22 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
         })
         .eq('id', job.id)
         .eq('lease_token', leaseToken);
+      await recordEmailFailure({
+        jobId: job.id,
+        campaignId: job.campaign_id,
+        stage: result.httpStatus === 429 ? 'quota_exhausted' : 'provider_rejected',
+        sourceEventType: job.source_event_type,
+        ruleKey: job.rule_key,
+        initiatedBy: job.initiated_by,
+        recipientEmail: job.recipient_email,
+        recipientName: job.recipient_name,
+        subject: subjectToSend,
+        templateSlug: job.template_slug,
+        provider,
+        rawError: result.error || `HTTP ${result.httpStatus || 'error'}`,
+        status: 'dead_letter',
+        attempts: job.attempts || 1,
+      });
       failed++;
     }
   }

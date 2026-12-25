@@ -6,7 +6,6 @@ import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command
 import { refreshPublishedCourses } from "./revalidate";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { REGISTRAR_EMAIL_NAV_ITEM } from "@/components/registrar/RegistrarShell";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -2050,135 +2049,12 @@ export default function BatchesPage() {
     );
   }
 
-  const navItems: {
-    key: string;
-    label: string;
-    icon: React.ReactNode;
-    route?: string;
-  }[] = [
-    { key: "Accounts", label: "ERP & Accounts", icon: <Wallet size={17} />, route: "/gh-command" },
-    { key: "Orders", label: "Orders", icon: <ShoppingCart size={17} />, route: "/gh-command/orders" },
-    { key: "Batch Management", label: "Batch Management", icon: <Layers size={17} /> },
-    {
-      key: "Bookings",
-      label: "Bookings & Leads",
-      icon: <CalendarDays size={17} />,
-      route: "/gh-command/bookings",
-    },
-    {
-      key: "Certificates",
-      label: "Certificates",
-      icon: <Award size={17} />,
-      route: "/gh-command/certificate",
-    },
-    { key: "Reviews", label: "Reviews", icon: <Star size={17} />, route: "/gh-command/review" },
-    { key: "VAT", label: "VAT", icon: <FileText size={17} />, route: "/gh-command/tax" },
-    { key: "CRM", label: "CRM", icon: <Users size={17} />, route: "/gh-command/crm" },
-    REGISTRAR_EMAIL_NAV_ITEM,
-  ];
-
-  const handleNavClick = (route?: string) => {
-    setIsSidebarOpen(false);
-    if (route) {
-      router.push(route);
-    }
-  };
-
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#F7F9FC] text-[#111827] font-sans flex flex-col md:flex-row overflow-hidden">
-      {/* Mobile Top Header */}
-      <div className="md:hidden flex items-center justify-between bg-[#0D2350] text-white px-3.5 py-2 shrink-0 shadow-md relative z-40">
-        <div className="flex items-center gap-2.5">
-          <div className="h-7 w-7 rounded bg-[#B44209] flex items-center justify-center text-white font-extrabold text-xs">
-            GH
-          </div>
-          <span className="font-bold text-sm">GyanHub Operations · Batches</span>
-        </div>
-        <button
-          type="button"
-          aria-label="Open staff navigation menu"
-          onClick={() => setIsSidebarOpen(true)}
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-white/90 hover:text-white rounded-lg hover:bg-white/10"
-        >
-          <Menu size={20} />
-        </button>
-      </div>
-
-      {/* Mobile Sidebar Overlay */}
-      <AnimatePresence>
-        {isSidebarOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 z-40 md:hidden backdrop-blur-sm"
-            onClick={() => setIsSidebarOpen(false)}
-          />
-        )}
-      </AnimatePresence>
-
-      {/* Sidebar */}
-      <aside
-        aria-label="Staff workspace navigation"
-        className={`fixed md:relative z-50 transform transition-transform duration-200 w-64 md:w-72 bg-[#0D2350] text-slate-200 flex flex-col h-full overflow-y-auto no-scrollbar border-r border-white/10 shrink-0 ${
-          isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-        }`}
-      >
-        <div className="p-6 flex items-center justify-between gap-3 md:justify-start border-b border-white/10">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-[#B44209] flex items-center justify-center text-white font-extrabold text-sm">
-              GH
-            </div>
-            <div>
-              <p className="text-base font-bold text-white tracking-tight leading-tight">
-                GyanHub Operations
-              </p>
-              <p className="text-[11px] uppercase font-bold tracking-[0.14em] text-[#FFB082]">
-                Admin Ledger
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            aria-label="Close staff navigation menu"
-            onClick={() => setIsSidebarOpen(false)}
-            className="md:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-white/80 hover:text-white rounded-lg hover:bg-white/10"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <nav className="flex-1 px-3 space-y-1 mt-3 pb-8">
-          {navItems.map((item) => (
-            <SidebarBtn
-              key={item.key}
-              icon={item.icon}
-              label={item.label}
-              active={item.key === "Batch Management"}
-              onClick={() => handleNavClick(item.route)}
-            />
-          ))}
-        </nav>
-
-        <div className="p-3 border-t border-white/10 shrink-0">
-          <SidebarBtn
-            icon={<LogOut size={16} />}
-            label="Lock Screen"
-            color="text-[#FCA5A5] hover:bg-white/10"
-            onClick={handleLogout}
-          />
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <div className="flex-1 p-3 sm:p-6 lg:p-8 h-full relative overflow-y-auto overflow-x-hidden min-w-0 bg-[#F7F9FC]">
-        <BatchManager
-          data={courses}
-          batches={batches}
-          physicalCourses={physicalCourses}
-          refresh={refreshAll}
-        />
-      </div>
-    </div>
+    <BatchManager
+      data={courses}
+      batches={batches}
+      physicalCourses={physicalCourses}
+      refresh={refreshAll}
+    />
   );
 }

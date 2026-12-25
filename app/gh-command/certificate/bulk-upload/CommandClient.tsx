@@ -17,6 +17,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { toast, Toaster } from "react-hot-toast";
+import { CommandBrandChip } from "@/components/registrar/CommandUI";
 
 // ---------- TYPES ----------
 interface CSVRow {
@@ -242,24 +243,27 @@ export default function BulkUploadPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F7F9FC] text-[#111827] px-4 py-6 sm:px-6 lg:px-10">
+    <div className="space-y-6">
       <Toaster position="top-right" />
 
-      <div className="mx-auto max-w-[1520px] space-y-6">
+      <div className="space-y-6">
         {/* TOP HEADER */}
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between border-b border-[#DCE3ED] pb-5">
-          <div>
-            <Link
-              href="/gh-command/certificate"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#12326B] hover:underline mb-2"
-            >
-              <ArrowLeft size={14} aria-hidden="true" />
-              <span>Certificate administration</span>
-            </Link>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] tracking-tight">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between border-b border-[#DCE5F7] pb-5">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-3 mb-1">
+              <CommandBrandChip eyebrow="CREDENTIALS & VERIFICATION" />
+              <Link
+                href="/gh-command/certificate"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1B3B8B] hover:underline"
+              >
+                <ArrowLeft size={14} aria-hidden="true" />
+                <span>Certificate administration</span>
+              </Link>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1B3B8B] tracking-tight">
               Bulk Certificate Issuance
             </h1>
-            <p className="mt-1 text-sm text-[#5B6472]">
+            <p className="mt-1 text-sm text-[#5A6A85]">
               Upload or paste CSV rows to validate before issuing official GyanHub certificates.
             </p>
           </div>
