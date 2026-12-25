@@ -124,6 +124,7 @@ export default function UnifiedEmailComposer({
   // Recipients state (full editable list)
   const [recipients, setRecipients] = useState<ComposerRecipient[]>([]);
   const [recipientsLoaded, setRecipientsLoaded] = useState(false);
+  const [hasManualRecipientEdits, setHasManualRecipientEdits] = useState(false);
   const [recipientSearch, setRecipientSearch] = useState('');
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editingEmailVal, setEditingEmailVal] = useState('');
@@ -232,9 +233,11 @@ export default function UnifiedEmailComposer({
         }))
       );
       setRecipientsLoaded(true);
+      setHasManualRecipientEdits(true);
     } else {
       setRecipients([]);
       setRecipientsLoaded(false);
+      setHasManualRecipientEdits(false);
     }
   }, [
     open,
@@ -307,7 +310,7 @@ export default function UnifiedEmailComposer({
             }
           : undefined,
       campaignQuery: source === 'campaign' ? campaignQuery : undefined,
-      customRecipients: recipientsLoaded
+      customRecipients: hasManualRecipientEdits
         ? selectedRecipients.map((r) => ({
             ...r,
             updateSavedRecord: updateAllEditedRecords && Boolean(r.recordId),
@@ -345,7 +348,7 @@ export default function UnifiedEmailComposer({
       bookingStatus,
       paymentStatus,
       campaignQuery,
-      recipientsLoaded,
+      hasManualRecipientEdits,
       selectedRecipients,
       updateAllEditedRecords,
       resendApprovals,
@@ -414,6 +417,7 @@ export default function UnifiedEmailComposer({
     if (kind === 'booking') setBookingStatus(val);
     else setPaymentStatus(val);
     setRecipientsLoaded(false);
+    setHasManualRecipientEdits(false);
     setPreviewIdx(0);
   };
 
@@ -429,11 +433,13 @@ export default function UnifiedEmailComposer({
         setPaymentStatus('all');
       }
       setRecipientsLoaded(false);
+      setHasManualRecipientEdits(false);
     }
     setConfirmingSend(false);
   };
 
   const handleToggleRecipient = (key: string) => {
+    setHasManualRecipientEdits(true);
     setRecipients((prev) =>
       prev.map((r) => (r.key === key ? { ...r, selected: !r.selected } : r))
     );
@@ -448,6 +454,7 @@ export default function UnifiedEmailComposer({
       return;
     }
     setAddError(null);
+    setHasManualRecipientEdits(true);
     setRecipients((prev) =>
       prev.map((r) => (r.key === key ? { ...r, email: trimmed } : r))
     );
@@ -483,6 +490,7 @@ export default function UnifiedEmailComposer({
     setNewRecName('');
     setNewRecEmail('');
     setRecipientsLoaded(true);
+    setHasManualRecipientEdits(true);
     setPreviewIdx(0);
   };
 
@@ -604,6 +612,7 @@ export default function UnifiedEmailComposer({
       return [{ ...cand, selected: true, updateSavedRecord: false }, ...prev];
     });
     setRecipientsLoaded(true);
+    setHasManualRecipientEdits(true);
     setResendDialogTarget(null);
     setResendReasonInput('');
     setResendDialogErr(null);
@@ -728,7 +737,10 @@ export default function UnifiedEmailComposer({
               <div className="flex items-center gap-2 text-[11px]">
                 <button
                   type="button"
-                  onClick={() => setRecipients((prev) => prev.map((r) => ({ ...r, selected: true })))}
+                  onClick={() => {
+                    setHasManualRecipientEdits(true);
+                    setRecipients((prev) => prev.map((r) => ({ ...r, selected: true })));
+                  }}
                   className="font-semibold text-[#1B3B8B] hover:underline"
                 >
                   Tick all
@@ -736,7 +748,10 @@ export default function UnifiedEmailComposer({
                 <span className="text-slate-300">|</span>
                 <button
                   type="button"
-                  onClick={() => setRecipients((prev) => prev.map((r) => ({ ...r, selected: false })))}
+                  onClick={() => {
+                    setHasManualRecipientEdits(true);
+                    setRecipients((prev) => prev.map((r) => ({ ...r, selected: false })));
+                  }}
                   className="font-semibold text-slate-600 hover:underline"
                 >
                   Untick all
@@ -1444,8 +1459,9 @@ export default function UnifiedEmailComposer({
                 </button>
                 <button
                   type="button"
+                  disabled={resendReasonInput.trim().length < 3}
                   onClick={handleConfirmResendAnyway}
-                  className="px-4 py-2 rounded-lg bg-[#F37021] text-white font-bold hover:bg-[#d95a12]"
+                  className="px-4 py-2 rounded-lg bg-[#F37021] text-white font-bold hover:bg-[#d95a12] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Approve Resend &amp; Log Reason
                 </button>

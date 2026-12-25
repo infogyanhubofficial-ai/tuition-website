@@ -211,6 +211,7 @@ export default function EmailManagementClient() {
 
   // Deliveries state
   const [jobs, setJobs] = useState<any[]>([]);
+  const [deliveriesLoading, setDeliveriesLoading] = useState(false);
   const [resendAuditLogs, setResendAuditLogs] = useState<any[]>([]);
   const [jobStatusFilter, setJobStatusFilter] = useState('');
   const [jobProviderFilter, setJobProviderFilter] = useState('');
@@ -355,20 +356,25 @@ export default function EmailManagementClient() {
   }, []);
 
   const loadDeliveries = useCallback(async () => {
-    const params = new URLSearchParams({ view: 'deliveries', page: '1' });
-    if (jobStatusFilter) params.set('status', jobStatusFilter);
-    if (jobProviderFilter) params.set('provider', jobProviderFilter);
-    if (jobSearch.trim()) params.set('q', jobSearch.trim());
-    if (jobDateFrom) params.set('from', jobDateFrom);
-    const [res, auditRes] = await Promise.all([
-      fetch(`/gh-command/email-management/api?${params.toString()}`),
-      fetch('/gh-command/email-management/api?view=resend_audit'),
-    ]);
-    const data = await res.json();
-    if (res.ok) setJobs(data.jobs || []);
-    if (auditRes.ok) {
-      const aData = await auditRes.json();
-      setResendAuditLogs(aData.logs || []);
+    setDeliveriesLoading(true);
+    try {
+      const params = new URLSearchParams({ view: 'deliveries', page: '1' });
+      if (jobStatusFilter) params.set('status', jobStatusFilter);
+      if (jobProviderFilter) params.set('provider', jobProviderFilter);
+      if (jobSearch.trim()) params.set('q', jobSearch.trim());
+      if (jobDateFrom) params.set('from', jobDateFrom);
+      const [res, auditRes] = await Promise.all([
+        fetch(`/gh-command/email-management/api?${params.toString()}`),
+        fetch('/gh-command/email-management/api?view=resend_audit'),
+      ]);
+      const data = await res.json();
+      if (res.ok) setJobs(data.jobs || []);
+      if (auditRes.ok) {
+        const aData = await auditRes.json();
+        setResendAuditLogs(aData.logs || []);
+      }
+    } finally {
+      setDeliveriesLoading(false);
     }
   }, [jobStatusFilter, jobProviderFilter, jobSearch, jobDateFrom]);
 
@@ -2004,7 +2010,7 @@ export default function EmailManagementClient() {
                   {jobs.length === 0 && (
                     <tr>
                       <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
-                        No email delivery jobs recorded yet.
+                        {deliveriesLoading ? 'Loading email delivery history...' : 'No email delivery jobs recorded yet.'}
                       </td>
                     </tr>
                   )}
