@@ -24,7 +24,7 @@ export interface CalendarTxItem extends CalendarTransactionLike {
 }
 
 interface TransactionCalendarViewProps {
-  /** Transactions already filtered by Type, Status, Category, and Untraced filters (across dates so Prev/Next month browsing works). */
+  /** Transactions already filtered by Type, Status, and Category filters (settled accounting only — untraced & outstanding are excluded in Calendar View). */
   transactions: CalendarTxItem[];
   initialMonth: BsYearMonth;
   syllabi: Array<{ id: number; name: string }>;
@@ -35,10 +35,8 @@ interface TransactionCalendarViewProps {
   onDelete: (id: string) => void;
 }
 
-function compactMoney(n: number): string {
-  if (n >= 100000) return `${(n / 100000).toFixed(1)}L`;
-  if (n >= 1000) return `${(n / 1000).toFixed(n % 1000 === 0 ? 0 : 1)}k`;
-  return String(Math.round(n));
+function formatExactCellAmount(n: number): string {
+  return Math.round(n).toLocaleString("en-IN");
 }
 
 export default function TransactionCalendarView({
@@ -81,21 +79,18 @@ export default function TransactionCalendarView({
     let income = 0;
     let expense = 0;
     let withdrawal = 0;
-    let untraced = 0;
     let count = 0;
     for (const b of buckets.values()) {
       income += b.incomeTotal;
       expense += b.expenseTotal;
       withdrawal += b.withdrawalTotal;
-      untraced += b.untracedTotal;
       count += b.items.length;
     }
-    return { income, expense, withdrawal, untraced, count };
+    return { income, expense, withdrawal, count };
   }, [buckets]);
 
   const selectedBucket = selectedDay !== null ? buckets.get(selectedDay) || null : null;
 
-  // On mobile, if no day is selected yet, show days with activity sorted newest first
   const activeDayBuckets = useMemo(
     () => Array.from(buckets.values()).sort((a, b) => b.bsDay - a.bsDay),
     [buckets]
@@ -127,7 +122,7 @@ export default function TransactionCalendarView({
               {formatBsMonthTitle(viewMonth)} BS
             </h3>
             <p className="text-[10px] font-medium text-[#5A6A85]">
-              {monthTotals.count} transaction{monthTotals.count === 1 ? "" : "s"}
+              {monthTotals.count} settled transaction{monthTotals.count === 1 ? "" : "s"}
             </p>
           </div>
           <button
@@ -152,36 +147,26 @@ export default function TransactionCalendarView({
         </button>
       </div>
 
-      {/* Color Legend (exact transaction list colors) */}
+      {/* Color Legend — Income / Investment, Expense, Withdrawal only (untraced & outstanding excluded) */}
       <div
         aria-label="Calendar colour legend"
-        className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg border border-[#DCE5F7] bg-[#F8FAFF] px-3 py-2 text-[11px] font-semibold text-[#334155]"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-[#DCE5F7] bg-[#F8FAFF] px-3 py-2 text-[11px] font-semibold text-[#334155]"
       >
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-[#1E8F6F] shrink-0" aria-hidden="true" />
-          <span>Income / Investment</span>
+          <span className="text-[#1E8F6F] font-bold">Income / Investment</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-[#B23B3B] shrink-0" aria-hidden="true" />
-          <span>Expense</span>
+          <span className="text-[#B23B3B] font-bold">Expense</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB] shrink-0" aria-hidden="true" />
-          <span>Withdrawal</span>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#F37021] shrink-0" aria-hidden="true" />
-          <span>Untraced</span>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="text-[9px] font-bold bg-[#F3DAD6] text-[#B23B3B] px-1.5 py-0.5 rounded leading-none">
-            DUE
-          </span>
-          <span>Outstanding</span>
+          <span className="text-[#2563EB] font-bold">Withdrawal</span>
         </span>
       </div>
 
-      {/* 7-Column Nepali BS Calendar Grid (fits 360px phone cleanly with ZERO horizontal scroll) */}
+      {/* 7-Column Nepali BS Calendar Grid with actual colour-coded amounts inside every cell */}
       <div className="w-full rounded-xl border border-[#DCE5F7] bg-white overflow-hidden">
         <div className="grid grid-cols-7 border-b border-[#DCE5F7] bg-[#EEF3FC]">
           {WEEKDAY_SHORT.map((dayName) => (
@@ -198,7 +183,7 @@ export default function TransactionCalendarView({
           {Array.from({ length: grid.leadingEmpty }).map((_, idx) => (
             <div
               key={`empty-${idx}`}
-              className="min-h-[52px] sm:min-h-[86px] bg-[#FAFBFD]"
+              className="min-h-[68px] sm:min-h-[82px] bg-[#FAFBFD]"
               aria-hidden="true"
             />
           ))}
@@ -217,7 +202,7 @@ export default function TransactionCalendarView({
                 aria-label={`${BS_MONTH_NAMES[cell.bsMonth]} ${cell.bsDay}, ${cell.bsYear} BS${
                   bucket ? `, ${bucket.items.length} transaction(s)` : ", no transactions"
                 }`}
-                className={`min-h-[52px] sm:min-h-[86px] p-1 sm:p-1.5 text-left flex flex-col justify-between transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1B3B8B] ${
+                className={`min-h-[68px] sm:min-h-[82px] min-w-0 p-1 sm:p-1.5 text-left flex flex-col justify-between transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1B3B8B] ${
                   isSelected
                     ? "bg-[#EEF3FC] ring-2 ring-inset ring-[#1B3B8B]"
                     : cell.isToday
@@ -239,55 +224,33 @@ export default function TransactionCalendarView({
                   >
                     {cell.bsDay}
                   </span>
-                  {bucket?.hasDue && (
-                    <span className="hidden sm:inline-block text-[8px] font-extrabold bg-[#F3DAD6] text-[#B23B3B] px-1 py-0.5 rounded leading-none">
-                      DUE
-                    </span>
-                  )}
                 </div>
 
-                {/* Mobile (< 640px): compact coloured dots (no sideways scroll) */}
+                {/* Actual colour-coded amounts directly inside the calendar cell */}
                 {bucket && (
-                  <div className="flex sm:hidden flex-wrap items-center gap-1 pt-1">
+                  <div className="flex flex-col gap-0.5 w-full min-w-0 pt-1 font-mono text-[8.5px] sm:text-[10px] leading-[1.15] tracking-tight tabular-nums">
                     {bucket.incomeTotal > 0 && (
-                      <span className="w-2 h-2 rounded-full bg-[#1E8F6F]" />
-                    )}
-                    {bucket.expenseTotal > 0 && (
-                      <span className="w-2 h-2 rounded-full bg-[#B23B3B]" />
-                    )}
-                    {bucket.withdrawalTotal > 0 && (
-                      <span className="w-2 h-2 rounded-full bg-[#2563EB]" />
-                    )}
-                    {bucket.untracedTotal > 0 && (
-                      <span className="w-2 h-2 rounded-full bg-[#F37021]" />
-                    )}
-                    {bucket.hasDue && (
-                      <span className="w-2 h-2 rounded-xs bg-[#B23B3B] ring-1 ring-[#F3DAD6]" />
-                    )}
-                  </div>
-                )}
-
-                {/* Desktop (>= 640px): colour-coded totals per day */}
-                {bucket && (
-                  <div className="hidden sm:flex flex-col gap-0.5 w-full pt-1 font-mono text-[10px] leading-tight">
-                    {bucket.incomeTotal > 0 && (
-                      <span className="truncate font-bold text-[#1E8F6F]">
-                        +{compactMoney(bucket.incomeTotal)}
+                      <span
+                        title={`Income / Investment: +${formatMoney(bucket.incomeTotal)}`}
+                        className="block truncate font-bold text-[#1E8F6F]"
+                      >
+                        +{formatExactCellAmount(bucket.incomeTotal)}
                       </span>
                     )}
                     {bucket.expenseTotal > 0 && (
-                      <span className="truncate font-bold text-[#B23B3B]">
-                        −{compactMoney(bucket.expenseTotal)}
+                      <span
+                        title={`Expense: -${formatMoney(bucket.expenseTotal)}`}
+                        className="block truncate font-bold text-[#B23B3B]"
+                      >
+                        −{formatExactCellAmount(bucket.expenseTotal)}
                       </span>
                     )}
                     {bucket.withdrawalTotal > 0 && (
-                      <span className="truncate font-bold text-[#2563EB]">
-                        −{compactMoney(bucket.withdrawalTotal)}
-                      </span>
-                    )}
-                    {bucket.untracedTotal > 0 && (
-                      <span className="truncate font-bold text-[#F37021]">
-                        {compactMoney(bucket.untracedTotal)}
+                      <span
+                        title={`Withdrawal: -${formatMoney(bucket.withdrawalTotal)}`}
+                        className="block truncate font-bold text-[#2563EB]"
+                      >
+                        −{formatExactCellAmount(bucket.withdrawalTotal)}
                       </span>
                     )}
                   </div>
@@ -298,7 +261,7 @@ export default function TransactionCalendarView({
         </div>
       </div>
 
-      {/* Selected Day Transactions (or Mobile Day Summary List underneath calendar) */}
+      {/* Selected Day Transactions (or Month Activity Summary List underneath calendar) */}
       <div className="rounded-xl border border-[#DCE5F7] bg-[#F8FAFF] p-3 space-y-2.5">
         {selectedDay !== null ? (
           <>
@@ -324,17 +287,13 @@ export default function TransactionCalendarView({
                   const group = classifyCalendarColorGroup(r);
                   const isNegative = group === "expense" || group === "withdrawal";
                   const borderColor =
-                    group === "untraced"
-                      ? "border-l-[#F37021] ring-1 ring-[#F37021] border-[#FFD8BA] bg-[#FFFBF7]"
-                      : group === "withdrawal"
+                    group === "withdrawal"
                       ? "border-l-[#2563EB] border-[#DCE5F7] bg-white"
                       : group === "expense"
                       ? "border-l-[#B23B3B] border-[#DCE5F7] bg-white"
                       : "border-l-[#1E8F6F] border-[#DCE5F7] bg-white";
                   const amountColor =
-                    group === "untraced"
-                      ? "text-[#F37021]"
-                      : group === "withdrawal"
+                    group === "withdrawal"
                       ? "text-[#2563EB]"
                       : group === "expense"
                       ? "text-[#B23B3B]"
@@ -356,16 +315,6 @@ export default function TransactionCalendarView({
                           {r.sub_type && (
                             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#EEF3FC] text-[#1B3B8B]">
                               {subTypeLabels[r.sub_type] || r.sub_type}
-                            </span>
-                          )}
-                          {r.accounting_status === "OUTSTANDING" && (
-                            <span className="text-[9px] font-bold bg-[#F3DAD6] text-[#B23B3B] px-1.5 py-0.5 rounded">
-                              DUE
-                            </span>
-                          )}
-                          {!r.is_accounting && (
-                            <span className="text-[9px] font-bold bg-[#FFF4EB] text-[#F37021] px-1.5 py-0.5 rounded">
-                              UNTRACED
                             </span>
                           )}
                         </div>
@@ -412,7 +361,7 @@ export default function TransactionCalendarView({
               </div>
             ) : (
               <p className="text-xs text-[#5A6A85] py-2">
-                No matching transactions recorded on {BS_MONTH_NAMES[viewMonth.month]} {selectedDay}, {viewMonth.year} BS.
+                No settled transactions recorded on {BS_MONTH_NAMES[viewMonth.month]} {selectedDay}, {viewMonth.year} BS.
               </p>
             )}
           </>
@@ -423,7 +372,7 @@ export default function TransactionCalendarView({
             </p>
             {activeDayBuckets.length === 0 ? (
               <p className="text-xs text-[#5A6A85]">
-                No matching transactions in {formatBsMonthTitle(viewMonth)} BS for the active filters.
+                No settled transactions in {formatBsMonthTitle(viewMonth)} BS for the active filters.
               </p>
             ) : (
               <div className="space-y-1.5">
@@ -441,11 +390,6 @@ export default function TransactionCalendarView({
                       <span className="text-[10px] font-medium text-[#5A6A85]">
                         ({b.items.length})
                       </span>
-                      {b.hasDue && (
-                        <span className="text-[9px] font-bold bg-[#F3DAD6] text-[#B23B3B] px-1.5 py-0.5 rounded">
-                          DUE
-                        </span>
-                      )}
                     </span>
                     <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-bold">
                       {b.incomeTotal > 0 && (
@@ -456,9 +400,6 @@ export default function TransactionCalendarView({
                       )}
                       {b.withdrawalTotal > 0 && (
                         <span className="text-[#2563EB]">−{formatMoney(b.withdrawalTotal)}</span>
-                      )}
-                      {b.untracedTotal > 0 && (
-                        <span className="text-[#F37021]">{formatMoney(b.untracedTotal)}</span>
                       )}
                     </div>
                   </button>

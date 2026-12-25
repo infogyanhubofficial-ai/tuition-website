@@ -862,6 +862,7 @@ function useAnalytics(
     };
 
     const courseStats = Array.from(courseMap.values())
+      .filter((raw) => raw.revenue > 0 || raw.tutor > 0 || raw.marketing > 0)
       .map((raw) => {
         const c = finalizeBilling(raw);
         const profit = c.revenue - c.tutor - c.marketing;
@@ -889,43 +890,56 @@ function useAnalytics(
       })
       .sort((a, b) => b.profit - a.profit);
 
-    // Expense Breakdown (excludes OUTSTANDING and OWNER_WITHDRAWAL)
+    // Karobar Breakdown (includes Course Income + settled operating expenses; excludes OUTSTANDING and OWNER_WITHDRAWAL)
     const expenseData = [
+      {
+        name: "Course Income",
+        value: settledAcct
+          .filter((r) => r.category === "COURSE_INCOME")
+          .reduce((s, r) => s + r.amount, 0),
+        fill: "#1E8F6F",
+      },
       {
         name: "Tutor",
         value: settledAcct
           .filter((r) => r.category === "TUTOR_PAYMENT")
           .reduce((s, r) => s + r.amount, 0),
+        fill: "#1B3B8B",
       },
       {
         name: "Salary",
         value: settledAcct
           .filter((r) => r.category === "SALARY")
           .reduce((s, r) => s + r.amount, 0),
+        fill: "#F37021",
       },
       {
         name: "Rent",
         value: settledAcct
           .filter((r) => r.category === "RENT")
           .reduce((s, r) => s + r.amount, 0),
+        fill: "#2B6CB0",
       },
       {
         name: "Marketing",
         value: settledAcct
           .filter((r) => r.category === "MARKETING")
           .reduce((s, r) => s + r.amount, 0),
+        fill: "#D9531E",
       },
       {
         name: "Office",
         value: settledAcct
           .filter((r) => r.category === "OFFICE_EXPENSE")
           .reduce((s, r) => s + r.amount, 0),
+        fill: "#4A77C9",
       },
       {
         name: "Misc",
         value: settledAcct
           .filter((r) => r.category === "MISCELLANEOUS")
           .reduce((s, r) => s + r.amount, 0),
+        fill: "#F59E0B",
       },
     ].filter((d) => d.value > 0);
 
@@ -1368,6 +1382,8 @@ function AccountsManager({ supabase }: { supabase: any }) {
 
   const [dateRange, setDateRange] = useState<DateRangeOption>("CURRENT_BS_MONTH");
   const [customRange, setCustomRange] = useState({ start: "", end: "" });
+  const [withdrawalDateRange, setWithdrawalDateRange] = useState<DateRangeOption>("ALL");
+  const [withdrawalCustomRange, setWithdrawalCustomRange] = useState({ start: "", end: "" });
 
   const [ledgerCategoryFilter, setLedgerCategoryFilter] = useState<
     AccountingCategory | "ALL"
@@ -1516,8 +1532,32 @@ function AccountsManager({ supabase }: { supabase: any }) {
     [dateRange, customRange, currentBsMonth, previousBsMonth]
   );
 
+  const withdrawalFilteredRows = useMemo(
+    () =>
+      filterRowsByDateRange(
+        allRows,
+        withdrawalDateRange,
+        withdrawalCustomRange,
+        currentBsMonth,
+        previousBsMonth
+      ),
+    [allRows, withdrawalDateRange, withdrawalCustomRange, currentBsMonth, previousBsMonth]
+  );
+
+  const withdrawalDateRangeLabel = useMemo(
+    () =>
+      getDateRangeLabel(
+        withdrawalDateRange,
+        withdrawalCustomRange,
+        currentBsMonth,
+        previousBsMonth
+      ),
+    [withdrawalDateRange, withdrawalCustomRange, currentBsMonth, previousBsMonth]
+  );
+
   const globalAnalytics = useAnalytics(allRows, syllabi, billingRows);
   const expenseAnalytics = useAnalytics(expenseFilteredRows, syllabi);
+  const withdrawalAnalytics = useAnalytics(withdrawalFilteredRows, syllabi);
 
   const expandedCourseBatches = useMemo(() => {
     if (!expandedCourseId) return [];
@@ -1845,12 +1885,13 @@ function AccountsManager({ supabase }: { supabase: any }) {
                     </div>
                     <div>
                       <dt className="text-[#5B6472] font-medium">Tutor</dt>
-                      <dd className="font-bold text-[#991B1B] break-words">{c.tutor > 0 ? money(c.tutor) : "—"}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[#5B6472] font-medium">Tutor Due</dt>
-                      <dd className="font-bold text-rose-600 break-words">
-                        {c.hasTutorData && c.tutorOutstanding > 0 ? money(c.tutorOutstanding) : "—"}
+                      <dd className="font-bold text-[#991B1B] break-words">
+                        {c.tutor > 0 ? money(c.tutor) : "—"}
+                        {c.tutorOutstanding > 0 && (
+                          <span className="ml-1 text-[11px] font-semibold text-rose-600">
+                            (Due: {money(c.tutorOutstanding)})
+                          </span>
+                        )}
                       </dd>
                     </div>
                     <div>
@@ -1884,13 +1925,12 @@ function AccountsManager({ supabase }: { supabase: any }) {
               aria-label="Course analytics manual accounting table"
               className="hidden md:block gh-table-region rounded-xl border border-[#DCE3ED] bg-white overflow-x-auto w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
             >
-              <table className="w-full min-w-[720px] text-sm text-left border-collapse">
+              <table className="w-full min-w-[640px] text-sm text-left border-collapse">
                 <thead className="bg-[#EEF4FD] text-[#12326B] text-xs uppercase tracking-wider font-bold border-b border-[#DCE3ED]">
                   <tr>
                     <th scope="col" className="px-4 py-3">Course</th>
                     <th scope="col" className="px-3 py-3 text-right">Revenue</th>
-                    <th scope="col" className="px-3 py-3 text-right">Tutor</th>
-                    <th scope="col" className="px-3 py-3 text-right" title="Outstanding tutor remuneration">Tutor Due</th>
+                    <th scope="col" className="px-3 py-3 text-right">Tutor (NPR)</th>
                     <th scope="col" className="px-3 py-3 text-right">Marketing</th>
                     <th scope="col" className="px-3 py-3 text-right">Net Profit</th>
                     <th scope="col" className="px-4 py-3 text-right">ROI</th>
@@ -1919,10 +1959,12 @@ function AccountsManager({ supabase }: { supabase: any }) {
                         {money(c.revenue)}
                       </td>
                       <td className="px-3 py-3 text-right font-mono text-[#991B1B] whitespace-nowrap gh-num">
-                        {c.tutor > 0 ? money(c.tutor) : "—"}
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono text-rose-600 whitespace-nowrap gh-num">
-                        {c.hasTutorData && c.tutorOutstanding > 0 ? money(c.tutorOutstanding) : <span className="text-slate-400">—</span>}
+                        <span>{c.tutor > 0 ? money(c.tutor) : "—"}</span>
+                        {c.tutorOutstanding > 0 && (
+                          <span className="ml-1.5 text-[11px] font-semibold text-rose-600">
+                            (Due: {money(c.tutorOutstanding)})
+                          </span>
+                        )}
                       </td>
                       <td className="px-3 py-3 text-right font-mono text-[#B44209] whitespace-nowrap gh-num">
                         {c.marketing > 0 ? money(c.marketing) : "—"}
@@ -1941,7 +1983,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
                   ))}
                   {globalAnalytics.courseStats.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="px-4 py-6 text-center text-sm text-[#5B6472]">
+                      <td colSpan={6} className="px-4 py-6 text-center text-sm text-[#5B6472]">
                         No course analytics entries logged in manual accounts yet.
                       </td>
                     </tr>
@@ -1957,13 +1999,12 @@ function AccountsManager({ supabase }: { supabase: any }) {
             aria-label="Course batches editable economics table"
             className="gh-table-region rounded-xl border border-[#DCE3ED] bg-white overflow-x-auto w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#12326B]"
           >
-            <table className="w-full min-w-[660px] text-sm text-left border-collapse">
+            <table className="w-full min-w-[580px] text-sm text-left border-collapse">
               <thead className="bg-[#EEF4FD] text-[#12326B] text-xs uppercase tracking-wider font-bold border-b border-[#DCE3ED]">
                 <tr>
                   <th scope="col" className="px-4 py-3">Reference Batch</th>
                   <th scope="col" className="px-3 py-3 text-right">Revenue (NPR)</th>
                   <th scope="col" className="px-3 py-3 text-right">Tutor (NPR)</th>
-                  <th scope="col" className="px-3 py-3 text-right" title="Outstanding tutor remuneration">Tutor Due</th>
                   <th scope="col" className="px-3 py-3 text-right">Marketing (NPR)</th>
                   <th scope="col" className="px-4 py-3 text-right">Net Profit</th>
                 </tr>
@@ -1999,25 +2040,29 @@ function AccountsManager({ supabase }: { supabase: any }) {
                       />
                     </td>
                     <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#B23B3B]">
-                      <input
-                        key={`${b.batch}-tut-${b.tutor}`}
-                        type="number"
-                        defaultValue={b.tutor}
-                        onBlur={(e) => {
-                          if (Number(e.target.value) !== b.tutor) {
-                            handleBatchInlineEdit(
-                              expandedCourseId,
-                              b.batch,
-                              "TUTOR_PAYMENT",
-                              Number(e.target.value)
-                            );
-                          }
-                        }}
-                        className="bg-transparent border-b border-transparent focus:border-[#F37021] focus:outline-none text-right font-mono text-[#B23B3B] w-full"
-                      />
-                    </td>
-                    <td className="px-2 py-2 sm:py-3 text-right font-mono text-rose-600 whitespace-nowrap">
-                      {b.hasTutorData && b.tutorOutstanding > 0 ? money(b.tutorOutstanding) : <span className="text-slate-400">—</span>}
+                      <div className="flex flex-col items-end">
+                        <input
+                          key={`${b.batch}-tut-${b.tutor}`}
+                          type="number"
+                          defaultValue={b.tutor}
+                          onBlur={(e) => {
+                            if (Number(e.target.value) !== b.tutor) {
+                              handleBatchInlineEdit(
+                                expandedCourseId,
+                                b.batch,
+                                "TUTOR_PAYMENT",
+                                Number(e.target.value)
+                              );
+                            }
+                          }}
+                          className="bg-transparent border-b border-transparent focus:border-[#F37021] focus:outline-none text-right font-mono text-[#B23B3B] w-full"
+                        />
+                        {b.tutorOutstanding > 0 && (
+                          <span className="text-[10px] font-semibold text-rose-600 whitespace-nowrap">
+                            Due: {money(b.tutorOutstanding)}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-0.5 sm:px-2 py-2 sm:py-3 text-right font-mono text-[#F37021]">
                       <input
@@ -2049,7 +2094,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
                 {expandedCourseBatches.length === 0 && (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={5}
                       className="px-4 py-6 text-center text-xs text-[#5A6A85] font-medium"
                     >
                       No batches for this course.
@@ -2159,9 +2204,9 @@ function AccountsManager({ supabase }: { supabase: any }) {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="font-sans text-xs sm:text-lg font-bold text-[#1B3B8B]">
-                    Expense Breakdown
+                    Karobar Breakdown
                   </h3>
-                  <p className="text-[10px] text-[#5A6A85]">{activeDateRangeLabel}</p>
+                  <p className="text-[10px] text-[#5A6A85]">{activeDateRangeLabel} · Course income &amp; expenses</p>
                 </div>
                 <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#FFF4EB] border border-[#FFD8BA] text-[#F37021] shrink-0">
                   Filtered
@@ -2221,8 +2266,8 @@ function AccountsManager({ supabase }: { supabase: any }) {
                       outerRadius={62}
                       paddingAngle={2}
                     >
-                      {expenseAnalytics.expenseData.map((_, i) => (
-                        <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                      {expenseAnalytics.expenseData.map((slice, i) => (
+                        <Cell key={slice.name} fill={slice.fill || PIE_COLORS[i % PIE_COLORS.length]} />
                       ))}
                     </Pie>
                     <Tooltip
@@ -2238,7 +2283,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
                 </ResponsiveContainer>
               ) : (
                 <div className="h-full flex items-center justify-center text-xs text-[#5A6A85] italic">
-                  No expenses for {activeDateRangeLabel}.
+                  No karobar activity for {activeDateRangeLabel}.
                 </div>
               )}
             </div>
@@ -2249,7 +2294,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
                     <dt className="flex items-center gap-1.5 text-[#374151] font-medium min-w-0">
                       <span
                         className="w-2.5 h-2.5 rounded-xs shrink-0"
-                        style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
+                        style={{ backgroundColor: slice.fill || PIE_COLORS[idx % PIE_COLORS.length] }}
                         aria-hidden="true"
                       />
                       <span className="truncate">{slice.name}</span>
@@ -2319,14 +2364,14 @@ function AccountsManager({ supabase }: { supabase: any }) {
                 Owner Withdrawals
               </h2>
               <p className="text-[11px] sm:text-sm text-[#5A6A85]">
-                Profit distribution &amp; joint savings (All Time)
+                Profit distribution &amp; joint savings ({withdrawalDateRangeLabel})
               </p>
             </div>
             <div>
               {(() => {
-                const nW = globalAnalytics.nischal.with;
-                const dW = globalAnalytics.dipesh.with;
-                const jW = globalAnalytics.joint.with;
+                const nW = withdrawalAnalytics.nischal.with;
+                const dW = withdrawalAnalytics.dipesh.with;
+                const jW = withdrawalAnalytics.joint.with;
                 const totalWithdrawn = nW + dW + jW;
                 // Comparison is strictly between Nischal and Dipesh only
                 const diff = Math.abs(nW - dW);
@@ -2354,8 +2399,53 @@ function AccountsManager({ supabase }: { supabase: any }) {
                         </p>
                       </div>
                       <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#EEF3FC] border border-[#DCE5F7] text-[#1B3B8B] shrink-0">
-                        All Time
+                        {withdrawalDateRangeLabel}
                       </span>
+                    </div>
+                    <div
+                      className="mb-2 bg-[#F5F8FF] border border-[#DCE5F7] rounded-lg px-2 py-1.5 flex flex-wrap items-center gap-1.5"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Calendar size={12} className="text-[#1B3B8B] shrink-0" />
+                      <span className="text-[10px] uppercase font-bold text-[#1B3B8B]">
+                        BS:
+                      </span>
+                      <select
+                        aria-label="Filter owner withdrawals by Nepali date range"
+                        value={withdrawalDateRange}
+                        onChange={(e) =>
+                          setWithdrawalDateRange(e.target.value as DateRangeOption)
+                        }
+                        className="text-[11px] bg-white border border-[#DCE5F7] rounded-md px-1.5 py-0.5 focus:border-[#F37021] focus:outline-none font-bold text-[#1B3B8B]"
+                      >
+                        <option value="ALL">All Time</option>
+                        <option value="CURRENT_BS_MONTH">{currentBsMonth.label}</option>
+                        <option value="PREVIOUS_BS_MONTH">{previousBsMonth.label}</option>
+                        <option value="LAST_7_DAYS">7D</option>
+                        <option value="LAST_15_DAYS">15D</option>
+                        <option value="LAST_3_MONTHS">3M (BS)</option>
+                        <option value="LAST_6_MONTHS">6M (BS)</option>
+                        <option value="CUSTOM">Custom (BS)</option>
+                      </select>
+                      {withdrawalDateRange === "CUSTOM" && (
+                        <div className="flex flex-wrap items-center gap-1.5 bg-white rounded border border-[#DCE5F7] px-2 py-1">
+                          <NepaliDateInput
+                            compact
+                            value={withdrawalCustomRange.start}
+                            onChange={(ad) =>
+                              setWithdrawalCustomRange((c) => ({ ...c, start: ad }))
+                            }
+                          />
+                          <span className="text-[#5A6A85] text-[9px] font-bold">to</span>
+                          <NepaliDateInput
+                            compact
+                            value={withdrawalCustomRange.end}
+                            onChange={(ad) =>
+                              setWithdrawalCustomRange((c) => ({ ...c, end: ad }))
+                            }
+                          />
+                        </div>
+                      )}
                     </div>
                     <div className="h-40 sm:h-56 w-full flex justify-center items-center">
                       {pieData.length > 0 ? (
@@ -3054,25 +3144,23 @@ function LedgerSection({
     return { year: todayP.year, month: todayP.month };
   }, [ledgerDateRange, ledgerCustomRange.start, previousBsMonth.key]);
 
-  // Transactions filtered by Untraced, Status, Type, and Category across all dates (for Calendar View month browsing)
+  // Calendar View shows settled accounting transactions only (excludes untraced & outstanding)
+  // while respecting active Type, Status (if PREPAID), and Category filters across months.
   const calendarFilteredRows = useMemo(() => {
-    let list: Transaction[] = rows;
-    if (showUntracedOnly) {
-      list = list.filter((r) => !r.is_accounting);
-    } else {
-      list = list.filter((r) => r.is_accounting);
-      if (externalStatus !== "ALL") {
-        list = list.filter((r) => r.accounting_status === externalStatus);
-      }
-      if (externalType !== "ALL") {
-        list = list.filter((r) => deriveTransactionType(r.category) === externalType);
-      }
+    let list: Transaction[] = rows.filter(
+      (r: Transaction) => r.is_accounting && r.accounting_status !== "OUTSTANDING"
+    );
+    if (externalStatus === "PREPAID" || externalStatus === "CURRENT") {
+      list = list.filter((r) => r.accounting_status === externalStatus);
+    }
+    if (externalType !== "ALL") {
+      list = list.filter((r) => deriveTransactionType(r.category) === externalType);
     }
     if (externalCategory !== "ALL") {
       list = list.filter((r) => r.category === externalCategory);
     }
     return list;
-  }, [rows, showUntracedOnly, externalStatus, externalType, externalCategory]);
+  }, [rows, externalStatus, externalType, externalCategory]);
 
   const calendarCategoryLabels = useMemo(() => {
     const out: Record<string, string> = {};

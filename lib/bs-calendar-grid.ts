@@ -163,6 +163,8 @@ export function groupTransactionsByBsMonth<T extends CalendarTransactionLike>(
   const map = new Map<number, DayTransactionBucket<T>>();
   for (const tx of transactions) {
     if (!tx.transaction_date) continue;
+    // Exclude untraced (!is_accounting) and outstanding (DUE) entries from Calendar View
+    if (!tx.is_accounting || tx.accounting_status === "OUTSTANDING") continue;
     const bs = adYmdToBs(tx.transaction_date);
     if (bs.year !== ym.year || bs.month !== ym.month) continue;
     let bucket = map.get(bs.day);
@@ -181,11 +183,9 @@ export function groupTransactionsByBsMonth<T extends CalendarTransactionLike>(
     }
     const amt = Number(tx.amount) || 0;
     const group = classifyCalendarColorGroup(tx);
-    if (group === "untraced") bucket.untracedTotal += amt;
-    else if (group === "withdrawal") bucket.withdrawalTotal += amt;
+    if (group === "withdrawal") bucket.withdrawalTotal += amt;
     else if (group === "income") bucket.incomeTotal += amt;
-    else bucket.expenseTotal += amt;
-    if (tx.accounting_status === "OUTSTANDING") bucket.hasDue = true;
+    else if (group === "expense") bucket.expenseTotal += amt;
     bucket.items.push(tx);
   }
   return map;

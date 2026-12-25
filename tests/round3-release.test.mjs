@@ -22,23 +22,35 @@ import {
 // Item 1 — Course Analytics UI removes Agreed Fees & Student Due while keeping calculations & Tutor Due
 // ---------------------------------------------------------------------------
 
-test('Item 1: Course Analytics removes Agreed Fees & Student Due from screen only, fixes colSpans, keeps Tutor Due & calculations', () => {
+test('Item 1: Course Analytics removes Agreed Fees, Student Due & separate Tutor Due column, hides inactive courses, renames Karobar Breakdown, and adds Owner Withdrawals time filter', () => {
   const src = fs.readFileSync(
     path.resolve(process.cwd(), 'app/gh-command/CommandClient.tsx'),
     'utf8'
   );
 
-  // Agreed Fees and Student Due table headers are removed from Course Analytics
+  // Agreed Fees, Student Due, and separate Tutor Due table headers are removed from Course Analytics
   assert.ok(!src.includes('>Agreed Fees<'));
   assert.ok(!src.includes('>Student Due<'));
-  // Tutor Due and underlying billing calculation stay intact
-  assert.ok(src.includes('>Tutor Due<'));
+  assert.ok(!src.includes('>Tutor Due<'));
+  // Tutor Due shown as suffix inside Tutor (NPR) column only when > 0
+  assert.ok(src.includes('Due: {money(c.tutorOutstanding)}'));
+  assert.ok(src.includes('Due: {money(b.tutorOutstanding)}'));
+  // Inactive courses with zero accounting activity are hidden from Course Analytics
+  assert.ok(src.includes('.filter((raw) => raw.revenue > 0 || raw.tutor > 0 || raw.marketing > 0)'));
+  // Underlying billing calculations stay intact
   assert.ok(src.includes('billingRows'));
   assert.ok(src.includes('aggregateCourseAndBatchAnalytics'));
-  // Empty row colSpans updated to 7 (Course table) and 6 (Batch table)
-  assert.ok(src.includes('colSpan={7}'));
+  // Empty row colSpans updated to 6 (Course table) and 5 (Batch table)
   assert.ok(src.includes('colSpan={6}'));
+  assert.ok(src.includes('colSpan={5}'));
   assert.ok(!src.includes('colSpan={9}'));
+  // Karobar Breakdown includes Course Income and excludes Owner Withdrawal
+  assert.ok(src.includes('Karobar Breakdown'));
+  assert.ok(src.includes('name: "Course Income"'));
+  assert.ok(!src.includes('>Expense Breakdown<'));
+  // Owner Withdrawals time filter defaults to All Time ("ALL")
+  assert.ok(src.includes('useState<DateRangeOption>("ALL")'));
+  assert.ok(src.includes('Filter owner withdrawals by Nepali date range'));
 });
 
 // ---------------------------------------------------------------------------
@@ -233,10 +245,12 @@ test('Item 5: Nepali BS calendar grid generates exact month lengths, weekdays, s
   assert.ok(todayCell);
   const bucket = grouped.get(todayCell.bsDay);
   assert.ok(bucket);
-  assert.equal(bucket.incomeTotal, 17000); // income + investment both green
-  assert.equal(bucket.expenseTotal, 8000);
+  // Income + Investment both green; Expense (non-outstanding) red; Withdrawal blue
+  // Outstanding (DUE) and Untraced entries are excluded from Calendar View
+  assert.equal(bucket.incomeTotal, 17000);
+  assert.equal(bucket.expenseTotal, 0); // TUTOR_PAYMENT in fixture was OUTSTANDING -> excluded
   assert.equal(bucket.withdrawalTotal, 3000);
-  assert.equal(bucket.untracedTotal, 1500);
-  assert.equal(bucket.hasDue, true);
-  assert.equal(bucket.items.length, 5);
+  assert.equal(bucket.untracedTotal, 0); // untraced excluded
+  assert.equal(bucket.hasDue, false);
+  assert.equal(bucket.items.length, 3);
 });
