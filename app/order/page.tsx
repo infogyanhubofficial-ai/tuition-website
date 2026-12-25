@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
+import FonepayQrCard from "@/components/payment/FonepayQrCard";
 import Link from "next/link";
 import { ensureGuestSession } from "@/lib/ensure-guest-session";
 import { createClient } from "@/lib/supabase/client";
@@ -1116,43 +1117,11 @@ function CheckoutContent() {
                 </span>
               </div>
 
-              {/* QR + ADJACENT RECIPIENT / DEPOSIT DETAILS */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-center border border-[#DCE3ED] bg-[#F7F9FC] rounded-xl p-5">
-                <div className="flex flex-col items-center justify-center bg-white border border-[#DCE3ED] rounded-lg p-3">
-                  <Image
-                    src="https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/Bank%20QR.jpg"
-                    alt="GyanHub Fonepay QR code"
-                    width={220}
-                    height={220}
-                    className="w-full max-w-[200px] h-auto object-contain"
-                  />
-                </div>
-                <div className="space-y-3 text-sm">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#5B6472]">
-                      {paymentPurpose}
-                    </p>
-                    <p className="text-2xl font-bold text-[#12326B] gh-num mt-0.5">
-                      NPR {config.price.toLocaleString()}
-                    </p>
-                  </div>
-                  <p className="text-[#374151] leading-relaxed">
-                    Scan this Fonepay QR to transfer <strong className="text-[#111827]">{amountInWords}</strong>, then upload your payment screenshot below. Verification completes within 24 hours.
-                  </p>
-                  <div className="pt-2 border-t border-[#DCE3ED]">
-                    <p className="text-xs text-[#5B6472] mb-2">Need help with this transfer?</p>
-                    <a
-                      href="https://wa.me/9763695665"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-lg bg-[#ECFDF5] hover:bg-[#D1FAE5] border border-[#A7F3D0] text-[#065F46] font-semibold text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] focus-visible:ring-offset-2"
-                    >
-                      <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>WhatsApp support · 9763695665</span>
-                    </a>
-                  </div>
-                </div>
-              </div>
+              {/* SHARED VERIFIED GYANHUB FONEPAY QR + INSTRUCTIONS */}
+              <FonepayQrCard
+                payableAmount={config.price}
+                purposeLabel={paymentPurpose}
+              />
 
               {/* KEYBOARD-ACCESSIBLE PROOF UPLOAD */}
               <div className="mt-6 space-y-2">

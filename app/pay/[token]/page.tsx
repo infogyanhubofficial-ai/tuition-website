@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { CheckCircle2, Clock, AlertTriangle, Upload, ShieldCheck } from 'lucide-react';
+import FonepayQrCard from '@/components/payment/FonepayQrCard';
 
 interface PayRemainingState {
   state: 'payable' | 'pending_verification' | 'fully_paid' | 'unavailable' | 'invalid';
+  bookingReference?: string;
   studentName?: string;
   courseName?: string;
   mode?: string;
@@ -102,7 +104,7 @@ export default function ShareablePayRemainingPage() {
 
   return (
     <main className="min-h-screen bg-[#F7F9FC] py-8 px-4 flex items-center justify-center">
-      <div className="w-full max-w-lg bg-white rounded-2xl border border-[#DCE3ED] shadow-sm overflow-hidden">
+      <div className="w-full max-w-2xl bg-white rounded-2xl border border-[#DCE3ED] shadow-sm overflow-hidden">
         {/* Brand Header */}
         <div className="h-1.5 bg-gradient-to-r from-[#12326B] via-[#12326B] to-[#F26B1D]" />
         <div className="px-6 py-5 border-b border-[#E8EDF4] flex items-center justify-between">
@@ -151,6 +153,12 @@ export default function ShareablePayRemainingPage() {
                     <strong className="text-[#111827]">{data.batchLabel}</strong>
                   </div>
                 )}
+                {data.bookingReference && (
+                  <div className="flex justify-between">
+                    <span className="text-[#5B6472]">Booking Reference</span>
+                    <strong className="font-mono text-[#12326B]">{data.bookingReference}</strong>
+                  </div>
+                )}
                 <div className="pt-2 border-t border-[#DCE3ED] flex justify-between text-xs text-[#5B6472]">
                   <span>Agreed Fee / Verified Paid</span>
                   <span>
@@ -195,19 +203,12 @@ export default function ShareablePayRemainingPage() {
 
               {data.state === 'payable' && !submittedOk && (
                 <form onSubmit={handleSubmit} className="space-y-4">
-                  <div className="p-4 rounded-xl bg-[#EEF4FD] border border-[#C2CEE0] text-xs text-[#12326B] space-y-1.5">
-                    <div className="font-bold text-sm">How to Pay (Full Remaining Balance Only)</div>
-                    <p>
-                      Transfer exactly <strong>NPR {(data.remainingAmount ?? 0).toLocaleString()}</strong> via eSewa, Khalti, Fonepay, or Bank Transfer to GyanHub Pvt. Ltd., then upload your payment screenshot below.
-                    </p>
-                    <p className="text-[11px] text-[#5B6472]">
-                      Need QR or bank details? WhatsApp us at{' '}
-                      <a href="https://wa.me/9779763695665" target="_blank" rel="noopener noreferrer" className="underline font-semibold text-[#12326B]">
-                        +977 9763695665
-                      </a>
-                      .
-                    </p>
-                  </div>
+                  <FonepayQrCard
+                    payableAmount={data.remainingAmount ?? 0}
+                    bookingReference={data.bookingReference}
+                    purposeLabel="Full Remaining Balance Only"
+                    compact
+                  />
 
                   <div>
                     <label className="block text-xs font-semibold text-[#111827] mb-1.5">
@@ -238,7 +239,7 @@ export default function ShareablePayRemainingPage() {
                   >
                     {submitting
                       ? 'Submitting Securely...'
-                      : `Submit Payment Proof (NPR ${(data.remainingAmount ?? 0).toLocaleString()})`}
+                      : `Submit for Verification (NPR ${(data.remainingAmount ?? 0).toLocaleString()})`}
                   </button>
                 </form>
               )}

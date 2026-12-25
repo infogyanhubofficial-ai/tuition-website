@@ -4,6 +4,7 @@ import { registryDatabase } from '@/lib/certificate-registry';
 import { checkoutPaymentPolicy } from '@/lib/checkout-payment-policy';
 import { checkoutRateLimit } from '@/lib/checkout-rate-limit';
 import { verifyShareablePaymentToken } from '@/lib/email/payment-link';
+import { buildBookingReference } from '@/lib/email/fonepay-qr';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -80,6 +81,7 @@ export async function GET(req: NextRequest) {
   }
 
   const { order, batchLabel } = found;
+  const bookingReference = buildBookingReference(order.id);
   const locked = Number(order.locked_price ?? 0);
   const paid = Number(order.paid_amount ?? 0);
   const remaining = Math.max(0, Number(order.remaining_amount ?? locked - paid));
@@ -89,6 +91,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         state: 'fully_paid',
+        bookingReference,
         studentName: order.full_name || 'Student',
         courseName: order.order_name || 'GyanHub Course',
         batchLabel,
@@ -105,6 +108,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         state: 'pending_verification',
+        bookingReference,
         studentName: order.full_name || 'Student',
         courseName: order.order_name || 'GyanHub Course',
         batchLabel,
@@ -122,6 +126,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         state: 'unavailable',
+        bookingReference,
         studentName: order.full_name || 'Student',
         courseName: order.order_name || 'GyanHub Course',
         batchLabel,
@@ -137,6 +142,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(
     {
       state: 'payable',
+      bookingReference,
       studentName: order.full_name || 'Student',
       courseName: order.order_name || 'GyanHub Course',
       mode: order.order_type || 'Course',

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCommandRefresh } from "@/lib/use-command-refresh";
+import { invalidateCommandCache } from "@/lib/command-cache";
 
 import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
 import { refreshPublishedCourses } from "./revalidate";
@@ -1937,6 +1938,9 @@ export default function BatchesPage() {
   );
 
   const refreshAll = useCallback(() => {
+    invalidateCommandCache("online_courses_v2");
+    invalidateCommandCache("course_batches_v2");
+    invalidateCommandCache("physicalcourses");
     refreshCoursesAndBatches();
     refreshPhysical();
   }, [refreshCoursesAndBatches, refreshPhysical]);

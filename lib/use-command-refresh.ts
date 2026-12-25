@@ -1,78 +1,50 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
-const REFRESH_INTERVAL = 60_000;
-
+/**
+ * Centralized Command Center initial-load hook.
+ *
+ * Policy (Part 3 & Part 5.1):
+ * - Fetches ONCE when the screen enters and `enabled` is true.
+ * - Does NOT run background `setInterval` polling.
+ * - Does NOT automatically refetch on `window.focus` or `visibilitychange` tab switches.
+ * - Keeps loaded data stable across ordinary React re-renders (even if callers pass a new
+ *   callback reference) until the administrator explicitly clicks Refresh or completes a mutation.
+ */
 export function useCommandRefresh(
   enabled: boolean,
   refresh: () => unknown | Promise<unknown>
 ) {
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+
+  const hasLoadedRef = useRef(false);
+
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      hasLoadedRef.current = false;
+      return;
+    }
+    if (hasLoadedRef.current) return;
+    hasLoadedRef.current = true;
 
     let disposed = false;
-    let running = false;
-    let lastStarted = 0;
 
-    const run = async (force = false) => {
-      if (
-        disposed ||
-        running ||
-        document.visibilityState !== "visible"
-      ) {
-        return;
-      }
-
-      const now = Date.now();
-
-      if (!force && now - lastStarted < REFRESH_INTERVAL) {
-        return;
-      }
-
-      running = true;
-      lastStarted = now;
-
+    const runOnce = async () => {
       try {
-        await refresh();
+        await refreshRef.current();
       } catch {
-        console.warn("Registrar refresh failed.");
-      } finally {
-        running = false;
+        if (!disposed) {
+          console.warn("Registrar initial load failed.");
+        }
       }
     };
 
-    const handleFocus = () => {
-      void run(true);
-    };
-
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        void run(true);
-      }
-    };
-
-    void run(true);
-
-    const timer = window.setInterval(() => {
-      void run();
-    }, REFRESH_INTERVAL);
-
-    window.addEventListener("focus", handleFocus);
-    document.addEventListener(
-      "visibilitychange",
-      handleVisibility
-    );
+    void runOnce();
 
     return () => {
       disposed = true;
-      window.clearInterval(timer);
-
-      window.removeEventListener("focus", handleFocus);
-      document.removeEventListener(
-        "visibilitychange",
-        handleVisibility
-      );
     };
-  }, [enabled, refresh]);
+  }, [enabled]);
 }

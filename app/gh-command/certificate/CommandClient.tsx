@@ -5,6 +5,7 @@ import WorkflowDialog from "@/components/ui/WorkflowDialog";
 import { logoutCommand } from "@/lib/command-session";
 
 import { useCommandRefresh } from "@/lib/use-command-refresh";
+import { invalidateCommandCache } from "@/lib/command-cache";
 
 import { commandRegistry } from '@/lib/command-registry';
 import { verificationUrl } from '@/lib/certificate';
@@ -307,9 +308,14 @@ function useCertificates(supabase: ReturnType<typeof createClient>, enabled: boo
     }
   }, [supabase]);
 
+  const manualRefresh = useCallback(async (moved?: Set<number>) => {
+    invalidateCommandCache("syllabi_v2");
+    return fetchCertificates(moved);
+  }, [fetchCertificates]);
+
   useCommandRefresh(enabled, fetchCertificates);
 
-  return { certificates, duplicates, syllabi, loading, errorMsg, refresh: fetchCertificates };
+  return { certificates, duplicates, syllabi, loading, errorMsg, refresh: manualRefresh };
 }
 
 /* ============================================================================

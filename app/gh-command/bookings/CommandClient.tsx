@@ -2,6 +2,7 @@
 import { deskSummary, splitDeskNotes } from "@/lib/desk-notes";
 
 import { useCommandRefresh } from "@/lib/use-command-refresh";
+import { invalidateCommandCache } from "@/lib/command-cache";
 
 import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
 
@@ -4406,6 +4407,13 @@ export default function BookingsPage() {
     usePhysical(supabase, isUnlocked);
 
   const refreshAll = useCallback(() => {
+    invalidateCommandCache("orders_v2");
+    invalidateCommandCache("enrollments_v2");
+    invalidateCommandCache("physical_leads");
+    invalidateCommandCache("online_courses_v2");
+    invalidateCommandCache("course_batches_v2");
+    invalidateCommandCache("physicalcourses");
+    invalidateCommandCache("syllabi_v2");
     refreshOrdersAndEnr();
     refreshPhysical();
     refreshCoursesAndBatches();

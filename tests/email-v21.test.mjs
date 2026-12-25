@@ -437,3 +437,151 @@ test('Round 2 Item 4 & 5: Failure explanations, quota-delayed exclusion, Migrati
   assert.ok(failedUi.includes('May have been sent, check before retrying'));
   assert.ok(failedUi.includes('Retry Selected') && failedUi.includes('Edit &amp; Retry') && failedUi.includes('View email'));
 });
+
+test('Master Release Part 1: Stage-aware payment reminder cooldown allows 1st -> 2nd -> 3rd -> Last, ignores failures, blocks simultaneous duplicates', async () => {
+  const pol = await import('../lib/email/payment-reminder-policy.ts');
+  const now = Date.parse('2026-12-25T15:00:00.000Z');
+  const twoHoursAgo = new Date(now - 2 * 3600 * 1000).toISOString();
+  const tenSecAgo = new Date(now - 10 * 1000).toISOString();
+
+  // 1. First Reminder eligible when no prior jobs
+  const s1 = pol.evaluatePaymentReminderEligibility({ existingJobs: [], cooldownHours: 72, nowMs: now });
+  assert.equal(s1.eligible, true);
+  assert.equal(s1.nextStage, 1);
+  assert.equal(s1.stageLabel, 'First Reminder');
+
+  // 2. Failed / dead_letter / cancelled / suppressed attempts NEVER count as completed or trigger cooldown
+  const afterFail = pol.evaluatePaymentReminderEligibility({
+    existingJobs: [
+      { status: 'failed', sent_at: null, created_at: tenSecAgo, variables: { reminder_stage: 1 } },
+      { status: 'dead_letter', sent_at: null, created_at: tenSecAgo },
+      { status: 'suppressed', sent_at: null, created_at: tenSecAgo },
+    ],
+    cooldownHours: 72,
+    nowMs: now,
+  });
+  assert.equal(afterFail.eligible, true);
+  assert.equal(afterFail.completedCount, 0);
+  assert.equal(afterFail.nextStage, 1);
+
+  // 3. Second Reminder is eligible after First Reminder succeeded 2 hours ago (NOT blocked by Stage 1's 72h cooldown!)
+  const s2 = pol.evaluatePaymentReminderEligibility({
+    existingJobs: [{ status: 'delivered', sent_at: twoHoursAgo, variables: { reminder_stage: 1 } }],
+    cooldownHours: 72,
+    nowMs: now,
+  });
+  assert.equal(s2.eligible, true);
+  assert.equal(s2.completedCount, 1);
+  assert.equal(s2.nextStage, 2);
+  assert.equal(s2.stageLabel, 'Second Reminder');
+
+  // 4. Third Reminder eligible after 2 delivered reminders
+  const s3 = pol.evaluatePaymentReminderEligibility({
+    existingJobs: [
+      { status: 'delivered', sent_at: twoHoursAgo, variables: { reminder_stage: 2 } },
+      { status: 'delivered', sent_at: new Date(now - 24 * 3600 * 1000).toISOString(), variables: { reminder_stage: 1 } },
+    ],
+    cooldownHours: 72,
+    nowMs: now,
+  });
+  assert.equal(s3.eligible, true);
+  assert.equal(s3.nextStage, 3);
+  assert.equal(s3.stageLabel, 'Third Reminder');
+
+  // 5. Last Reminder (stage 4) eligible after 3 delivered reminders
+  const s4 = pol.evaluatePaymentReminderEligibility({
+    existingJobs: [
+      { status: 'delivered', sent_at: twoHoursAgo, variables: { reminder_stage: 3 } },
+      { status: 'delivered', sent_at: new Date(now - 24 * 3600 * 1000).toISOString(), variables: { reminder_stage: 2 } },
+      { status: 'delivered', sent_at: new Date(now - 48 * 3600 * 1000).toISOString(), variables: { reminder_stage: 1 } },
+    ],
+    cooldownHours: 72,
+    nowMs: now,
+  });
+  assert.equal(s4.eligible, true);
+  assert.equal(s4.nextStage, 4);
+  assert.equal(s4.stageLabel, 'Last Reminder');
+
+  // 6. Once Last Reminder (stage 4) was sent, another reminder within 72h IS blocked with meaningful BS unlock time
+  const afterLast = pol.evaluatePaymentReminderEligibility({
+    existingJobs: [
+      { status: 'delivered', sent_at: twoHoursAgo, variables: { reminder_stage: 4 } },
+      { status: 'delivered', sent_at: new Date(now - 24 * 3600 * 1000).toISOString(), variables: { reminder_stage: 3 } },
+      { status: 'delivered', sent_at: new Date(now - 48 * 3600 * 1000).toISOString(), variables: { reminder_stage: 2 } },
+      { status: 'delivered', sent_at: new Date(now - 72 * 3600 * 1000).toISOString(), variables: { reminder_stage: 1 } },
+    ],
+    cooldownHours: 72,
+    nowMs: now,
+  });
+  assert.equal(afterLast.eligible, false);
+  assert.equal(afterLast.reasonCode, 'payment_reminder_cooldown');
+  assert.ok(afterLast.plainReason.includes('cooldown active until'));
+
+  // 7. Simultaneous duplicate guard blocks queued/processing OR sends within 90s
+  const inFlight = pol.evaluatePaymentReminderEligibility({
+    existingJobs: [{ status: 'queued', created_at: tenSecAgo }],
+    cooldownHours: 72,
+    nowMs: now,
+  });
+  assert.equal(inFlight.eligible, false);
+  assert.equal(inFlight.reasonCode, 'reminder_already_in_progress');
+
+  const rapidDup = pol.evaluatePaymentReminderEligibility({
+    existingJobs: [{ status: 'sent', sent_at: tenSecAgo, variables: { reminder_stage: 1 } }],
+    cooldownHours: 72,
+    nowMs: now,
+  });
+  assert.equal(rapidDup.eligible, false);
+  assert.equal(rapidDup.reasonCode, 'simultaneous_duplicate_guard');
+
+  // 8. Verify Postgres 42703 undefined-column bug is gone from email-management API
+  const apiSrc = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/email-management/api/route.ts'), 'utf8');
+  assert.ok(!apiSrc.includes('normalized_email'), 'Must use email_normalized, never nonexistent normalized_email');
+  assert.ok(!apiSrc.includes('status, marketing_consent'), 'Must use marketing_status, never nonexistent marketing_consent column');
+});
+
+test('Master Release Parts 2-6: Shared inbox query, no polling/focus storms, lazy auth client, Fonepay QR on /pay, Go to Pay on Activity Record, Migration 048', () => {
+  // Part 2: Shared inbox query + UIDVALIDITY + upsert (zero 23505) + clickable Unread pill
+  const inboxQuery = fs.readFileSync(path.join(process.cwd(), 'lib/email/inbox-query.ts'), 'utf8');
+  assert.ok(inboxQuery.includes('loadOfficialInboxState') && inboxQuery.includes('existing.isArchived = existing.isArchived && Boolean(m.is_archived)'));
+
+  const inboxSync = fs.readFileSync(path.join(process.cwd(), 'lib/email/inbox-sync.ts'), 'utf8');
+  assert.ok(inboxSync.includes('uid_validity') && inboxSync.includes("onConflict: 'message_id_header', ignoreDuplicates: true"));
+
+  const inboxPanel = fs.readFileSync(path.join(process.cwd(), 'components/email/InboxPanel.tsx'), 'utf8');
+  assert.ok(!inboxPanel.includes('void triggerSync(true)'), 'Must not trigger heavy IMAP sync automatically on every tab open');
+  assert.ok(inboxPanel.includes("loadThreads(1, 'unread', q)") && inboxPanel.includes('Mark unread'));
+
+  // Part 3 & 5: useCommandRefresh fetches ONCE — zero 60s setInterval, zero window focus refetching
+  const refreshHook = fs.readFileSync(path.join(process.cwd(), 'lib/use-command-refresh.ts'), 'utf8');
+  assert.ok(!refreshHook.includes('setInterval('), 'useCommandRefresh must not poll on setInterval');
+  assert.ok(!refreshHook.includes('addEventListener('), 'useCommandRefresh must not attach focus/visibility refetch listeners');
+
+  // Part 5: Lazy command-client + centralized cache + deduplicated session check
+  const cmdClient = fs.readFileSync(path.join(process.cwd(), 'lib/command-client.ts'), 'utf8');
+  assert.ok(cmdClient.includes('cachedCommandFetch') && cmdClient.includes('getLazyBrowserClient'));
+
+  const cmdCache = fs.readFileSync(path.join(process.cwd(), 'lib/command-cache.ts'), 'utf8');
+  assert.ok(cmdCache.includes('STATIC_CATALOG_TABLES') && cmdCache.includes('inFlightGets'));
+
+  const cmdSession = fs.readFileSync(path.join(process.cwd(), 'lib/command-session.ts'), 'utf8');
+  assert.ok(cmdSession.includes('inFlightSessionCheck') && cmdSession.includes('SESSION_CACHE_MS'));
+
+  // Part 6: Verified Fonepay QR card shared across /pay/[token] and /order + Go to Pay on Activity Record
+  const qrCard = fs.readFileSync(path.join(process.cwd(), 'components/payment/FonepayQrCard.tsx'), 'utf8');
+  assert.ok(qrCard.includes('FONEPAY_QR_PREVIEW_URL') && qrCard.includes('FONEPAY_QR_DOWNLOAD_URL'));
+  assert.ok(qrCard.includes('Scan the QR using a mobile banking application'));
+
+  const payPage = fs.readFileSync(path.join(process.cwd(), 'app/pay/[token]/page.tsx'), 'utf8');
+  assert.ok(payPage.includes('FonepayQrCard') && payPage.includes('bookingReference') && payPage.includes('Submit for Verification'));
+
+  const orderPage = fs.readFileSync(path.join(process.cwd(), 'app/order/page.tsx'), 'utf8');
+  assert.ok(orderPage.includes('FonepayQrCard') && !orderPage.includes('Bank%20QR.jpg'));
+
+  const arPage = fs.readFileSync(path.join(process.cwd(), 'app/customer-record/[id]/page.tsx'), 'utf8');
+  assert.ok(arPage.includes('Copy Pay Link') && arPage.includes('Go to Pay') && arPage.includes('target="_blank"'));
+
+  // Migration 048 additive with rollback
+  const m048 = fs.readFileSync(path.join(process.cwd(), 'supabase/migrations/202612250048_supabase_health_indexes_and_inbox_uidvalidity.sql'), 'utf8');
+  assert.ok(m048.includes('uid_validity') && m048.includes('idx_email_jobs_m2_order_status') && m048.includes('ROLLBACK PROCEDURE'));
+});

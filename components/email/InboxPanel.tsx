@@ -177,10 +177,9 @@ export default function InboxPanel({
     [hasSearched, loadCountsOnly, loadThreads, page]
   );
 
-  // On open: fetch summary counts ONLY + run silent background sync (zero thread list rows fetched!)
+  // On open: fetch summary counts ONLY (no thread list rows, no automatic heavy IMAP connect — use manual Refresh Inbox or 10-min cron!)
   useEffect(() => {
     void loadCountsOnly();
-    void triggerSync(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -297,13 +296,21 @@ export default function InboxPanel({
             <div className="text-sm font-bold text-[#1B3B8B] flex flex-wrap items-center gap-2">
               <span>Official Inbox (admin@ &amp; info@gyanhub.com.np)</span>
               {counts.unread > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-[#F37021] text-white text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilter('unread');
+                    void loadThreads(1, 'unread', q);
+                  }}
+                  title="Click to view unread official emails"
+                  className="px-2 py-0.5 rounded-full bg-[#F37021] hover:bg-[#d95a12] text-white text-[11px] font-bold transition-colors cursor-pointer"
+                >
                   {counts.unread} unread
-                </span>
+                </button>
               )}
             </div>
             <div className="text-[11px] text-slate-500">
-              Auto-syncs every 10 minutes + on open · Personal Gmail mail is strictly excluded · Last sync: {lastSyncedLabel}
+              Auto-syncs every 10 minutes + manual Refresh Inbox · Personal Gmail mail is strictly excluded · Last sync: {lastSyncedLabel}
             </div>
           </div>
         </div>
@@ -405,7 +412,10 @@ export default function InboxPanel({
             <button
               key={k}
               type="button"
-              onClick={() => setFilter(k)}
+              onClick={() => {
+                setFilter(k);
+                void loadThreads(1, k, q);
+              }}
               className={`px-3 py-1.5 rounded-xl font-semibold border transition-colors ${
                 filter === k
                   ? 'bg-[#1B3B8B] text-white border-[#1B3B8B]'
@@ -452,9 +462,11 @@ export default function InboxPanel({
                 <Search size={24} className="mx-auto text-slate-300" />
                 <div className="font-bold text-[#1B3B8B] text-sm">Search to see results</div>
                 <div>
-                  Choose a filter or enter a search term, then press <strong>Search</strong> or <strong>Enter</strong> to load inbox threads.
+                  Choose a filter pill (such as <strong>Unread</strong>) or enter a search term and press <strong>Search</strong> / <strong>Enter</strong>.
                 </div>
               </div>
+            ) : loading && threads.length === 0 ? (
+              <div className="p-10 text-center text-xs text-slate-500">Searching inbox threads...</div>
             ) : threads.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500 space-y-1">
                 <div className="font-semibold text-slate-700">No threads match this search</div>
@@ -478,8 +490,11 @@ export default function InboxPanel({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className={`text-xs truncate ${t.unreadCount > 0 ? 'font-extrabold text-[#1B3B8B]' : 'font-semibold text-slate-900'}`}>
-                          {t.linkedStudentName || t.counterpartyName || t.counterpartyEmail}
+                        <div className={`text-xs truncate flex items-center gap-1.5 ${t.unreadCount > 0 ? 'font-extrabold text-[#1B3B8B]' : 'font-semibold text-slate-900'}`}>
+                          {t.unreadCount > 0 && (
+                            <span className="inline-block w-2 h-2 rounded-full bg-[#F37021] shrink-0" aria-label="Unread" />
+                          )}
+                          <span className="truncate">{t.linkedStudentName || t.counterpartyName || t.counterpartyEmail}</span>
                         </div>
                         <div className="text-[11px] text-slate-500 truncate">{t.counterpartyEmail}</div>
                       </div>
@@ -490,6 +505,11 @@ export default function InboxPanel({
                     <div className="text-xs font-semibold text-slate-800 truncate">{t.subject}</div>
                     <div className="text-[11px] text-slate-500 line-clamp-2">{t.snippet}</div>
                     <div className="flex flex-wrap items-center gap-1 pt-1">
+                      {t.unreadCount > 0 && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F37021] text-white font-bold">
+                          Unread
+                        </span>
+                      )}
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#EEF3FC] text-[#1B3B8B] font-semibold">
                         {t.mailboxAlias}
                       </span>
@@ -577,23 +597,45 @@ export default function InboxPanel({
                     )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleToggleArchive(threadDetail.summary.threadKey, !threadDetail.summary.isArchived)
-                  }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DCE5F7] bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  {threadDetail.summary.isArchived ? (
-                    <>
-                      <ArchiveRestore size={12} /> Unarchive
-                    </>
-                  ) : (
-                    <>
-                      <Archive size={12} /> Archive
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch('/gh-command/email-management/api', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          action: 'inbox_mark_thread',
+                          threadKey: threadDetail.summary.threadKey,
+                          isRead: false,
+                        }),
+                      });
+                      setBanner({ type: 'ok', text: 'Marked thread as unread.' });
+                      await loadCountsOnly();
+                      if (hasSearched) await loadThreads(page);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DCE5F7] bg-white text-xs font-semibold text-[#1B3B8B] hover:bg-blue-50"
+                  >
+                    Mark unread
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleToggleArchive(threadDetail.summary.threadKey, !threadDetail.summary.isArchived)
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DCE5F7] bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    {threadDetail.summary.isArchived ? (
+                      <>
+                        <ArchiveRestore size={12} /> Unarchive
+                      </>
+                    ) : (
+                      <>
+                        <Archive size={12} /> Archive
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               {threadDetail.summary.hasPaymentScreenshot && (

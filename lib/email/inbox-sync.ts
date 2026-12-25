@@ -149,18 +149,57 @@ export async function syncGmailInbox(options?: { maxPerFolder?: number }): Promi
       try {
         const { data: stateRow } = await db
           .from('email_inbox_sync_state')
-          .select('last_uid')
+          .select('last_uid, uid_validity')
           .eq('folder', folder)
           .maybeSingle();
-        const prevLastUid = Number(stateRow?.last_uid ?? 0);
+        let prevLastUid = Number(stateRow?.last_uid ?? 0);
+        const prevUidValidity = stateRow?.uid_validity ? Number(stateRow.uid_validity) : null;
         highestUid = prevLastUid;
 
         const lock = await client.getMailboxLock(folder);
+        let currentUidValidity: number | null = prevUidValidity;
         try {
-          const exists = client.mailbox ? Number((client.mailbox as any).exists ?? 0) : 0;
+          const mailboxAny = client.mailbox as any;
+          const exists = mailboxAny ? Number(mailboxAny.exists ?? 0) : 0;
+          if (mailboxAny?.uidValidity != null) {
+            currentUidValidity = Number(mailboxAny.uidValidity);
+            // If Gmail rotated UIDVALIDITY, reset last_uid so no messages are silently missed
+            if (prevUidValidity != null && currentUidValidity !== prevUidValidity) {
+              prevLastUid = 0;
+              highestUid = 0;
+            }
+          }
           if (exists === 0) {
             folderResults[folder] = { imported: 0, lastUid: highestUid };
             continue;
+          }
+
+          // Reconcile Gmail \Seen read flags for any currently-unread messages in this folder
+          if (folder === 'INBOX') {
+            const { data: localUnread } = await db
+              .from('email_inbox_messages')
+              .select('id, gmail_uid')
+              .eq('gmail_folder', folder)
+              .eq('is_read', false)
+              .not('gmail_uid', 'is', null)
+              .limit(50);
+            const unreadUids = (localUnread || [])
+              .map((r: any) => Number(r.gmail_uid))
+              .filter((u: number) => Number.isFinite(u) && u > 0);
+            if (unreadUids.length > 0) {
+              try {
+                for await (const flagMsg of client.fetch(unreadUids, { uid: true, flags: true }, { uid: true })) {
+                  if (flagMsg.flags?.has('\\Seen')) {
+                    const match = (localUnread || []).find((r: any) => Number(r.gmail_uid) === Number(flagMsg.uid));
+                    if (match) {
+                      await db.from('email_inbox_messages').update({ is_read: true }).eq('id', match.id);
+                    }
+                  }
+                }
+              } catch {
+                // Non-fatal: UID may have been expunged/deleted in Gmail
+              }
+            }
           }
 
           // Fetch only new UIDs since last_uid, or the latest `maxPerFolder` messages on initial sync
@@ -314,37 +353,50 @@ export async function syncGmailInbox(options?: { maxPerFolder?: number }): Promi
                   ? parsed.date.toISOString()
                   : new Date().toISOString();
 
-              const { error: insErr } = await db.from('email_inbox_messages').insert({
-                gmail_uid: uid,
-                gmail_folder: folder,
-                message_id_header: messageIdHeader,
-                in_reply_to: inReplyTo,
-                references_header: referencesHeader,
-                thread_key: threadKey,
-                direction,
-                mailbox_alias: aliasCheck.alias,
-                from_email: fromEmail,
-                from_name: fromName,
-                to_emails: toList,
-                cc_emails: ccList,
-                subject,
-                snippet,
-                body_text: bodyText,
-                body_html_sanitized: bodyHtmlSanitized || null,
-                received_at: receivedAt,
-                is_read: direction === 'outbound' || Boolean(msg.flags?.has('\\Seen')),
-                is_archived: false,
-                needs_reply: direction === 'inbound',
-                has_payment_screenshot: hasPaymentScreenshot,
-                attachments: savedAttachments,
-                linked_order_id: linkedOrderId,
-                linked_contact_id: linkedContactId,
-                linked_student_name: linkedStudentName,
-                linked_course_name: linkedCourseName,
-              });
+              const isAutomatedReport =
+                /^(?:noreply|no-reply|donotreply|dmarc|mailer-daemon|postmaster)[@._-]/i.test(fromEmail) ||
+                /\bdmarc\b/i.test(fromEmail) ||
+                /^report domain:/i.test(subject);
+
+              const { data: insertedRows, error: insErr } = await db
+                .from('email_inbox_messages')
+                .upsert(
+                  {
+                    gmail_uid: uid,
+                    gmail_folder: folder,
+                    message_id_header: messageIdHeader,
+                    in_reply_to: inReplyTo,
+                    references_header: referencesHeader,
+                    thread_key: threadKey,
+                    direction,
+                    mailbox_alias: aliasCheck.alias,
+                    from_email: fromEmail,
+                    from_name: fromName,
+                    to_emails: toList,
+                    cc_emails: ccList,
+                    subject,
+                    snippet,
+                    body_text: bodyText,
+                    body_html_sanitized: bodyHtmlSanitized || null,
+                    received_at: receivedAt,
+                    is_read: direction === 'outbound' || Boolean(msg.flags?.has('\\Seen')),
+                    is_archived: false,
+                    needs_reply: direction === 'inbound' && !isAutomatedReport,
+                    has_payment_screenshot: hasPaymentScreenshot,
+                    attachments: savedAttachments,
+                    linked_order_id: linkedOrderId,
+                    linked_contact_id: linkedContactId,
+                    linked_student_name: linkedStudentName,
+                    linked_course_name: linkedCourseName,
+                  },
+                  { onConflict: 'message_id_header', ignoreDuplicates: true }
+                )
+                .select('id');
 
               if (insErr) {
                 if (insErr.code === '23505') duplicates++;
+              } else if (!insertedRows || insertedRows.length === 0) {
+                duplicates++;
               } else {
                 folderImported++;
                 importedTotal++;
@@ -366,6 +418,7 @@ export async function syncGmailInbox(options?: { maxPerFolder?: number }): Promi
         await db.from('email_inbox_sync_state').upsert({
           folder,
           last_uid: highestUid,
+          ...(currentUidValidity != null ? { uid_validity: currentUidValidity } : {}),
           last_synced_at: new Date().toISOString(),
           last_status: 'ok',
           last_error: null,

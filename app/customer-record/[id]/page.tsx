@@ -3,7 +3,7 @@
 import { use, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import QRCode from "react-qr-code";
-import { ArrowLeft, Download, Link2, Printer } from "lucide-react";
+import { ArrowLeft, Download, ExternalLink, Link2, Printer } from "lucide-react";
 import {
   describeRecord,
   npr,
@@ -54,6 +54,8 @@ function RecordView({
   const router = useRouter();
   const paper = useRef<HTMLElement>(null);
   const [order, setOrder] = useState<ActivityRecord>();
+  const [payLinkUrl, setPayLinkUrl] = useState<string | null>(null);
+  const [payLinkState, setPayLinkState] = useState<"idle" | "loading" | "ready" | "unavailable">("idle");
   const [failure, setFailure] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -98,6 +100,47 @@ function RecordView({
       window.removeEventListener("pageshow", restore);
     };
   }, [endpoint, id, login, path, router]);
+
+  // Pre-resolve the exact signed shareable payment link whenever this record has an active payable balance
+  useEffect(() => {
+    if (!order) return;
+    const isPayable =
+      order.remaining_amount > 0 &&
+      !(order.pending_amount > 0) &&
+      (login ? true : order.paymentAction === "remaining");
+    if (!isPayable) {
+      setPayLinkUrl(null);
+      setPayLinkState("unavailable");
+      return;
+    }
+    let cancelled = false;
+    setPayLinkState("loading");
+    fetch("/api/pay-remaining/link", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId: order.id }),
+    })
+      .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
+      .then(({ ok, data }) => {
+        if (cancelled) return;
+        if (ok && typeof data?.url === "string" && data.url) {
+          setPayLinkUrl(data.url);
+          setPayLinkState("ready");
+        } else {
+          setPayLinkUrl(null);
+          setPayLinkState("unavailable");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPayLinkUrl(null);
+          setPayLinkState("unavailable");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [order, login]);
 
   if (!order)
     return (
@@ -144,14 +187,20 @@ function RecordView({
   async function copyPayLink() {
     if (!order) return;
     try {
-      const res = await fetch("/api/pay-remaining/link", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: order.id }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.url) throw new Error(data.error || "Unable to create payment link.");
-      await navigator.clipboard.writeText(data.url);
+      let targetUrl = payLinkUrl;
+      if (!targetUrl) {
+        const res = await fetch("/api/pay-remaining/link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: order.id }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.url) throw new Error(data.error || "Unable to create payment link.");
+        targetUrl = data.url;
+        setPayLinkUrl(targetUrl);
+        setPayLinkState("ready");
+      }
+      await navigator.clipboard.writeText(targetUrl!);
       setNotice("Shareable payment link copied! Anyone with this link can pay the remaining balance without logging in.");
     } catch {
       setNotice("Unable to copy shareable payment link right now.");
@@ -182,19 +231,62 @@ function RecordView({
       ) : !login && order.paymentAction === "remaining" ? (
         <div className="ar-payment">
           <span>Outstanding balance <strong>{npr(order.remaining_amount)}</strong></span>
-          <a href={"/order?order_id=" + encodeURIComponent(order.id) + "&payment_mode=remaining"}>
-            Pay Remaining Amount
-          </a>
-          <button type="button" onClick={copyPayLink}>
-            Share Payment Link
-          </button>
+          <div className="ar-payment-actions">
+            <button type="button" onClick={copyPayLink}>
+              <Link2 size={15} /> Copy Pay Link
+            </button>
+            {payLinkUrl ? (
+              <a
+                href={payLinkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ar-go-pay"
+              >
+                <ExternalLink size={15} /> Go to Pay
+              </a>
+            ) : (
+              <a
+                href={"/order?order_id=" + encodeURIComponent(order.id) + "&payment_mode=remaining"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ar-go-pay"
+              >
+                <ExternalLink size={15} /> Go to Pay
+              </a>
+            )}
+          </div>
         </div>
       ) : login && order.remaining_amount > 0 && !(order.pending_amount > 0) ? (
         <div className="ar-payment">
           <span>Outstanding balance <strong>{npr(order.remaining_amount)}</strong></span>
-          <button type="button" onClick={copyPayLink}>
-            Copy Shareable Payment Link
-          </button>
+          <div className="ar-payment-actions">
+            <button type="button" onClick={copyPayLink}>
+              <Link2 size={15} /> Copy Pay Link
+            </button>
+            {payLinkUrl ? (
+              <a
+                href={payLinkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ar-go-pay"
+              >
+                <ExternalLink size={15} /> Go to Pay
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title={
+                  payLinkState === "loading"
+                    ? "Preparing payment link…"
+                    : "No valid payment link is available for this record."
+                }
+                className="ar-go-pay-disabled"
+              >
+                <ExternalLink size={15} /> {payLinkState === "loading" ? "Preparing link…" : "Go to Pay"}
+              </button>
+            )}
+          </div>
         </div>
       ) : !login && order.paymentAction === "contact" ? (
         <p role="status">Please contact GyanHub Administration to correct your booking details before paying.</p>

@@ -2,6 +2,7 @@
 
 import { recordPath } from "@/lib/activity-record";
 import { useCommandRefresh } from "@/lib/use-command-refresh";
+import { invalidateCommandCache } from "@/lib/command-cache";
 
 import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
 
@@ -104,17 +105,22 @@ function useOrders(supabase: any, enabled: boolean) {
   const [loading, setLoading] = useState(true);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (forceFresh = false) => {
+    if (forceFresh) {
+      invalidateCommandCache("orders_v2");
+      invalidateCommandCache("enrollments_v2");
+      invalidateCommandCache("physical_leads");
+    }
     setLoading(true);
     async function pages(table: string, fields: string) {
       const data = [];
-      for (let start = 0; ; start += 500) {
+      for (let start = 0; ; start += 1000) {
         let query = supabase.from(table).select(fields).eq("deleted", false);
         if (table === "orders_v2") query = query.order("created_at", { ascending: false });
-        const result = await query.order("id").range(start, start+499);
+        const result = await query.order("id").range(start, start + 999);
         if (result.error) return { data: null, error: result.error };
         data.push(...result.data);
-        if (result.data.length < 500) return { data, error: null };
+        if (result.data.length < 1000) return { data, error: null };
       }
     }
     const [ordRes, enrRes, leadRes] = await Promise.all([
@@ -188,9 +194,11 @@ function useOrders(supabase: any, enabled: boolean) {
     setLoading(false);
   }, [supabase]);
 
+  const manualRefresh = useCallback(() => fetchOrders(true), [fetchOrders]);
+
   useCommandRefresh(enabled, fetchOrders);
 
-  return { orders, loading, lastUpdatedAt, refresh: fetchOrders };
+  return { orders, loading, lastUpdatedAt, refresh: manualRefresh };
 }
 
 /* ============================================================================

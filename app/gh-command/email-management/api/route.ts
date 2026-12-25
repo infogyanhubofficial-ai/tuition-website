@@ -46,6 +46,8 @@ import {
   buildPaymentScreenshotMailto,
 } from '@/lib/email/fonepay-qr';
 import { isGmailImapConfigured, sendThreadedInboxReply } from '@/lib/email/inbox-sync';
+import { loadOfficialInboxState } from '@/lib/email/inbox-query';
+import { evaluatePaymentReminderEligibility } from '@/lib/email/payment-reminder-policy';
 import { explainEmailFailure, formatSourcePageLabel, isQuotaDelayedError } from '@/lib/email/failures';
 import { recordEmailFailure } from '@/lib/email/failures-server';
 
@@ -110,7 +112,7 @@ export async function GET(req: NextRequest) {
         db.from('email_quota_usage').select('*').in('period_key', [todayKey, monthKey]),
         db.from('email_failures').select('id', { count: 'exact', head: true }).is('resolved_at', null),
         db.from('email_jobs').select('id', { count: 'exact', head: true }).eq('status', 'queued').ilike('last_error', 'Deferred:%cap reached%'),
-        db.from('email_inbox_messages').select('id', { count: 'exact', head: true }).eq('is_archived', false).eq('is_read', false),
+        loadOfficialInboxState({ countsOnly: true }),
       ]);
 
       const quotaMap: Record<string, number> = {};
@@ -230,7 +232,7 @@ export async function GET(req: NextRequest) {
               unresolvedFailRows.count ?? 0,
               (failedJobs.count ?? 0) + (uncertainJobs.count ?? 0)
             ),
-            inboxUnread: inboxUnreadRes.count ?? 0,
+            inboxUnread: inboxUnreadRes.counts.unread,
             sentToday: sentTodayJobs.count ?? 0,
             deliveredToday: deliveredTodayJobs.count ?? 0,
           },
@@ -610,42 +612,12 @@ export async function GET(req: NextRequest) {
     }
 
     if (view === 'inbox_counts') {
-      const [{ data: msgs, error: mErr }, { data: syncStates }] = await Promise.all([
-        db
-          .from('email_inbox_messages')
-          .select('thread_key, is_read, is_archived, needs_reply, has_payment_screenshot')
-          .eq('is_archived', false)
-          .limit(500),
-        db.from('email_inbox_sync_state').select('*').order('folder', { ascending: true }),
-      ]);
-      if (mErr) {
-        return NextResponse.json(
-          {
-            counts: { unread: 0, needsReply: 0, paymentScreenshots: 0 },
-            imapConfigured: isGmailImapConfigured(),
-            syncStates: [],
-          },
-          { headers: NO_STORE }
-        );
-      }
-      const unreadThreads = new Set<string>();
-      const needsReplyThreads = new Set<string>();
-      const paymentThreads = new Set<string>();
-      for (const m of msgs || []) {
-        const tk = String(m.thread_key);
-        if (!m.is_read) unreadThreads.add(tk);
-        if (m.needs_reply) needsReplyThreads.add(tk);
-        if (m.has_payment_screenshot) paymentThreads.add(tk);
-      }
+      const state = await loadOfficialInboxState({ countsOnly: true });
       return NextResponse.json(
         {
-          counts: {
-            unread: unreadThreads.size,
-            needsReply: needsReplyThreads.size,
-            paymentScreenshots: paymentThreads.size,
-          },
-          imapConfigured: isGmailImapConfigured(),
-          syncStates: syncStates || [],
+          counts: state.counts,
+          imapConfigured: state.imapConfigured,
+          syncStates: state.syncStates,
         },
         { headers: NO_STORE }
       );
@@ -765,116 +737,12 @@ export async function GET(req: NextRequest) {
 
     if (view === 'inbox_threads') {
       const filter = req.nextUrl.searchParams.get('filter') || 'all';
-      const q = (req.nextUrl.searchParams.get('q') || '').trim().toLowerCase();
-
-      const [{ data: msgs, error: mErr }, { data: syncStates }] = await Promise.all([
-        db
-          .from('email_inbox_messages')
-          .select('*')
-          .order('received_at', { ascending: false })
-          .limit(400),
-        db.from('email_inbox_sync_state').select('*').order('folder', { ascending: true }),
-      ]);
-
-      if (mErr) {
-        return NextResponse.json(
-          {
-            threads: [],
-            counts: { unread: 0, needsReply: 0, paymentScreenshots: 0 },
-            imapConfigured: isGmailImapConfigured(),
-            syncStates: [],
-          },
-          { headers: NO_STORE }
-        );
-      }
-
-      const threadMap = new Map<string, any>();
-      for (const m of msgs || []) {
-        const key = String(m.thread_key);
-        const partyEmail =
-          m.direction === 'outbound'
-            ? (Array.isArray(m.to_emails) && m.to_emails[0]) || m.from_email
-            : m.from_email;
-        const partyName =
-          m.direction === 'outbound'
-            ? m.linked_student_name || partyEmail
-            : m.from_name || m.linked_student_name || partyEmail;
-
-        const existing = threadMap.get(key);
-        if (!existing) {
-          threadMap.set(key, {
-            threadKey: key,
-            subject: m.subject || '(No subject)',
-            mailboxAlias: m.mailbox_alias,
-            counterpartyEmail: partyEmail,
-            counterpartyName: partyName,
-            snippet: m.snippet || '',
-            lastAt: m.received_at,
-            unreadCount: m.is_read ? 0 : 1,
-            messageCount: 1,
-            needsReply: Boolean(m.needs_reply),
-            hasPaymentScreenshot: Boolean(m.has_payment_screenshot),
-            isArchived: Boolean(m.is_archived),
-            linkedOrderId: m.linked_order_id || null,
-            linkedContactId: m.linked_contact_id || null,
-            linkedStudentName: m.linked_student_name || null,
-            linkedCourseName: m.linked_course_name || null,
-          });
-        } else {
-          existing.messageCount++;
-          if (!m.is_read) existing.unreadCount++;
-          if (m.needs_reply) existing.needsReply = true;
-          if (m.has_payment_screenshot) existing.hasPaymentScreenshot = true;
-          if (!existing.linkedOrderId && m.linked_order_id) existing.linkedOrderId = m.linked_order_id;
-          if (!existing.linkedContactId && m.linked_contact_id) existing.linkedContactId = m.linked_contact_id;
-          if (!existing.linkedStudentName && m.linked_student_name) existing.linkedStudentName = m.linked_student_name;
-          if (!existing.linkedCourseName && m.linked_course_name) existing.linkedCourseName = m.linked_course_name;
-        }
-      }
-
-      const allThreads = Array.from(threadMap.values());
-      const nonArchived = allThreads.filter((t) => !t.isArchived);
-      const counts = {
-        unread: nonArchived.filter((t) => t.unreadCount > 0).length,
-        needsReply: nonArchived.filter((t) => t.needsReply).length,
-        paymentScreenshots: nonArchived.filter((t) => t.hasPaymentScreenshot).length,
-      };
-
-      const filtered = allThreads.filter((t) => {
-        if (filter === 'archived') {
-          if (!t.isArchived) return false;
-        } else {
-          if (t.isArchived) return false;
-          if (filter === 'unread' && t.unreadCount === 0) return false;
-          if (filter === 'needs_reply' && !t.needsReply) return false;
-          if (filter === 'payment_screenshots' && !t.hasPaymentScreenshot) return false;
-        }
-        if (q) {
-          const hay = `${t.subject} ${t.counterpartyEmail} ${t.counterpartyName} ${t.snippet} ${t.linkedCourseName || ''}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
-
+      const q = (req.nextUrl.searchParams.get('q') || '').trim();
       const page = Math.max(1, Number(req.nextUrl.searchParams.get('page') || 1));
       const pageSize = Math.min(50, Math.max(5, Number(req.nextUrl.searchParams.get('pageSize') || 20)));
-      const total = filtered.length;
-      const totalPages = Math.max(1, Math.ceil(total / pageSize));
-      const pagedThreads = filtered.slice((page - 1) * pageSize, page * pageSize);
 
-      return NextResponse.json(
-        {
-          threads: pagedThreads,
-          total,
-          page,
-          pageSize,
-          totalPages,
-          counts,
-          imapConfigured: isGmailImapConfigured(),
-          syncStates: syncStates || [],
-        },
-        { headers: NO_STORE }
-      );
+      const state = await loadOfficialInboxState({ filter, q, page, pageSize });
+      return NextResponse.json(state, { headers: NO_STORE });
     }
 
     if (view === 'inbox_thread_detail') {
@@ -2469,7 +2337,7 @@ export async function POST(req: NextRequest) {
           for (const lo of liveOrders || []) liveOrderMap.set(String(lo.id), lo);
         }
 
-        // Load suppression & consent states for ALL candidate emails (including edited/added ones!)
+        // Load suppression & consent states for ALL candidate emails (uses exact email_contacts columns — eliminates Postgres 42703!)
         const normalizedLookup = Array.from(
           new Set(
             rawCandidates
@@ -2478,16 +2346,20 @@ export async function POST(req: NextRequest) {
               .map((cl) => cl.normalized)
           )
         );
-        const contactStateMap = new Map<string, { status: string; marketing_consent: boolean; unsubscribed_at: string | null }>();
+        const contactStateMap = new Map<
+          string,
+          { global_suppressed: boolean; validity_status: string; marketing_status: string; unsubscribed_at: string | null }
+        >();
         for (let i = 0; i < normalizedLookup.length; i += 200) {
           const { data: cRows } = await db
             .from('email_contacts')
-            .select('normalized_email, status, marketing_consent, unsubscribed_at')
-            .in('normalized_email', normalizedLookup.slice(i, i + 200));
+            .select('email_normalized, validity_status, marketing_status, global_suppressed, unsubscribed_at')
+            .in('email_normalized', normalizedLookup.slice(i, i + 200));
           for (const cr of cRows || []) {
-            contactStateMap.set(String(cr.normalized_email).toLowerCase(), {
-              status: String(cr.status || 'active'),
-              marketing_consent: Boolean(cr.marketing_consent),
+            contactStateMap.set(String(cr.email_normalized).toLowerCase(), {
+              global_suppressed: Boolean(cr.global_suppressed),
+              validity_status: String(cr.validity_status || 'valid'),
+              marketing_status: String(cr.marketing_status || 'unknown'),
               unsubscribed_at: cr.unsubscribed_at || null,
             });
           }
@@ -2538,29 +2410,39 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        // Load prior Payment Reminder counts for M2 sequence preview
+        // Load prior Payment Reminder history for stage-aware M2 eligibility & sequence numbering
+        const emailSettingsForPolicy = await getEmailSettings();
+        const priorM2JobsByOrder = new Map<string, any[]>();
         const priorReminderByOrder = new Map<string, { count: number; lastAt: string }>();
         const priorReminderByEmail = new Map<string, { count: number; lastAt: string }>();
         if (templateSlug === 'm2_payment_reminder') {
           const { data: priorM2 } = await db
             .from('email_jobs')
-            .select('source_event_id, recipient_email, sent_at, created_at')
+            .select('id, source_event_id, recipient_email, status, sent_at, scheduled_at, created_at, variables')
             .eq('template_slug', 'm2_payment_reminder')
-            .in('status', ['sent', 'delivered'])
+            .in('status', ['queued', 'processing', 'sent', 'delivered'])
             .order('created_at', { ascending: false })
             .limit(5000);
           for (const m of priorM2 || []) {
-            const whenIso = m.sent_at || m.created_at;
             if (m.source_event_id) {
-              const cur = priorReminderByOrder.get(String(m.source_event_id));
-              if (!cur) priorReminderByOrder.set(String(m.source_event_id), { count: 1, lastAt: whenIso });
-              else cur.count++;
+              const oid = String(m.source_event_id);
+              const arr = priorM2JobsByOrder.get(oid) || [];
+              arr.push(m);
+              priorM2JobsByOrder.set(oid, arr);
             }
-            const em = String(m.recipient_email || '').trim().toLowerCase();
-            if (em) {
-              const curE = priorReminderByEmail.get(em);
-              if (!curE) priorReminderByEmail.set(em, { count: 1, lastAt: whenIso });
-              else curE.count++;
+            if (m.status === 'sent' || m.status === 'delivered') {
+              const whenIso = m.sent_at || m.created_at;
+              if (m.source_event_id) {
+                const cur = priorReminderByOrder.get(String(m.source_event_id));
+                if (!cur) priorReminderByOrder.set(String(m.source_event_id), { count: 1, lastAt: whenIso });
+                else cur.count++;
+              }
+              const em = String(m.recipient_email || '').trim().toLowerCase();
+              if (em) {
+                const curE = priorReminderByEmail.get(em);
+                if (!curE) priorReminderByEmail.set(em, { count: 1, lastAt: whenIso });
+                else curE.count++;
+              }
             }
           }
         }
@@ -2631,15 +2513,29 @@ export async function POST(req: NextRequest) {
           }
 
           const cState = contactStateMap.get(cl.normalized);
-          if (cState && ['suppressed', 'bounced', 'complained'].includes(cState.status)) {
+          if (cState && (cState.global_suppressed || cState.validity_status !== 'valid')) {
             exclusions.suppressed_or_bounced++;
-            excludedList.push({ key: cand.key, name: cand.name, email: cl.normalized, course: resolvedCourse, batch: resolvedBatch, reason: `Suppressed (${cState.status})` });
+            excludedList.push({
+              key: cand.key,
+              name: cand.name,
+              email: cl.normalized,
+              course: resolvedCourse,
+              batch: resolvedBatch,
+              reason: cState.global_suppressed ? 'Suppressed (globally blocked)' : `Invalid (${cState.validity_status})`,
+            });
             continue;
           }
 
-          if (purpose === 'marketing' && cState && (!cState.marketing_consent || cState.unsubscribed_at)) {
+          if (purpose === 'marketing' && cState && (cState.marketing_status !== 'subscribed' || cState.unsubscribed_at)) {
             exclusions.no_marketing_consent_or_unsubscribed++;
-            excludedList.push({ key: cand.key, name: cand.name, email: cl.normalized, course: resolvedCourse, batch: resolvedBatch, reason: cState.unsubscribed_at ? 'Unsubscribed from marketing' : 'No marketing consent' });
+            excludedList.push({
+              key: cand.key,
+              name: cand.name,
+              email: cl.normalized,
+              course: resolvedCourse,
+              batch: resolvedBatch,
+              reason: cState.unsubscribed_at || cState.marketing_status === 'unsubscribed' ? 'Unsubscribed from marketing' : 'No marketing consent',
+            });
             continue;
           }
 
@@ -2654,6 +2550,32 @@ export async function POST(req: NextRequest) {
               reason: liveRemaining <= 0 ? 'Already fully paid (NPR 0 due)' : 'Payment proof awaiting verification',
             });
             continue;
+          }
+
+          if (templateSlug === 'm2_payment_reminder' && cand.orderId) {
+            const targetDispatchMs =
+              body.scheduleMode === 'later' && typeof body.scheduledAtUtc === 'string' && Number.isFinite(Date.parse(body.scheduledAtUtc))
+                ? Date.parse(body.scheduledAtUtc)
+                : Date.now();
+            const m2Policy = evaluatePaymentReminderEligibility({
+              existingJobs: priorM2JobsByOrder.get(cand.orderId) || [],
+              cooldownHours: emailSettingsForPolicy.payment_reminder_cooldown_hours,
+              nowMs: Date.now(),
+              targetDispatchMs,
+              formatTime: (iso) => formatBsDateTime(iso, { fallback: iso }),
+            });
+            if (!m2Policy.eligible) {
+              exclusions.payment_reminder_cooldown = (exclusions.payment_reminder_cooldown || 0) + 1;
+              excludedList.push({
+                key: cand.key,
+                name: cand.name,
+                email: cl.normalized,
+                course: resolvedCourse,
+                batch: resolvedBatch,
+                reason: m2Policy.plainReason,
+              });
+              continue;
+            }
           }
 
           if (templateSlug === 'a1_booking_confirmed_due' && cand.isConfirmed === false) {
@@ -2978,7 +2900,7 @@ export async function POST(req: NextRequest) {
             } else if (item.sourceTable === 'email_contacts') {
               const { error: uErr } = await db
                 .from('email_contacts')
-                .update({ email: item.normalizedEmail, normalized_email: item.normalizedEmail })
+                .update({ email_normalized: item.normalizedEmail })
                 .eq('id', item.recordId);
               if (!uErr) updatedRecords++;
             }
@@ -3058,6 +2980,7 @@ export async function POST(req: NextRequest) {
           const courseSlug = item.resolvedCourse.toLowerCase().replace(/[^a-z0-9]+/g, '-');
           const batchSlug = item.resolvedBatch.toLowerCase().replace(/[^a-z0-9]+/g, '-');
           const isAuditedResend = Boolean(item.resendApproval);
+          const stageNum = templateSlug === 'm2_payment_reminder' ? Math.min(4, item.nextReminderSequence || 1) : 0;
           const idempKey = isAuditedResend
             ? `resend:${templateSlug}:${item.normalizedEmail}:${stamp}:${item.key}`
             : templateSlug === 'a1_booking_confirmed_due'
@@ -3067,8 +2990,18 @@ export async function POST(req: NextRequest) {
             : templateSlug === 'a5_certificate_ready'
             ? `a5_manual:${item.normalizedEmail}:${item.certificateCode || courseSlug}`
             : templateSlug === 'm2_payment_reminder' && item.orderId
-            ? `m2_reminder:${item.orderId}:${scheduledAtUtc ? scheduledAtUtc.slice(0, 10) : todayKey}:${stamp}`
+            ? `m2_reminder:${item.orderId}:stage-${stageNum}:w${Math.floor(stamp / 30_000)}`
             : `manual:${camp?.id || stamp}:${item.key}:${item.normalizedEmail}`;
+
+          const itemSubjectOverride =
+            templateSlug === 'm2_payment_reminder'
+              ? applyPaymentReminderSubject(ov.subjectOverride || spec?.subject_template || '', item.nextReminderSequence || 1)
+              : ov.subjectOverride || null;
+
+          const itemVars = {
+            ...buildVars(item),
+            ...(templateSlug === 'm2_payment_reminder' ? { reminder_stage: stageNum } : {}),
+          };
 
           const res = await enqueueEmailJob({
             idempotencyKey: idempKey,
@@ -3081,10 +3014,10 @@ export async function POST(req: NextRequest) {
             scheduledAt: scheduledAtUtc || undefined,
             sourceEventType: `manual_${source}_${templateSlug}`,
             sourceEventId: item.orderId || item.recordId || undefined,
-            overrideSubject: ov.subjectOverride || null,
+            overrideSubject: itemSubjectOverride,
             overrideHtml: customTpl.html || null,
             overrideText: customTpl.text || null,
-            variables: buildVars(item),
+            variables: itemVars,
             isResendOverride: isAuditedResend,
             initiatedBy: formatInitiatedByLabel({ sourceEventType: `manual_${source}_${templateSlug}` }),
             resendAudit: isAuditedResend

@@ -21,6 +21,7 @@ import {
   buildPaymentScreenshotMailto,
 } from './fonepay-qr';
 import { recordEmailFailure } from './failures-server';
+import { evaluatePaymentReminderEligibility } from './payment-reminder-policy';
 
 export interface EmailSettings {
   id: number;
@@ -140,18 +141,36 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
     }
   }
 
-  // Enforce payment reminder cooldown (M2)
-  if (input.templateSlug === 'm2_payment_reminder' && input.sourceEventId && settings.payment_reminder_cooldown_hours > 0) {
-    const since = new Date(Date.now() - settings.payment_reminder_cooldown_hours * 3600 * 1000).toISOString();
-    const { count } = await db
+  // Enforce stage-aware payment reminder cooldown & simultaneous duplicate guard (M2)
+  if (input.templateSlug === 'm2_payment_reminder' && input.sourceEventId) {
+    const { data: priorM2Jobs } = await db
       .from('email_jobs')
-      .select('id', { count: 'exact', head: true })
+      .select('id, status, sent_at, scheduled_at, created_at, variables')
       .eq('template_slug', 'm2_payment_reminder')
       .eq('source_event_id', input.sourceEventId)
-      .in('status', ['queued', 'processing', 'sent', 'delivered'])
-      .gte('created_at', since);
-    if ((count ?? 0) > 0) {
-      return { enqueued: false, reason: 'payment_reminder_cooldown' };
+      .order('created_at', { ascending: false })
+      .limit(25);
+
+    const requestedStageRaw = input.variables?.reminder_stage ?? input.variables?.reminderStage;
+    const requestedStage = Number.isInteger(Number(requestedStageRaw)) ? Number(requestedStageRaw) : null;
+    const targetDispatchMs = input.scheduledAt && Number.isFinite(Date.parse(input.scheduledAt))
+      ? Date.parse(input.scheduledAt)
+      : Date.now();
+
+    const eligibility = evaluatePaymentReminderEligibility({
+      existingJobs: (priorM2Jobs || []) as any[],
+      requestedStage,
+      cooldownHours: settings.payment_reminder_cooldown_hours,
+      nowMs: Date.now(),
+      targetDispatchMs,
+    });
+
+    if (!eligibility.eligible) {
+      return { enqueued: false, reason: eligibility.reasonCode };
+    }
+    // Persist authoritative reminder stage on job variables so stage progression is durable
+    if (!input.variables.reminder_stage) {
+      input.variables.reminder_stage = eligibility.nextStage;
     }
   }
 
