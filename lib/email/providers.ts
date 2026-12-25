@@ -2,6 +2,12 @@ import crypto from 'node:crypto';
 
 export type EmailProviderName = 'resend' | 'brevo';
 
+export interface ProviderAttachment {
+  filename: string;
+  contentBase64: string;
+  contentType?: string;
+}
+
 export interface ProviderSendInput {
   provider: EmailProviderName;
   from: string;
@@ -13,6 +19,9 @@ export interface ProviderSendInput {
   text: string;
   idempotencyKey: string;
   unsubscribeUrl?: string;
+  inReplyTo?: string;
+  references?: string;
+  attachments?: ProviderAttachment[];
   tags?: string[];
 }
 
@@ -45,6 +54,8 @@ export async function sendViaProvider(input: ProviderSendInput): Promise<Provide
         headers['List-Unsubscribe'] = `<${input.unsubscribeUrl}>`;
         headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
       }
+      if (input.inReplyTo) headers['In-Reply-To'] = input.inReplyTo;
+      if (input.references) headers['References'] = input.references;
 
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -62,6 +73,14 @@ export async function sendViaProvider(input: ProviderSendInput): Promise<Provide
           html: input.html,
           text: input.text,
           ...(Object.keys(headers).length ? { headers } : {}),
+          ...(input.attachments?.length
+            ? {
+                attachments: input.attachments.map((a) => ({
+                  filename: a.filename,
+                  content: a.contentBase64,
+                })),
+              }
+            : {}),
         }),
       });
 
@@ -87,6 +106,8 @@ export async function sendViaProvider(input: ProviderSendInput): Promise<Provide
       headers['List-Unsubscribe'] = `<${input.unsubscribeUrl}>`;
       headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
     }
+    if (input.inReplyTo) headers['In-Reply-To'] = input.inReplyTo;
+    if (input.references) headers['References'] = input.references;
 
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
@@ -104,6 +125,14 @@ export async function sendViaProvider(input: ProviderSendInput): Promise<Provide
         htmlContent: input.html,
         textContent: input.text,
         ...(Object.keys(headers).length ? { headers } : {}),
+        ...(input.attachments?.length
+          ? {
+              attachment: input.attachments.map((a) => ({
+                name: a.filename,
+                content: a.contentBase64,
+              })),
+            }
+          : {}),
         ...(input.tags?.length ? { tags: input.tags } : {}),
       }),
     });

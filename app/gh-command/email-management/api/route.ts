@@ -45,6 +45,7 @@ import {
   buildBookingReference,
   buildPaymentScreenshotMailto,
 } from '@/lib/email/fonepay-qr';
+import { isGmailImapConfigured, sendThreadedInboxReply } from '@/lib/email/inbox-sync';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -565,6 +566,201 @@ export async function GET(req: NextRequest) {
         },
         { headers: NO_STORE }
       );
+    }
+
+    if (view === 'inbox_threads') {
+      const filter = req.nextUrl.searchParams.get('filter') || 'all';
+      const q = (req.nextUrl.searchParams.get('q') || '').trim().toLowerCase();
+
+      const [{ data: msgs, error: mErr }, { data: syncStates }] = await Promise.all([
+        db
+          .from('email_inbox_messages')
+          .select('*')
+          .order('received_at', { ascending: false })
+          .limit(400),
+        db.from('email_inbox_sync_state').select('*').order('folder', { ascending: true }),
+      ]);
+
+      if (mErr) {
+        return NextResponse.json(
+          {
+            threads: [],
+            counts: { unread: 0, needsReply: 0, paymentScreenshots: 0 },
+            imapConfigured: isGmailImapConfigured(),
+            syncStates: [],
+          },
+          { headers: NO_STORE }
+        );
+      }
+
+      const threadMap = new Map<string, any>();
+      for (const m of msgs || []) {
+        const key = String(m.thread_key);
+        const partyEmail =
+          m.direction === 'outbound'
+            ? (Array.isArray(m.to_emails) && m.to_emails[0]) || m.from_email
+            : m.from_email;
+        const partyName =
+          m.direction === 'outbound'
+            ? m.linked_student_name || partyEmail
+            : m.from_name || m.linked_student_name || partyEmail;
+
+        const existing = threadMap.get(key);
+        if (!existing) {
+          threadMap.set(key, {
+            threadKey: key,
+            subject: m.subject || '(No subject)',
+            mailboxAlias: m.mailbox_alias,
+            counterpartyEmail: partyEmail,
+            counterpartyName: partyName,
+            snippet: m.snippet || '',
+            lastAt: m.received_at,
+            unreadCount: m.is_read ? 0 : 1,
+            messageCount: 1,
+            needsReply: Boolean(m.needs_reply),
+            hasPaymentScreenshot: Boolean(m.has_payment_screenshot),
+            isArchived: Boolean(m.is_archived),
+            linkedOrderId: m.linked_order_id || null,
+            linkedContactId: m.linked_contact_id || null,
+            linkedStudentName: m.linked_student_name || null,
+            linkedCourseName: m.linked_course_name || null,
+          });
+        } else {
+          existing.messageCount++;
+          if (!m.is_read) existing.unreadCount++;
+          if (m.needs_reply) existing.needsReply = true;
+          if (m.has_payment_screenshot) existing.hasPaymentScreenshot = true;
+          if (!existing.linkedOrderId && m.linked_order_id) existing.linkedOrderId = m.linked_order_id;
+          if (!existing.linkedContactId && m.linked_contact_id) existing.linkedContactId = m.linked_contact_id;
+          if (!existing.linkedStudentName && m.linked_student_name) existing.linkedStudentName = m.linked_student_name;
+          if (!existing.linkedCourseName && m.linked_course_name) existing.linkedCourseName = m.linked_course_name;
+        }
+      }
+
+      const allThreads = Array.from(threadMap.values());
+      const nonArchived = allThreads.filter((t) => !t.isArchived);
+      const counts = {
+        unread: nonArchived.filter((t) => t.unreadCount > 0).length,
+        needsReply: nonArchived.filter((t) => t.needsReply).length,
+        paymentScreenshots: nonArchived.filter((t) => t.hasPaymentScreenshot).length,
+      };
+
+      const filtered = allThreads.filter((t) => {
+        if (filter === 'archived') {
+          if (!t.isArchived) return false;
+        } else {
+          if (t.isArchived) return false;
+          if (filter === 'unread' && t.unreadCount === 0) return false;
+          if (filter === 'needs_reply' && !t.needsReply) return false;
+          if (filter === 'payment_screenshots' && !t.hasPaymentScreenshot) return false;
+        }
+        if (q) {
+          const hay = `${t.subject} ${t.counterpartyEmail} ${t.counterpartyName} ${t.snippet} ${t.linkedCourseName || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      return NextResponse.json(
+        {
+          threads: filtered,
+          counts,
+          imapConfigured: isGmailImapConfigured(),
+          syncStates: syncStates || [],
+        },
+        { headers: NO_STORE }
+      );
+    }
+
+    if (view === 'inbox_thread_detail') {
+      const threadKey = (req.nextUrl.searchParams.get('threadKey') || '').trim();
+      if (!threadKey) return NextResponse.json({ error: 'Missing threadKey' }, { status: 400 });
+
+      const { data: msgs, error: mErr } = await db
+        .from('email_inbox_messages')
+        .select('*')
+        .eq('thread_key', threadKey)
+        .order('received_at', { ascending: true });
+      if (mErr) throw mErr;
+
+      const list = msgs || [];
+      if (list.length === 0) return NextResponse.json({ error: 'Thread not found' }, { status: 404 });
+
+      // Generate short-lived (10-minute) signed URLs for private attachments
+      const enriched = [];
+      for (const m of list) {
+        const atts = Array.isArray(m.attachments) ? m.attachments : [];
+        const signedAtts = [];
+        for (const a of atts) {
+          let signedUrl: string | null = null;
+          if (a?.storagePath) {
+            const { data: sData } = await db.storage
+              .from('email-inbox-attachments')
+              .createSignedUrl(a.storagePath, 600);
+            signedUrl = sData?.signedUrl || null;
+          }
+          signedAtts.push({ ...a, signedUrl });
+        }
+        enriched.push({ ...m, attachments: signedAtts });
+      }
+
+      // Also fetch matching recent outbound email_jobs for this student to merge into timeline if not already represented
+      const latest = list[list.length - 1];
+      const counterpartyEmail =
+        latest.direction === 'outbound'
+          ? (Array.isArray(latest.to_emails) && latest.to_emails[0]) || latest.from_email
+          : latest.from_email;
+
+      const existingJobIds = new Set(list.map((m: any) => m.email_job_id).filter(Boolean));
+      const { data: relatedJobs } = await db
+        .from('email_jobs')
+        .select('id, subject, html_body, text_body, sent_at, created_at, recipient_email, template_slug, status')
+        .eq('recipient_email', String(counterpartyEmail || '').toLowerCase())
+        .in('status', ['sent', 'delivered'])
+        .order('sent_at', { ascending: true })
+        .limit(10);
+
+      for (const j of relatedJobs || []) {
+        if (existingJobIds.has(j.id)) continue;
+        // Include if subject shares normalized core
+        const jNorm = String(j.subject || '').replace(/^(?:re|fwd|fw):\s*/gi, '').trim().toLowerCase();
+        const tNorm = String(latest.subject || '').replace(/^(?:re|fwd|fw):\s*/gi, '').trim().toLowerCase();
+        if (jNorm && tNorm && (jNorm.includes(tNorm) || tNorm.includes(jNorm))) {
+          enriched.push({
+            id: `job-${j.id}`,
+            direction: 'outbound',
+            mailbox_alias: latest.mailbox_alias,
+            from_email: latest.mailbox_alias,
+            from_name: 'GyanHub (Sent Email)',
+            to_emails: [j.recipient_email],
+            subject: j.subject,
+            body_text: j.text_body,
+            body_html_sanitized: j.html_body,
+            received_at: j.sent_at || j.created_at,
+            attachments: [],
+          });
+        }
+      }
+      enriched.sort((a: any, b: any) => String(a.received_at).localeCompare(String(b.received_at)));
+
+      const summary = {
+        threadKey,
+        subject: latest.subject || '(No subject)',
+        mailboxAlias: latest.mailbox_alias,
+        counterpartyEmail,
+        counterpartyName:
+          latest.linked_student_name ||
+          (latest.direction === 'inbound' ? latest.from_name : counterpartyEmail) ||
+          counterpartyEmail,
+        isArchived: list.every((m: any) => Boolean(m.is_archived)),
+        hasPaymentScreenshot: list.some((m: any) => Boolean(m.has_payment_screenshot)),
+        linkedOrderId: list.find((m: any) => m.linked_order_id)?.linked_order_id || null,
+        linkedContactId: list.find((m: any) => m.linked_contact_id)?.linked_contact_id || null,
+        linkedStudentName: list.find((m: any) => m.linked_student_name)?.linked_student_name || null,
+        linkedCourseName: list.find((m: any) => m.linked_course_name)?.linked_course_name || null,
+      };
+
+      return NextResponse.json({ summary, messages: enriched }, { headers: NO_STORE });
     }
 
     if (view === 'resend_audit') {
@@ -2676,6 +2872,52 @@ export async function POST(req: NextRequest) {
           },
           { headers: NO_STORE }
         );
+      }
+
+      case 'inbox_mark_thread': {
+        const threadKey = String(body.threadKey || '').trim();
+        if (!threadKey) return NextResponse.json({ error: 'Missing threadKey' }, { status: 400 });
+        const patch: Record<string, unknown> = {};
+        if (typeof body.isRead === 'boolean') patch.is_read = body.isRead;
+        if (typeof body.isArchived === 'boolean') patch.is_archived = body.isArchived;
+        if (typeof body.needsReply === 'boolean') patch.needs_reply = body.needsReply;
+        if (Object.keys(patch).length > 0) {
+          await db.from('email_inbox_messages').update(patch).eq('thread_key', threadKey);
+        }
+        return NextResponse.json({ ok: true }, { headers: NO_STORE });
+      }
+
+      case 'inbox_reply': {
+        const threadKey = String(body.threadKey || '').trim();
+        const toEmail = String(body.toEmail || '').trim();
+        const replyText = String(body.replyText || '').trim();
+        const fromAlias =
+          body.fromAlias === 'info@gyanhub.com.np' ? 'info@gyanhub.com.np' : 'admin@gyanhub.com.np';
+        if (!threadKey || !toEmail || !replyText) {
+          return NextResponse.json({ error: 'Thread, recipient, and reply message are required.' }, { status: 400 });
+        }
+        const attachments = Array.isArray(body.attachments)
+          ? body.attachments.slice(0, 3).map((a: any) => ({
+              filename: String(a.filename || 'attachment').slice(0, 100),
+              contentBase64: String(a.contentBase64 || ''),
+              contentType: a.contentType ? String(a.contentType) : undefined,
+            }))
+          : undefined;
+        const result = await sendThreadedInboxReply({
+          threadKey,
+          toEmail,
+          toName: body.toName ? String(body.toName) : null,
+          fromAlias,
+          subject: String(body.subject || 'GyanHub Support'),
+          replyText,
+          inReplyTo: body.inReplyTo ? String(body.inReplyTo) : null,
+          references: body.references ? String(body.references) : null,
+          linkedOrderId: body.linkedOrderId ? String(body.linkedOrderId) : null,
+          linkedContactId: body.linkedContactId ? String(body.linkedContactId) : null,
+          attachments,
+          repliedBy: 'Registrar (Inbox)',
+        });
+        return NextResponse.json(result, { status: result.ok ? 200 : 400, headers: NO_STORE });
       }
 
       default:

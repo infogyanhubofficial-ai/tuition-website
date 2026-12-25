@@ -4,12 +4,14 @@ import { useCallback, useEffect, useState } from 'react';
 import AudienceWizard from '@/components/email/AudienceWizard';
 import SentEmailViewerModal from '@/components/email/SentEmailViewerModal';
 import UnifiedEmailComposer from '@/components/email/UnifiedEmailComposer';
+import InboxPanel from '@/components/email/InboxPanel';
 import { RegistrarShell } from '@/components/registrar/RegistrarShell';
 import { NepaliDatePicker, Time12hPicker } from '@/components/email/NepaliDatePicker';
 import { formatBsDateTime, todayBsParts, bsPartsToAdIsoDate } from '@/lib/email/nepali-date';
 import { normalizeMojibake } from '@/lib/email/composer-copy';
 import {
   Mail,
+  Inbox,
   Users,
   FileText,
   Zap,
@@ -32,6 +34,7 @@ import {
 
 type TabKey =
   | 'overview'
+  | 'inbox'
   | 'contacts'
   | 'audiences'
   | 'templates'
@@ -132,6 +135,7 @@ interface OverviewData {
 
 const TABS: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
   { key: 'overview', label: 'Overview', icon: <Mail size={14} /> },
+  { key: 'inbox', label: 'Inbox', icon: <Inbox size={14} /> },
   { key: 'contacts', label: 'Contacts', icon: <Users size={14} /> },
   { key: 'audiences', label: 'Audiences', icon: <Users size={14} /> },
   { key: 'campaigns', label: 'Compose & Campaigns', icon: <Send size={14} /> },
@@ -503,6 +507,9 @@ export default function EmailManagementClient() {
         )}
 
         {loading && !overview && <div className="text-sm text-slate-500 py-8">Loading Email Management...</div>}
+
+        {/* INBOX TAB (Phase 6: Gmail IMAP Official Inbox & Threaded Reply) */}
+        {tab === 'inbox' && <InboxPanel />}
 
         {/* OVERVIEW TAB */}
         {tab === 'overview' && overview && (

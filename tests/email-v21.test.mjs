@@ -287,3 +287,59 @@ test('Phase 5: Payment Reminder embeds Fonepay QR preview, Download QR button, a
   const composer = fs.readFileSync(path.join(process.cwd(), 'components/email/UnifiedEmailComposer.tsx'), 'utf8');
   assert.ok(composer.includes('Preview QR') && composer.includes('Download QR'));
 });
+
+test('Phase 6: Gmail IMAP Inbox filters strictly to admin@/info@, sanitizes HTML, flags payment screenshots without marking paid', async () => {
+  const u = await import('../lib/email/inbox-utils.ts');
+
+  // Strict alias isolation: unrelated personal mail MUST be rejected
+  assert.equal(
+    u.extractAliasMatch({ from: ['friend@gmail.com'], to: ['infogyanhubofficial@gmail.com'] }).matched,
+    false
+  );
+  // Inbound to admin@gyanhub.com.np matches
+  const m1 = u.extractAliasMatch({
+    from: ['student@example.com'],
+    to: ['admin@gyanhub.com.np'],
+  });
+  assert.equal(m1.matched, true);
+  assert.equal(m1.alias, 'admin@gyanhub.com.np');
+  assert.equal(m1.direction, 'inbound');
+
+  // Outbound reply from info@gyanhub.com.np matches
+  const m2 = u.extractAliasMatch({
+    from: ['GyanHub <info@gyanhub.com.np>'],
+    to: ['student@example.com'],
+  });
+  assert.equal(m2.matched, true);
+  assert.equal(m2.alias, 'info@gyanhub.com.np');
+  assert.equal(m2.direction, 'outbound');
+
+  // HTML sanitization strips scripts, inline handlers, and javascript: URLs
+  const clean = u.sanitizeInboxHtml(
+    '<p onclick="alert(1)">Hello</p><script>evil()</script><a href="javascript:alert(2)">Click</a>'
+  );
+  assert.ok(!clean.includes('<script') && !clean.includes('onclick') && !clean.includes('javascript:'));
+
+  // Payment screenshot detection flags visual/PDF + payment terms
+  assert.equal(
+    u.detectPaymentScreenshotSignal({
+      subject: 'Fonepay payment screenshot',
+      bodyText: 'Paid remaining fee',
+      attachments: [{ contentType: 'image/jpeg', filename: 'receipt.jpg' }],
+    }),
+    true
+  );
+  assert.equal(
+    u.detectPaymentScreenshotSignal({
+      subject: 'Course syllabus inquiry',
+      bodyText: 'Please share details',
+      attachments: [],
+    }),
+    false
+  );
+
+  const m046 = fs.readFileSync(path.join(process.cwd(), 'supabase/migrations/202612250046_email_inbox_and_sync.sql'), 'utf8');
+  assert.ok(m046.includes('email_inbox_messages') && m046.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(m046.includes('email-inbox-attachments') && m046.includes('*/10 * * * *'));
+  assert.ok(m046.includes('ROLLBACK PROCEDURE'));
+});
