@@ -719,15 +719,15 @@ export default function UnifiedEmailComposer({
                             aria-label={`Select ${r.name}`}
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="font-semibold text-slate-900 truncate flex items-center gap-1.5">
-                              <span>{r.name}</span>
+                            <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
+                              <span className="truncate max-w-full">{r.name}</span>
                               {r.batch && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium shrink-0">
                                   {r.batch}
                                 </span>
                               )}
                               {typeof r.remaining === 'number' && r.remaining > 0 && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold">
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold shrink-0">
                                   Due NPR {r.remaining.toLocaleString()}
                                 </span>
                               )}
@@ -1101,6 +1101,11 @@ export default function UnifiedEmailComposer({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-1.5 text-xs font-bold text-[#1B3B8B]">
               <Eye size={14} className="text-[#F37021]" /> Live Preview (Updates as You Type)
+              {loading && (
+                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-100 text-[#1B3B8B]">
+                  Updating…
+                </span>
+              )}
             </div>
             <div className="flex rounded-lg border border-[#DCE5F7] bg-white overflow-hidden text-xs">
               <button
@@ -1235,9 +1240,13 @@ export default function UnifiedEmailComposer({
             >
               {scheduleMode === 'later' ? <CalendarClock size={14} /> : <Send size={14} />}
               <span>
-                {scheduleMode === 'later'
-                  ? `Schedule for ${previewData?.eligibleCount ?? 0} People`
-                  : `Send to ${previewData?.eligibleCount ?? 0} People`}
+                {(() => {
+                  const n = previewData?.eligibleCount ?? 0;
+                  const unit = n === 1 ? 'Person' : 'People';
+                  return scheduleMode === 'later'
+                    ? `Schedule for ${n} ${unit}`
+                    : `Send to ${n} ${unit}`;
+                })()}
               </span>
             </button>
           </div>

@@ -31,7 +31,7 @@ import { buildShareablePaymentUrl } from '@/lib/email/payment-link';
 import { renderBrandedEmail } from '@/lib/email/design-system';
 import { DEFAULT_EMAIL_TEMPLATES, DEFAULT_TEMPLATE_BY_SLUG } from '@/lib/email/default-templates';
 import { resolveAudience, type AudienceDefinition } from '@/lib/email/audiences';
-import { plainTextToSafeHtml } from '@/lib/email/composer-copy';
+import { buildSurgicalTemplateOverride, plainTextToSafeHtml } from '@/lib/email/composer-copy';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -2179,36 +2179,7 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        const hasCustomContent = Boolean(
-          (ov.greetingOverride || '').trim() ||
-            (ov.mainMessageOverride || '').trim() ||
-            (ov.extraParagraphs || '').trim() ||
-            (ov.closingOverride || '').trim()
-        );
-
-        const buildCustomOverrides = (specObj: any) => {
-          if (!hasCustomContent || !specObj) return { html: undefined as string | undefined, text: undefined as string | undefined };
-          const partsHtml: string[] = [];
-          const partsText: string[] = [];
-          if ((ov.greetingOverride || '').trim()) {
-            partsHtml.push(plainTextToSafeHtml(ov.greetingOverride.trim()));
-            partsText.push(ov.greetingOverride.trim());
-          }
-          if ((ov.mainMessageOverride || '').trim()) {
-            partsHtml.push(plainTextToSafeHtml(ov.mainMessageOverride.trim()));
-            partsText.push(ov.mainMessageOverride.trim());
-          }
-          if ((ov.extraParagraphs || '').trim()) {
-            partsHtml.push(plainTextToSafeHtml(ov.extraParagraphs.trim()));
-            partsText.push(ov.extraParagraphs.trim());
-          }
-          const cardStartIdx = String(specObj.html_template).indexOf('<table');
-          const preservedTailHtml = cardStartIdx >= 0 ? String(specObj.html_template).slice(cardStartIdx) : '';
-          const closingHtml = (ov.closingOverride || '').trim() ? plainTextToSafeHtml(ov.closingOverride.trim()) : '';
-          const html = `${partsHtml.join('\n')}\n${preservedTailHtml}\n${closingHtml}`;
-          const text = `${partsText.join('\n\n')}\n\n${specObj.text_template}${(ov.closingOverride || '').trim() ? `\n\n${ov.closingOverride.trim()}` : ''}`;
-          return { html, text };
-        };
+        const customTpl = buildSurgicalTemplateOverride(templateSlug, spec, ov);
 
         const buildVars = (item: (typeof eligible)[number]) => {
           const orientDateIso = ov.orientationDate || '';
@@ -2263,14 +2234,16 @@ export async function POST(req: NextRequest) {
             orientation_line_text: orientDateIso ? `- Orientation: ${orientLabel}\n` : '',
             activity_record_url: item.orderId ? `${base}/customer-record/${item.orderId}` : `${base}/dashboard`,
             pay_remaining_url: item.orderId ? buildShareablePaymentUrl(item.orderId) : `${base}/order`,
+            certificate_number: item.certificateCode || 'GH-CERT-SAMPLE',
             certificate_code: item.certificateCode || 'GH-CERT-SAMPLE',
             issue_date: item.issueDate ? formatBsDate(item.issueDate, { fallback: item.issueDate }) : formatBsDate(todayKey),
+            download_url: item.certificateUrl || `${base}/dashboard`,
             certificate_download_url: item.certificateUrl || `${base}/dashboard`,
+            verify_url: item.verifyUrl || `${base}/certificate`,
             certificate_verify_url: item.verifyUrl || `${base}/certificate`,
           };
         };
 
-        const customTpl = buildCustomOverrides(spec);
         const requestedIdx = Number.isInteger(Number(body.previewRecipientIndex)) ? Number(body.previewRecipientIndex) : 0;
         const safeIdx = eligible.length > 0 ? Math.max(0, Math.min(requestedIdx, eligible.length - 1)) : 0;
         const sampleItem = eligible[safeIdx] || {

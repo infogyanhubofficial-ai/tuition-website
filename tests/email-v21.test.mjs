@@ -229,4 +229,6 @@ test('Phase 3: Unified Review & Edit Composer wired into Bookings, CRM, Certific
 
   const copyMod = fs.readFileSync(path.join(process.cwd(), 'lib/email/composer-copy.ts'), 'utf8');
   assert.ok(copyMod.includes('escapeHtmlSafe') && copyMod.includes('plainTextToSafeHtml'));
+  assert.ok(copyMod.includes('buildSurgicalTemplateOverride'));
+  assert.ok(copyMod.includes('NPR {{outstanding_amount}}'));
 });

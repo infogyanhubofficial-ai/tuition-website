@@ -41,7 +41,7 @@ export const TEMPLATE_DEFAULT_COPY: Record<string, TemplateDefaultCopy> = {
     subject: 'Friendly Reminder: Remaining Fee Balance for {{course_name}} | GyanHub',
     greeting: 'Dear {{student_name}},',
     mainMessage:
-      'We hope you are doing well. This is a friendly reminder regarding your remaining fee balance of {{outstanding_amount}} for {{course_name}} ({{batch_name}}). You or your parent/sponsor can complete the payment directly using the secure no-login payment link below.',
+      'We hope you are doing well. This is a friendly reminder regarding your remaining fee balance of NPR {{outstanding_amount}} for {{course_name}} ({{batch_name}}). You or your parent/sponsor can complete the payment directly using the secure no-login payment link below.',
     closing: 'Thank you for learning with GyanHub.\nGyanHub Academic Team',
     importantVariables: [
       { token: '{{student_name}}', label: 'Student Name' },
@@ -243,6 +243,80 @@ export function plainTextToSafeHtml(s: string): string {
         )}</p>`
     )
     .join('');
+}
+
+/**
+ * Safely merges plain-text user edits into an approved HTML/text email template
+ * without ever duplicating banners/intros or altering locked cards, buttons, and footer.
+ * When the user has not changed any plain-text body fields from the template defaults,
+ * returns { html: undefined, text: undefined } so the untouched approved template renders.
+ */
+export function buildSurgicalTemplateOverride(
+  slug: string,
+  specObj: { html_template: string; text_template: string } | undefined,
+  ov: Record<string, string | undefined>
+): { html: string | undefined; text: string | undefined } {
+  if (!specObj) return { html: undefined, text: undefined };
+  const def = getDefaultCopyForTemplate(slug);
+  const norm = (v?: string) => (v || '').trim().replace(/\r\n/g, '\n');
+
+  const g = norm(ov.greetingOverride);
+  const m = norm(ov.mainMessageOverride);
+  const e = norm(ov.extraParagraphs);
+  const c = norm(ov.closingOverride);
+
+  const isDefaultGreeting = !g || g === norm(def.greeting);
+  const isDefaultMain = !m || m === norm(def.mainMessage);
+  const isDefaultExtra = !e;
+  const isDefaultClosing = !c || c === norm(def.closing);
+
+  if (isDefaultGreeting && isDefaultMain && isDefaultExtra && isDefaultClosing) {
+    return { html: undefined, text: undefined };
+  }
+
+  const introHtmlParts: string[] = [];
+  const introTextParts: string[] = [];
+  if (g) {
+    introHtmlParts.push(plainTextToSafeHtml(g));
+    introTextParts.push(g);
+  }
+  if (m) {
+    introHtmlParts.push(plainTextToSafeHtml(m));
+    introTextParts.push(m);
+  }
+  if (e) {
+    introHtmlParts.push(plainTextToSafeHtml(e));
+    introTextParts.push(e);
+  }
+
+  const rawHtml = String(specObj.html_template);
+  const h1EndMatch = rawHtml.match(/<\/h1>/i);
+  let prefixHtml = '';
+  let tailHtml = '';
+
+  if (h1EndMatch && h1EndMatch.index !== undefined) {
+    const afterH1Idx = h1EndMatch.index + h1EndMatch[0].length;
+    prefixHtml = rawHtml.slice(0, afterH1Idx);
+    const restAfterH1 = rawHtml.slice(afterH1Idx);
+    const nextTableIdx = restAfterH1.search(/<table\b/i);
+    tailHtml = nextTableIdx >= 0 ? restAfterH1.slice(nextTableIdx) : '';
+  } else {
+    const firstTableIdx = rawHtml.search(/<table\b/i);
+    tailHtml = firstTableIdx >= 0 ? rawHtml.slice(firstTableIdx) : rawHtml;
+  }
+
+  const closingHtml = c ? `<div style="margin-top:16px;">${plainTextToSafeHtml(c)}</div>` : '';
+  const html = `${prefixHtml}\n${introHtmlParts.join('\n')}\n${tailHtml}\n${closingHtml}`.trim();
+
+  // Plain-text fallback: keep structured lines (bullets / links) from template while replacing intro
+  const origTextLines = String(specObj.text_template).split('\n');
+  const structuredStart = origTextLines.findIndex(
+    (line) => /^-\s/.test(line.trim()) || /^(Admission|Payment|Orientation|Official|Start Learning|Pay Remaining|Download|Verify|View |Join )/i.test(line.trim())
+  );
+  const preservedTextTail = structuredStart >= 0 ? origTextLines.slice(structuredStart).join('\n') : '';
+  const text = [introTextParts.join('\n\n'), preservedTextTail, c].filter(Boolean).join('\n\n');
+
+  return { html, text };
 }
 
 /**
