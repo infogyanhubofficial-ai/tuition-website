@@ -31,6 +31,7 @@ import { buildShareablePaymentUrl } from '@/lib/email/payment-link';
 import { renderBrandedEmail } from '@/lib/email/design-system';
 import { DEFAULT_EMAIL_TEMPLATES, DEFAULT_TEMPLATE_BY_SLUG } from '@/lib/email/default-templates';
 import { resolveAudience, type AudienceDefinition } from '@/lib/email/audiences';
+import { plainTextToSafeHtml } from '@/lib/email/composer-copy';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -1785,6 +1786,709 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json(
           { ok: true, campaignId: camp?.id || null, scheduled: Boolean(scheduledAtUtc), scheduledAtUtc, queued, skipped },
+          { headers: NO_STORE }
+        );
+      }
+
+      case 'manual_compose_preview':
+      case 'manual_compose_test':
+      case 'manual_compose_send': {
+        const isSend = body.action === 'manual_compose_send';
+        const isTest = body.action === 'manual_compose_test';
+        const source = String(body.source || 'bookings'); // bookings | crm | certificates | campaign | custom
+        const templateSlug = String(body.templateSlug || 'm2_payment_reminder');
+        const spec = DEFAULT_TEMPLATE_BY_SLUG.get(templateSlug);
+        const purpose: 'transactional' | 'marketing' =
+          body.purpose === 'marketing' || spec?.sender_type === 'marketing'
+            ? 'marketing'
+            : 'transactional';
+        const mode: 'online' | 'physical' = body.mode === 'physical' ? 'physical' : 'online';
+        const ov = (typeof body.overrides === 'object' && body.overrides ? body.overrides : {}) as Record<string, string>;
+        const base = getPublicSiteUrl();
+        const todayKey = new Date().toISOString().slice(0, 10);
+
+        interface RawCandidate {
+          key: string;
+          name: string;
+          email: string;
+          originalEmail?: string;
+          orderId?: string;
+          sourceTable?: 'orders_v2' | 'certificates' | 'email_contacts' | 'manual';
+          recordId?: string;
+          course?: string;
+          batch?: string;
+          locked?: number;
+          paid?: number;
+          remaining?: number;
+          pending?: number;
+          isConfirmed?: boolean;
+          startDateIso?: string;
+          timing?: string;
+          venue?: string;
+          certificateCode?: string;
+          certificateUrl?: string;
+          verifyUrl?: string;
+          issueDate?: string;
+          updateSavedRecord?: boolean;
+        }
+
+        const rawCandidates: RawCandidate[] = [];
+
+        if (Array.isArray(body.customRecipients)) {
+          for (let i = 0; i < body.customRecipients.length; i++) {
+            const r = body.customRecipients[i] || {};
+            rawCandidates.push({
+              key: String(r.key || `row-${i}`),
+              name: String(r.name || 'Student').trim() || 'Student',
+              email: String(r.email || '').trim(),
+              originalEmail: r.originalEmail ? String(r.originalEmail).trim() : undefined,
+              orderId: r.orderId ? String(r.orderId) : undefined,
+              sourceTable: r.sourceTable || 'manual',
+              recordId: r.recordId ? String(r.recordId) : undefined,
+              course: r.course ? String(r.course) : undefined,
+              batch: r.batch ? String(r.batch) : undefined,
+              locked: r.locked !== undefined ? Number(r.locked) : undefined,
+              paid: r.paid !== undefined ? Number(r.paid) : undefined,
+              remaining: r.remaining !== undefined ? Number(r.remaining) : undefined,
+              pending: r.pending !== undefined ? Number(r.pending) : undefined,
+              isConfirmed: r.isConfirmed !== undefined ? Boolean(r.isConfirmed) : true,
+              startDateIso: r.startDateIso ? String(r.startDateIso) : undefined,
+              timing: r.timing ? String(r.timing) : undefined,
+              venue: r.venue ? String(r.venue) : undefined,
+              certificateCode: r.certificateCode ? String(r.certificateCode) : undefined,
+              certificateUrl: r.certificateUrl ? String(r.certificateUrl) : undefined,
+              verifyUrl: r.verifyUrl ? String(r.verifyUrl) : undefined,
+              issueDate: r.issueDate ? String(r.issueDate) : undefined,
+              updateSavedRecord: Boolean(r.updateSavedRecord),
+            });
+          }
+        } else if (source === 'bookings') {
+          const bq = (body.bookingsQuery || body) as Record<string, any>;
+          const bMode = bq.mode === 'physical' ? 'physical' : 'online';
+          const bStatus = String(bq.bookingStatus || 'all');
+          const pStatus = String(bq.paymentStatus || 'all');
+          const cFilter = String(bq.courseFilter || '').trim().toLowerCase();
+          const bId = bq.batchId ? String(bq.batchId) : '';
+          const bNo = bq.batchNo !== undefined && bq.batchNo !== null && String(bq.batchNo) !== '' ? String(bq.batchNo) : '';
+          const selIds: string[] = Array.isArray(bq.selectedOrderIds)
+            ? bq.selectedOrderIds.map((x: unknown) => String(x)).filter(Boolean)
+            : [];
+
+          const orderTypes = bMode === 'physical' ? ['Physical Class'] : ['Online Course', 'enrollment'];
+          const ordersRaw: any[] = [];
+          if (selIds.length > 0) {
+            for (let i = 0; i < selIds.length; i += 150) {
+              const { data, error: oErr } = await db
+                .from('orders_v2')
+                .select('id, full_name, email, order_name, order_type, locked_price, paid_amount, remaining_amount, pending_amount, status, deleted, enrollment_id, leads_id')
+                .eq('deleted', false)
+                .in('id', selIds.slice(i, i + 150));
+              if (oErr) throw oErr;
+              if (data) ordersRaw.push(...data);
+            }
+          } else {
+            for (let from = 0; from < 5000; from += 1000) {
+              const { data, error: oErr } = await db
+                .from('orders_v2')
+                .select('id, full_name, email, order_name, order_type, locked_price, paid_amount, remaining_amount, pending_amount, status, deleted, enrollment_id, leads_id')
+                .eq('deleted', false)
+                .in('order_type', orderTypes)
+                .range(from, from + 999);
+              if (oErr) throw oErr;
+              if (!data || data.length === 0) break;
+              ordersRaw.push(...data);
+              if (data.length < 1000) break;
+            }
+          }
+
+          const linkMap = new Map<string, { is_confirmed: boolean; batchLabel: string; batchId?: string; batchNo?: string; startDate?: string; timing?: string; venue?: string }>();
+          if (bMode === 'online') {
+            const enrIds = Array.from(new Set(ordersRaw.map((o) => o.enrollment_id).filter(Boolean) as string[]));
+            const enrs: any[] = [];
+            for (let i = 0; i < enrIds.length; i += 150) {
+              const { data } = await db.from('enrollments_v2').select('id, is_confirmed, deleted, batch_id').in('id', enrIds.slice(i, i + 150));
+              if (data) enrs.push(...data);
+            }
+            const batchIds = Array.from(new Set(enrs.map((e) => e.batch_id).filter(Boolean) as string[]));
+            const batchMap = new Map<string, { batch_no?: string; start_datetime?: string; timing?: string }>();
+            for (let i = 0; i < batchIds.length; i += 150) {
+              const { data: batches } = await db.from('course_batches_v2').select('id, batch_no, start_datetime, timing').in('id', batchIds.slice(i, i + 150));
+              for (const b of batches || []) batchMap.set(String(b.id), b);
+            }
+            for (const e of enrs) {
+              if (e.deleted) continue;
+              const b = e.batch_id ? batchMap.get(String(e.batch_id)) : undefined;
+              linkMap.set(String(e.id), {
+                is_confirmed: Boolean(e.is_confirmed),
+                batchLabel: b?.batch_no ? `Batch ${b.batch_no}` : 'Assigned Batch',
+                batchId: e.batch_id ? String(e.batch_id) : undefined,
+                batchNo: b?.batch_no ? String(b.batch_no) : undefined,
+                startDate: b?.start_datetime ? String(b.start_datetime).slice(0, 10) : undefined,
+                timing: b?.timing || undefined,
+              });
+            }
+          } else {
+            const leadIds = Array.from(new Set(ordersRaw.map((o) => o.leads_id).filter(Boolean) as string[]));
+            const leads: any[] = [];
+            for (let i = 0; i < leadIds.length; i += 150) {
+              const { data } = await db.from('physical_leads').select('id, is_confirmed, deleted, status, batch_no').in('id', leadIds.slice(i, i + 150));
+              if (data) leads.push(...data);
+            }
+            for (const l of leads) {
+              if (l.deleted || l.status === 'cancelled') continue;
+              linkMap.set(String(l.id), {
+                is_confirmed: Boolean(l.is_confirmed),
+                batchLabel: l.batch_no != null ? `Batch ${l.batch_no}` : 'Assigned Batch',
+                batchNo: l.batch_no != null ? String(l.batch_no) : undefined,
+                venue: 'GyanHub, Near Eyeplex Mall, New Baneshwor, Kathmandu',
+              });
+            }
+          }
+
+          for (const o of ordersRaw) {
+            const linkId = bMode === 'online' ? o.enrollment_id : o.leads_id;
+            const link = linkId ? linkMap.get(String(linkId)) : undefined;
+            const isConfirmed = Boolean(link?.is_confirmed);
+            const resolvedBatchLabel = ov.batchLabel || link?.batchLabel || 'Assigned Batch';
+
+            if (!selIds.length) {
+              if (cFilter && !(o.order_name || '').toLowerCase().includes(cFilter)) continue;
+              if (bId && link?.batchId && link.batchId !== bId) continue;
+              if (bNo && link?.batchNo !== bNo) continue;
+              if (bStatus === 'confirmed' && !isConfirmed) continue;
+              if (bStatus === 'pending' && isConfirmed) continue;
+
+              const locked = Number(o.locked_price ?? 0);
+              const paid = Number(o.paid_amount ?? 0);
+              const remaining = Math.max(0, Number(o.remaining_amount ?? locked - paid));
+              const pending = Number(o.pending_amount ?? 0);
+              if (pStatus === 'fully_paid' && !(remaining === 0 && paid > 0)) continue;
+              if (pStatus === 'partially_paid' && !(paid > 0 && remaining > 0)) continue;
+              if (pStatus === 'unpaid' && !(paid === 0 && remaining > 0)) continue;
+              if (pStatus === 'outstanding' && !(remaining > 0)) continue;
+              if (pStatus === 'pending_verification' && !(pending > 0)) continue;
+            }
+
+            const locked = Number(o.locked_price ?? 0);
+            const paid = Number(o.paid_amount ?? 0);
+            const remaining = Math.max(0, Number(o.remaining_amount ?? locked - paid));
+            const pending = Number(o.pending_amount ?? 0);
+
+            rawCandidates.push({
+              key: `order:${o.id}`,
+              name: o.full_name || 'Student',
+              email: o.email || '',
+              originalEmail: o.email || '',
+              orderId: String(o.id),
+              sourceTable: 'orders_v2',
+              recordId: String(o.id),
+              course: o.order_name || 'GyanHub Course',
+              batch: resolvedBatchLabel,
+              locked,
+              paid,
+              remaining,
+              pending,
+              isConfirmed,
+              startDateIso: link?.startDate || '',
+              timing: link?.timing || '',
+              venue: link?.venue || 'GyanHub, Near Eyeplex Mall, New Baneshwor, Kathmandu',
+            });
+          }
+        } else if (source === 'campaign') {
+          const cq = (body.campaignQuery || body) as Record<string, any>;
+          const includeScopes = Array.isArray(cq.includeScopes) && cq.includeScopes.length > 0
+            ? cq.includeScopes
+            : cq.courseFilter
+            ? [{ type: 'course', value: String(cq.courseFilter) }]
+            : [{ type: purpose === 'marketing' ? 'marketing_subscribers' : 'all_eligible_service' }];
+          const resolved = await resolveAudience({
+            purpose,
+            matchMode: cq.matchMode === 'intersection' ? 'intersection' : 'union',
+            includeScopes,
+            excludeScopes: Array.isArray(cq.excludeScopes) ? cq.excludeScopes : [],
+            manualEmails: Array.isArray(cq.manualEmails) ? cq.manualEmails : [],
+          });
+          for (let i = 0; i < resolved.eligible.length; i++) {
+            const c = resolved.eligible[i];
+            rawCandidates.push({
+              key: `contact:${c.contactId || c.email || i}`,
+              name: c.name || 'Student',
+              email: c.email,
+              originalEmail: c.email,
+              sourceTable: c.contactId ? 'email_contacts' : 'manual',
+              recordId: c.contactId || undefined,
+              course: String(cq.courseFilter || ov.courseNameOverride || 'GyanHub Course'),
+              batch: ov.batchLabel || 'Upcoming Batch',
+              isConfirmed: true,
+            });
+          }
+        }
+
+        // Re-verify live orders_v2 balances for any candidates with an orderId (protects against stale client numbers)
+        const candidateOrderIds = Array.from(new Set(rawCandidates.map((c) => c.orderId).filter(Boolean) as string[]));
+        const liveOrderMap = new Map<string, any>();
+        for (let i = 0; i < candidateOrderIds.length; i += 150) {
+          const { data: liveOrders } = await db
+            .from('orders_v2')
+            .select('id, locked_price, paid_amount, remaining_amount, pending_amount, deleted, order_name, full_name')
+            .in('id', candidateOrderIds.slice(i, i + 150));
+          for (const lo of liveOrders || []) liveOrderMap.set(String(lo.id), lo);
+        }
+
+        // Load suppression & consent states for ALL candidate emails (including edited/added ones!)
+        const normalizedLookup = Array.from(
+          new Set(
+            rawCandidates
+              .map((c) => classifyEmail(c.email))
+              .filter((cl) => cl.validity === 'valid')
+              .map((cl) => cl.normalized)
+          )
+        );
+        const contactStateMap = new Map<string, { status: string; marketing_consent: boolean; unsubscribed_at: string | null }>();
+        for (let i = 0; i < normalizedLookup.length; i += 200) {
+          const { data: cRows } = await db
+            .from('email_contacts')
+            .select('normalized_email, status, marketing_consent, unsubscribed_at')
+            .in('normalized_email', normalizedLookup.slice(i, i + 200));
+          for (const cr of cRows || []) {
+            contactStateMap.set(String(cr.normalized_email).toLowerCase(), {
+              status: String(cr.status || 'active'),
+              marketing_consent: Boolean(cr.marketing_consent),
+              unsubscribed_at: cr.unsubscribed_at || null,
+            });
+          }
+        }
+
+        // Load prior one-time sends for A1 / A2 enforcement
+        const priorOneTimeCombos = new Set<string>();
+        if (templateSlug === 'a1_booking_confirmed_due' || templateSlug === 'a2_fully_enrolled') {
+          const { data: priorJobs } = await db
+            .from('email_jobs')
+            .select('recipient_email, variables')
+            .eq('template_slug', templateSlug)
+            .in('status', ['queued', 'processing', 'sent', 'delivered'])
+            .limit(5000);
+          for (const j of priorJobs || []) {
+            const v = (j.variables || {}) as Record<string, unknown>;
+            const comboKey = `${String(j.recipient_email || '').trim().toLowerCase()}::${String(v.course_name || '').trim().toLowerCase()}::${String(v.batch_name || '').trim().toLowerCase()}`;
+            priorOneTimeCombos.add(comboKey);
+          }
+        }
+
+        const eligible: Array<RawCandidate & { normalizedEmail: string; resolvedCourse: string; resolvedBatch: string; liveLocked: number; livePaid: number; liveRemaining: number; livePending: number }> = [];
+        const excludedList: Array<{ key: string; name: string; email: string; course: string; batch: string; reason: string }> = [];
+        const exclusions: Record<string, number> = {
+          invalid_or_missing_email: 0,
+          suppressed_or_bounced: 0,
+          no_marketing_consent_or_unsubscribed: 0,
+          settled_or_pending_payment: 0,
+          unconfirmed_booking: 0,
+          one_time_already_sent: 0,
+          duplicate_email: 0,
+        };
+        const seenKeys = new Set<string>();
+
+        for (const cand of rawCandidates) {
+          const liveOrder = cand.orderId ? liveOrderMap.get(cand.orderId) : undefined;
+          const resolvedCourse = (ov.courseNameOverride || '').trim() || cand.course || liveOrder?.order_name || 'GyanHub Course';
+          const resolvedBatch = (ov.batchLabel || '').trim() || cand.batch || 'Assigned Batch';
+          const liveLocked = liveOrder ? Number(liveOrder.locked_price ?? 0) : Number(cand.locked ?? 0);
+          const livePaid = liveOrder ? Number(liveOrder.paid_amount ?? 0) : Number(cand.paid ?? 0);
+          const liveRemaining = liveOrder
+            ? Math.max(0, Number(liveOrder.remaining_amount ?? liveLocked - livePaid))
+            : Math.max(0, Number(cand.remaining ?? liveLocked - livePaid));
+          const livePending = liveOrder ? Number(liveOrder.pending_amount ?? 0) : Number(cand.pending ?? 0);
+
+          const cl = classifyEmail(cand.email);
+          if (cl.validity !== 'valid') {
+            exclusions.invalid_or_missing_email++;
+            excludedList.push({ key: cand.key, name: cand.name, email: cand.email || '(missing)', course: resolvedCourse, batch: resolvedBatch, reason: 'Invalid or missing email address' });
+            continue;
+          }
+
+          const cState = contactStateMap.get(cl.normalized);
+          if (cState && ['suppressed', 'bounced', 'complained'].includes(cState.status)) {
+            exclusions.suppressed_or_bounced++;
+            excludedList.push({ key: cand.key, name: cand.name, email: cl.normalized, course: resolvedCourse, batch: resolvedBatch, reason: `Suppressed (${cState.status})` });
+            continue;
+          }
+
+          if (purpose === 'marketing' && cState && (!cState.marketing_consent || cState.unsubscribed_at)) {
+            exclusions.no_marketing_consent_or_unsubscribed++;
+            excludedList.push({ key: cand.key, name: cand.name, email: cl.normalized, course: resolvedCourse, batch: resolvedBatch, reason: cState.unsubscribed_at ? 'Unsubscribed from marketing' : 'No marketing consent' });
+            continue;
+          }
+
+          if (templateSlug === 'm2_payment_reminder' && cand.orderId && (liveRemaining <= 0 || livePending > 0)) {
+            exclusions.settled_or_pending_payment++;
+            excludedList.push({
+              key: cand.key,
+              name: cand.name,
+              email: cl.normalized,
+              course: resolvedCourse,
+              batch: resolvedBatch,
+              reason: liveRemaining <= 0 ? 'Already fully paid (NPR 0 due)' : 'Payment proof awaiting verification',
+            });
+            continue;
+          }
+
+          if (templateSlug === 'a1_booking_confirmed_due' && cand.isConfirmed === false) {
+            exclusions.unconfirmed_booking++;
+            excludedList.push({ key: cand.key, name: cand.name, email: cl.normalized, course: resolvedCourse, batch: resolvedBatch, reason: 'Admission not yet confirmed' });
+            continue;
+          }
+
+          if (templateSlug === 'a1_booking_confirmed_due' || templateSlug === 'a2_fully_enrolled') {
+            const comboKey = `${cl.normalized}::${resolvedCourse.toLowerCase()}::${resolvedBatch.toLowerCase()}`;
+            if (priorOneTimeCombos.has(comboKey)) {
+              exclusions.one_time_already_sent++;
+              excludedList.push({
+                key: cand.key,
+                name: cand.name,
+                email: cl.normalized,
+                course: resolvedCourse,
+                batch: resolvedBatch,
+                reason: `${templateSlug === 'a1_booking_confirmed_due' ? 'A1' : 'A2'} already sent for ${resolvedCourse} (${resolvedBatch})`,
+              });
+              continue;
+            }
+          }
+
+          const dedupKey =
+            templateSlug === 'm2_payment_reminder' && cand.orderId
+              ? `${cl.normalized}:${cand.orderId}`
+              : templateSlug === 'a1_booking_confirmed_due' || templateSlug === 'a2_fully_enrolled'
+              ? `${cl.normalized}:${resolvedCourse.toLowerCase()}:${resolvedBatch.toLowerCase()}`
+              : cl.normalized;
+          if (seenKeys.has(dedupKey)) {
+            exclusions.duplicate_email++;
+            excludedList.push({ key: cand.key, name: cand.name, email: cl.normalized, course: resolvedCourse, batch: resolvedBatch, reason: 'Duplicate recipient removed' });
+            continue;
+          }
+          seenKeys.add(dedupKey);
+
+          eligible.push({
+            ...cand,
+            normalizedEmail: cl.normalized,
+            resolvedCourse,
+            resolvedBatch,
+            liveLocked,
+            livePaid,
+            liveRemaining,
+            livePending,
+          });
+        }
+
+        const hasCustomContent = Boolean(
+          (ov.greetingOverride || '').trim() ||
+            (ov.mainMessageOverride || '').trim() ||
+            (ov.extraParagraphs || '').trim() ||
+            (ov.closingOverride || '').trim()
+        );
+
+        const buildCustomOverrides = (specObj: any) => {
+          if (!hasCustomContent || !specObj) return { html: undefined as string | undefined, text: undefined as string | undefined };
+          const partsHtml: string[] = [];
+          const partsText: string[] = [];
+          if ((ov.greetingOverride || '').trim()) {
+            partsHtml.push(plainTextToSafeHtml(ov.greetingOverride.trim()));
+            partsText.push(ov.greetingOverride.trim());
+          }
+          if ((ov.mainMessageOverride || '').trim()) {
+            partsHtml.push(plainTextToSafeHtml(ov.mainMessageOverride.trim()));
+            partsText.push(ov.mainMessageOverride.trim());
+          }
+          if ((ov.extraParagraphs || '').trim()) {
+            partsHtml.push(plainTextToSafeHtml(ov.extraParagraphs.trim()));
+            partsText.push(ov.extraParagraphs.trim());
+          }
+          const cardStartIdx = String(specObj.html_template).indexOf('<table');
+          const preservedTailHtml = cardStartIdx >= 0 ? String(specObj.html_template).slice(cardStartIdx) : '';
+          const closingHtml = (ov.closingOverride || '').trim() ? plainTextToSafeHtml(ov.closingOverride.trim()) : '';
+          const html = `${partsHtml.join('\n')}\n${preservedTailHtml}\n${closingHtml}`;
+          const text = `${partsText.join('\n\n')}\n\n${specObj.text_template}${(ov.closingOverride || '').trim() ? `\n\n${ov.closingOverride.trim()}` : ''}`;
+          return { html, text };
+        };
+
+        const buildVars = (item: (typeof eligible)[number]) => {
+          const orientDateIso = ov.orientationDate || '';
+          const orientStartTime = ov.orientationTime || '19:00';
+          const orientEndTime = ov.orientationEndTime || '20:00';
+          const orientLabel = formatOrientationDateTimeRange(orientDateIso, orientStartTime, orientEndTime);
+          const safeJoinUrl = sanitizeOrientationUrl(ov.orientationLink);
+          const safeMapUrl = sanitizeOrientationUrl(ov.mapLink);
+          const effectiveVenue = ov.venue || item.venue || 'GyanHub, Near Eyeplex Mall, New Baneshwor, Kathmandu';
+          const effectiveInstructions =
+            ov.instructions ||
+            (mode === 'online'
+              ? 'Please join 10 minutes early with a stable internet connection.'
+              : 'Please arrive 15 minutes early at GyanHub New Baneshwor.');
+          const rawStartIso = ov.startDate || item.startDateIso || '';
+          const calInput = {
+            courseName: item.resolvedCourse,
+            batchName: item.resolvedBatch,
+            adDate: orientDateIso || rawStartIso || '2026-12-28',
+            startTime24: orientStartTime,
+            endTime24: orientEndTime,
+            joinUrl: mode === 'online' ? safeJoinUrl : safeMapUrl,
+            venue: mode === 'physical' ? effectiveVenue : undefined,
+            instructions: effectiveInstructions,
+          };
+
+          return {
+            ...(spec?.sample_variables || {}),
+            student_name: item.name || 'Student',
+            course_name: item.resolvedCourse,
+            batch_name: item.resolvedBatch,
+            mode: mode === 'physical' ? 'Physical Class' : 'Live Online',
+            start_date: rawStartIso ? formatBsDate(rawStartIso, { fallback: rawStartIso }) : 'To be announced',
+            orientation_datetime: orientLabel,
+            venue_or_link:
+              mode === 'online'
+                ? safeJoinUrl || 'Google Meet link shared in official batch group'
+                : `${effectiveVenue}${safeMapUrl ? ` (${safeMapUrl})` : ''}`,
+            arrival_instructions: effectiveInstructions,
+            join_button_label: mode === 'physical' ? 'View Venue & Directions' : 'Join Orientation',
+            join_orientation_url: mode === 'online' ? safeJoinUrl || `${base}/dashboard` : safeMapUrl || `${base}/company/contact`,
+            google_calendar_url: buildGoogleCalendarUrl(calInput),
+            calendar_url: buildIcsCalendarUrl(base, calInput),
+            agreed_amount: formatNpr(item.liveLocked),
+            received_amount: formatNpr(item.livePaid),
+            outstanding_amount: formatNpr(item.liveRemaining),
+            payment_instruction:
+              ov.instructions || 'Please complete your remaining balance using the secure button below.',
+            orientation_line_html: orientDateIso
+              ? `<tr><td style="padding:4px 0;color:#5B6472;">Orientation</td><td style="padding:4px 0;font-weight:600;color:#111827;">${orientLabel}</td></tr>`
+              : '',
+            orientation_line_text: orientDateIso ? `- Orientation: ${orientLabel}\n` : '',
+            activity_record_url: item.orderId ? `${base}/customer-record/${item.orderId}` : `${base}/dashboard`,
+            pay_remaining_url: item.orderId ? buildShareablePaymentUrl(item.orderId) : `${base}/order`,
+            certificate_code: item.certificateCode || 'GH-CERT-SAMPLE',
+            issue_date: item.issueDate ? formatBsDate(item.issueDate, { fallback: item.issueDate }) : formatBsDate(todayKey),
+            certificate_download_url: item.certificateUrl || `${base}/dashboard`,
+            certificate_verify_url: item.verifyUrl || `${base}/certificate`,
+          };
+        };
+
+        const customTpl = buildCustomOverrides(spec);
+        const requestedIdx = Number.isInteger(Number(body.previewRecipientIndex)) ? Number(body.previewRecipientIndex) : 0;
+        const safeIdx = eligible.length > 0 ? Math.max(0, Math.min(requestedIdx, eligible.length - 1)) : 0;
+        const sampleItem = eligible[safeIdx] || {
+          key: 'sample',
+          name: 'Aarav Sharma',
+          email: 'infogyanhubofficial@gmail.com',
+          normalizedEmail: 'infogyanhubofficial@gmail.com',
+          resolvedCourse: (ov.courseNameOverride || '').trim() || 'GyanHub Course',
+          resolvedBatch: (ov.batchLabel || '').trim() || 'Batch 12',
+          liveLocked: 15000,
+          livePaid: 5000,
+          liveRemaining: 10000,
+          livePending: 0,
+        };
+
+        if (isTest) {
+          const testResult = await sendAllowlistedTestEmail({
+            templateSlug,
+            recipientEmail: 'infogyanhubofficial@gmail.com',
+            variables: buildVars(sampleItem),
+            overrideSubject: ov.subjectOverride || undefined,
+            overrideHtml: customTpl.html || undefined,
+            overrideText: customTpl.text || undefined,
+          });
+          return NextResponse.json(
+            {
+              ok: testResult.outcome === 'accepted',
+              provider: testResult.provider,
+              outcome: testResult.outcome,
+              error: testResult.error,
+              result: testResult,
+            },
+            { headers: NO_STORE }
+          );
+        }
+
+        const settings = await getEmailSettings();
+        const providerName = purpose === 'marketing' ? 'brevo' : 'resend';
+        const dailyCap = providerName === 'brevo' ? settings.brevo_daily_cap : settings.resend_daily_cap;
+        const { data: qRow } = await db
+          .from('email_quota_usage')
+          .select('used_count')
+          .eq('provider', providerName)
+          .eq('period_type', 'day')
+          .eq('period_key', todayKey)
+          .maybeSingle();
+        const remainingQuota = Math.max(0, dailyCap - (qRow?.used_count ?? 0));
+
+        const sampleRendered = spec
+          ? renderBrandedEmail({
+              subjectTemplate: ov.subjectOverride || spec.subject_template,
+              htmlBodyTemplate: customTpl.html || spec.html_template,
+              textBodyTemplate: customTpl.text || spec.text_template,
+              preheaderTemplate: spec.preheader_template,
+              badgeText: spec.badgeText,
+              badgeTone: spec.badgeTone,
+              senderType: purpose,
+              includeActivityDisclaimer: spec.includeActivityDisclaimer,
+              variables: buildVars(sampleItem),
+            })
+          : null;
+
+        if (!isSend) {
+          return NextResponse.json(
+            {
+              ok: true,
+              eligibleCount: eligible.length,
+              excludedCount: excludedList.length,
+              exclusions,
+              previewRecipientIndex: safeIdx,
+              eligibleRecipients: eligible.slice(0, 500).map((e) => ({
+                key: e.key,
+                orderId: e.orderId,
+                sourceTable: e.sourceTable,
+                recordId: e.recordId,
+                name: e.name,
+                email: e.normalizedEmail,
+                originalEmail: e.originalEmail || e.normalizedEmail,
+                course: e.resolvedCourse,
+                batch: e.resolvedBatch,
+                locked: e.liveLocked,
+                paid: e.livePaid,
+                remaining: e.liveRemaining,
+                pending: e.livePending,
+                isConfirmed: e.isConfirmed,
+                startDateIso: e.startDateIso,
+                timing: e.timing,
+                venue: e.venue,
+                certificateCode: e.certificateCode,
+                certificateUrl: e.certificateUrl,
+                verifyUrl: e.verifyUrl,
+                issueDate: e.issueDate,
+              })),
+              excludedRecipients: excludedList.slice(0, 150),
+              provider: providerName,
+              remainingDailyQuota: remainingQuota,
+              quotaWarning:
+                eligible.length > remainingQuota
+                  ? `Selected audience (${eligible.length}) exceeds today's remaining ${providerName} quota (${remainingQuota}). Excess jobs will queue safely for the next window.`
+                  : null,
+              samplePreview: sampleRendered,
+            },
+            { headers: NO_STORE }
+          );
+        }
+
+        // Send or Schedule
+        const scheduleMode = body.scheduleMode === 'later' ? 'later' : 'now';
+        const scheduledAtUtc =
+          scheduleMode === 'later' && typeof body.scheduledAtUtc === 'string' && Number.isFinite(Date.parse(body.scheduledAtUtc))
+            ? new Date(body.scheduledAtUtc).toISOString()
+            : null;
+        if (scheduleMode === 'later' && (!scheduledAtUtc || Date.parse(scheduledAtUtc) < Date.now() - 60_000)) {
+          return NextResponse.json({ error: 'Please choose a valid future Nepali date and time for scheduling.' }, { status: 400 });
+        }
+
+        // Optional: persist edited email back to saved record ONLY when explicitly opted in per-recipient
+        let updatedRecords = 0;
+        for (const item of eligible) {
+          if (
+            item.updateSavedRecord &&
+            item.recordId &&
+            item.originalEmail &&
+            item.normalizedEmail !== item.originalEmail.trim().toLowerCase()
+          ) {
+            if (item.sourceTable === 'orders_v2') {
+              const { error: uErr } = await db.from('orders_v2').update({ email: item.normalizedEmail }).eq('id', item.recordId);
+              if (!uErr) updatedRecords++;
+            } else if (item.sourceTable === 'certificates') {
+              const { error: uErr } = await db.from('certificates').update({ email: item.normalizedEmail }).eq('id', item.recordId);
+              if (!uErr) updatedRecords++;
+            } else if (item.sourceTable === 'email_contacts') {
+              const { error: uErr } = await db
+                .from('email_contacts')
+                .update({ email: item.normalizedEmail, normalized_email: item.normalizedEmail })
+                .eq('id', item.recordId);
+              if (!uErr) updatedRecords++;
+            }
+          }
+        }
+
+        const campName =
+          String(body.campaignName || '').trim() ||
+          `${spec?.name || templateSlug} (${source}${ov.courseNameOverride ? ` · ${ov.courseNameOverride}` : ''})`;
+        const { data: camp } = await db
+          .from('email_campaigns')
+          .insert({
+            name: campName.slice(0, 140),
+            template_slug: templateSlug,
+            category: purpose === 'marketing' ? 'manual_marketing' : 'manual_service',
+            sender_type: purpose,
+            subject_override: ov.subjectOverride || null,
+            html_override: customTpl.html || null,
+            text_override: customTpl.text || null,
+            filters: {
+              source,
+              mode,
+              overrides: ov,
+              recipientEmails: eligible.slice(0, 200).map((e) => e.normalizedEmail),
+            },
+            status: scheduledAtUtc ? 'scheduled' : 'sending',
+            scheduled_for: scheduledAtUtc,
+            scheduled_at: scheduledAtUtc,
+            total_recipients: eligible.length,
+            excluded_count: excludedList.length,
+            exclusion_summary: exclusions,
+            created_by: `registrar_${source}`,
+            approved_by: `registrar_${source}`,
+            approved_at: new Date().toISOString(),
+          })
+          .select('id')
+          .single();
+
+        let queued = 0;
+        let skipped = 0;
+        const stamp = Date.now();
+        for (const item of eligible) {
+          const courseSlug = item.resolvedCourse.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          const batchSlug = item.resolvedBatch.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          const idempKey =
+            templateSlug === 'a1_booking_confirmed_due'
+              ? `a1_manual:${item.normalizedEmail}:${courseSlug}:${batchSlug}`
+              : templateSlug === 'a2_fully_enrolled'
+              ? `a2_manual:${item.normalizedEmail}:${courseSlug}:${batchSlug}`
+              : templateSlug === 'm2_payment_reminder' && item.orderId
+              ? `m2_reminder:${item.orderId}:${scheduledAtUtc ? scheduledAtUtc.slice(0, 10) : todayKey}:${stamp}`
+              : `manual:${camp?.id || stamp}:${item.key}:${item.normalizedEmail}`;
+
+          const res = await enqueueEmailJob({
+            idempotencyKey: idempKey,
+            recipientEmail: item.normalizedEmail,
+            recipientName: item.name,
+            purpose,
+            campaignId: camp?.id || null,
+            templateSlug,
+            priority: purpose === 'transactional' ? 15 : 50,
+            scheduledAt: scheduledAtUtc || undefined,
+            sourceEventType: `manual_${source}_${templateSlug}`,
+            sourceEventId: item.orderId || item.recordId || undefined,
+            overrideSubject: ov.subjectOverride || null,
+            overrideHtml: customTpl.html || null,
+            overrideText: customTpl.text || null,
+            variables: buildVars(item),
+          });
+          if (res.enqueued) queued++;
+          else skipped++;
+        }
+
+        return NextResponse.json(
+          {
+            ok: true,
+            campaignId: camp?.id || null,
+            scheduled: Boolean(scheduledAtUtc),
+            scheduledAtUtc,
+            queued,
+            skipped,
+            updatedRecords,
+          },
           { headers: NO_STORE }
         );
       }

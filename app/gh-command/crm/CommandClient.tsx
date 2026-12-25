@@ -10,6 +10,7 @@ import {
   logoutCommand,
 } from "@/lib/command-session";
 import { REGISTRAR_EMAIL_NAV_ITEM } from "@/components/registrar/RegistrarShell";
+import UnifiedEmailComposer from "@/components/email/UnifiedEmailComposer";
 import { useRouter } from "next/navigation";
 import {
   ArrowDown,
@@ -26,6 +27,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Mail,
   Menu,
   MessageSquareText,
   PhoneCall,
@@ -1382,6 +1384,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
 
   const queryVersion = useRef(0);
   const [moderationRows, setModerationRows] = useState<CrmLead[]>([]);
+  const [crmEmailLead, setCrmEmailLead] = useState<CrmLead | null>(null);
   const fetchLeads = useCallback(async () => {
     const version = ++queryVersion.current;
     setLoading(true);
@@ -2490,6 +2493,14 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
                         <span className="text-xs sm:text-sm font-bold text-[#111827] break-words">
                           {l.name || "Unnamed"}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => setCrmEmailLead(l)}
+                          className="inline-flex items-center gap-1 rounded-md bg-[#FFF4EB] border border-[#F5C29B] min-h-[36px] px-2.5 py-1 text-xs font-bold text-[#B44209] hover:bg-[#FFE6D1]"
+                          title="Review & Send Email to this lead"
+                        >
+                          <Mail size={12} /> Send Email
+                        </button>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded bg-[#EEF4FD] text-[#12326B] border border-[#C8D7F5] px-2 py-0.5 text-[11px] font-bold">
@@ -2665,6 +2676,50 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           courses={courses}
           courseMap={courseMap}
           onClose={() => setDrawerState(null)}
+        />
+      )}
+
+      {crmEmailLead && (
+        <UnifiedEmailComposer
+          open={Boolean(crmEmailLead)}
+          onClose={() => setCrmEmailLead(null)}
+          title={`Send Email · CRM Lead (${crmEmailLead.name || crmEmailLead.phone_number || "Lead"})`}
+          subtitle="Enter or confirm email address, edit plain-text copy, and preview live before sending"
+          source="crm"
+          allowedTemplates={[
+            {
+              slug: "m1_orientation_reminder",
+              title: "Orientation",
+              subtitle: "Schedule, link & calendar",
+            },
+            {
+              slug: "m6_schedule_update",
+              title: "Notice / Follow-up",
+              subtitle: "Direct service follow-up",
+            },
+            {
+              slug: "m3_online_marketing",
+              title: "Course Info",
+              subtitle: "Upcoming batch details",
+            },
+          ]}
+          defaultTemplate="m6_schedule_update"
+          initialRecipients={[
+            {
+              key: `crm:${crmEmailLead.id}`,
+              name: crmEmailLead.name || "Student",
+              email: "",
+              sourceTable: "manual",
+              course: crmEmailLead.course_id
+                ? courseMap.get(crmEmailLead.course_id) || `Course #${crmEmailLead.course_id}`
+                : "GyanHub Course",
+            },
+          ]}
+          initialCourseName={
+            crmEmailLead.course_id
+              ? courseMap.get(crmEmailLead.course_id) || ""
+              : ""
+          }
         />
       )}
 

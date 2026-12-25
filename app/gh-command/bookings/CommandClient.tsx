@@ -2335,23 +2335,17 @@ Confirm only after checking the actual payment records.`
                           {enr.order_id && !enr.duplicateInvoice && Number(enr.remaining_amount) > 0 && !(enr.pending_amount > 0) && (
                             <button
                               type="button"
-                              onClick={async () => {
-                                if (!confirm(`Queue payment reminder email for ${enr.full_name} (NPR ${enr.remaining_amount} remaining)?`)) return;
-                                try {
-                                  const r = await fetch("/gh-command/email-management/api", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ action: "send_payment_reminders", orderIds: [enr.order_id] }),
-                                  });
-                                  const d = await r.json();
-                                  if (!r.ok) throw new Error(d.error || "Failed to queue reminder");
-                                  if (d.queued > 0) alert("Payment reminder queued in Email Management.");
-                                  else alert(`Skipped: ${d.skipped?.[0]?.reason || "ineligible"}`);
-                                } catch (e: unknown) {
-                                  alert(e instanceof Error ? e.message : "Failed to queue reminder");
-                                }
-                              }}
-                              title="Send Payment Reminder Email"
+                              onClick={() =>
+                                setOnlineEmailModal({
+                                  mode: "online",
+                                  courseName: enr.course_name || "",
+                                  batchNo: enr.batch_no != null ? String(enr.batch_no) : "",
+                                  selectedOrderIds: [enr.order_id!],
+                                  selectedLabel: `${enr.full_name} (NPR ${enr.remaining_amount} remaining)`,
+                                  defaultTemplate: "m2_payment_reminder",
+                                })
+                              }
+                              title="Review & Send Payment Reminder Email"
                               aria-label={`Send Payment Reminder to ${enr.full_name}`}
                               className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#FEFCE8] hover:bg-[#FEF08A] text-[#854D0E] border border-[#FDE047] transition-colors"
                             >
@@ -4034,23 +4028,17 @@ Confirm only after checking the actual payment records.`
                           {lead.order_id && !lead.duplicateInvoice && Number(lead.remaining_amount ?? 0) > 0 && !(Number(lead.pending_amount ?? 0) > 0) && (
                             <button
                               type="button"
-                              onClick={async () => {
-                                if (!confirm(`Queue payment reminder email for ${lead.full_name} (NPR ${lead.remaining_amount} remaining)?`)) return;
-                                try {
-                                  const r = await fetch("/gh-command/email-management/api", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ action: "send_payment_reminders", orderIds: [lead.order_id] }),
-                                  });
-                                  const d = await r.json();
-                                  if (!r.ok) throw new Error(d.error || "Failed to queue reminder");
-                                  if (d.queued > 0) alert("Payment reminder queued in Email Management.");
-                                  else alert(`Skipped: ${d.skipped?.[0]?.reason || "ineligible"}`);
-                                } catch (err: unknown) {
-                                  alert(err instanceof Error ? err.message : "Failed to queue reminder");
-                                }
-                              }}
-                              title="Send Payment Reminder Email"
+                              onClick={() =>
+                                setPhysicalEmailModal({
+                                  mode: "physical",
+                                  courseName: lead.course_title || "",
+                                  batchNo: lead.batch_no != null ? String(lead.batch_no) : "",
+                                  selectedOrderIds: [lead.order_id!],
+                                  selectedLabel: `${lead.full_name} (NPR ${lead.remaining_amount} remaining)`,
+                                  defaultTemplate: "m2_payment_reminder",
+                                })
+                              }
+                              title="Review & Send Payment Reminder Email"
                               aria-label={`Send Payment Reminder to ${lead.full_name}`}
                               className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg bg-[#FEFCE8] hover:bg-[#FEF08A] text-[#854D0E] border border-[#FDE047] transition-colors"
                             >

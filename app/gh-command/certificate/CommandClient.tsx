@@ -10,6 +10,7 @@ import { commandRegistry } from '@/lib/command-registry';
 import { verificationUrl } from '@/lib/certificate';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { REGISTRAR_EMAIL_NAV_ITEM } from "@/components/registrar/RegistrarShell";
+import UnifiedEmailComposer from "@/components/email/UnifiedEmailComposer";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ZipDownload from "./ZipDownload";
@@ -33,6 +34,7 @@ import {
   GraduationCap,
   Layers,
   Loader2,
+  Mail,
   Menu,
   Plus,
   RefreshCw,
@@ -889,6 +891,7 @@ function CertificatesManager({
   const pageSize = 20;
 
   const [issueModalOpen, setIssueModalOpen] = useState(false);
+  const [emailCert, setEmailCert] = useState<Certificate | null>(null);
   const [previewCert, setPreviewCert] = useState<Certificate | null>(null);
   const [editingCert, setEditingCert] = useState<Certificate | null>(null);
   const [editName, setEditName] = useState("");
@@ -1929,6 +1932,18 @@ function CertificatesManager({
 
                         {viewMode === "active" ? (
                           <>
+                            {cert.certificate_image && !isUnknownEmail(cert.email) && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                aria-label={`Send certificate email for ${cert.certificate_code}`}
+                                onClick={() => setEmailCert(cert)}
+                                className="p-1.5 rounded-lg bg-[#EEF3FC] border border-[#DCE5F7] text-[#1B3B8B] hover:bg-[#DCE5F7]"
+                                title="Review & Send Certificate Email"
+                              >
+                                <Mail size={13} />
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={isBusy}
@@ -2337,6 +2352,40 @@ function CertificatesManager({
             </div>
           </div>
         </div>
+      )}
+
+      {emailCert && (
+        <UnifiedEmailComposer
+          open={Boolean(emailCert)}
+          onClose={() => setEmailCert(null)}
+          title={`Send Certificate Email · ${emailCert.certificate_code}`}
+          subtitle="Review recipient, edit plain-text copy for this send only, and preview live before sending"
+          source="certificates"
+          allowedTemplates={[
+            {
+              slug: "a5_certificate_ready",
+              title: "Certificate Ready",
+              subtitle: "Download link + verification link",
+            },
+          ]}
+          defaultTemplate="a5_certificate_ready"
+          initialRecipients={[
+            {
+              key: `cert:${emailCert.id}`,
+              name: emailCert.name || "Student",
+              email: emailCert.email || "",
+              originalEmail: emailCert.email || "",
+              sourceTable: "certificates",
+              recordId: String(emailCert.id),
+              course: resolveCourseName(emailCert),
+              certificateCode: emailCert.certificate_code,
+              certificateUrl: emailCert.certificate_image || buildVerifyUrl(emailCert),
+              verifyUrl: buildVerifyUrl(emailCert),
+              issueDate: emailCert.issue_date || undefined,
+            },
+          ]}
+          initialCourseName={resolveCourseName(emailCert)}
+        />
       )}
     </motion.div>
   );

@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import AudienceWizard from '@/components/email/AudienceWizard';
 import SentEmailViewerModal from '@/components/email/SentEmailViewerModal';
+import UnifiedEmailComposer from '@/components/email/UnifiedEmailComposer';
 import { RegistrarShell } from '@/components/registrar/RegistrarShell';
 import { NepaliDatePicker, Time12hPicker } from '@/components/email/NepaliDatePicker';
-import { formatBsDateTime } from '@/lib/email/nepali-date';
+import { formatBsDateTime, todayBsParts, bsPartsToAdIsoDate } from '@/lib/email/nepali-date';
+import { normalizeMojibake } from '@/lib/email/composer-copy';
 import {
   Mail,
   Users,
@@ -233,6 +235,17 @@ export default function EmailManagementClient() {
     text: string;
     mode: 'desktop' | 'mobile' | 'text';
   } | null>(null);
+
+  // Phase 3: Unified Review & Edit Composer modal + in-app reschedule & confirm dialogs
+  const [composeReviewOpen, setComposeReviewOpen] = useState(false);
+  const [rescheduleModal, setRescheduleModal] = useState<{
+    id: string;
+    name: string;
+    dateAd: string;
+    time24: string;
+  } | null>(null);
+  const [confirmRestoreTpl, setConfirmRestoreTpl] = useState(false);
+  const [confirmSendAllPilots, setConfirmSendAllPilots] = useState(false);
 
   // Settings form state
   const [settingsForm, setSettingsForm] = useState<OverviewData['settings'] | null>(null);
@@ -1148,26 +1161,47 @@ export default function EmailManagementClient() {
                   >
                     Save New Version
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy || !selectedSlug}
-                    onClick={async () => {
-                      if (!window.confirm(`Restore default GyanHub branded template for ${selectedSlug}?`)) return;
-                      const r = await postAction({ action: 'restore_default_template', slug: selectedSlug });
-                      if (r?.template) {
-                        setEditSubject(r.template.subject_template);
-                        setEditHtml(r.template.html_template);
-                        setEditText(r.template.text_template);
-                        setBanner({ type: 'ok', text: `Restored ${selectedSlug} to default (v${r.template.version}).` });
-                        loadTemplates();
-                        loadTemplatePreview(selectedSlug, r.template.subject_template, r.template.html_template, r.template.text_template);
-                        loadTemplateVersions(selectedSlug);
-                      }
-                    }}
-                    className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium hover:bg-slate-50 disabled:opacity-50"
-                  >
-                    Restore Default
-                  </button>
+                  {confirmRestoreTpl ? (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs">
+                      <span>Restore default for {selectedSlug}?</span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setConfirmRestoreTpl(false);
+                          const r = await postAction({ action: 'restore_default_template', slug: selectedSlug });
+                          if (r?.template) {
+                            setEditSubject(r.template.subject_template);
+                            setEditHtml(r.template.html_template);
+                            setEditText(r.template.text_template);
+                            setBanner({ type: 'ok', text: `Restored ${selectedSlug} to default (v${r.template.version}).` });
+                            loadTemplates();
+                            loadTemplatePreview(selectedSlug, r.template.subject_template, r.template.html_template, r.template.text_template);
+                            loadTemplateVersions(selectedSlug);
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded bg-[#1B3B8B] text-white font-semibold"
+                      >
+                        Yes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmRestoreTpl(false)}
+                        className="px-2 py-0.5 rounded border border-slate-300 bg-white text-slate-700"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy || !selectedSlug}
+                      onClick={() => setConfirmRestoreTpl(true)}
+                      className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      Restore Default
+                    </button>
+                  )}
 
                   <input
                     value={testRecipient}
@@ -1200,21 +1234,42 @@ export default function EmailManagementClient() {
                   >
                     Send Test Email
                   </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      if (!window.confirm(`Send all 12 branded pilot templates to allowlisted inbox ${testRecipient}?`)) return;
-                      const r = await postAction({ action: 'send_all_test_templates', recipientEmail: testRecipient });
-                      if (r?.results) {
-                        const okCount = r.results.filter((x: any) => x.outcome === 'accepted').length;
-                        setBanner({ type: okCount === r.results.length ? 'ok' : 'err', text: `Sent ${okCount}/${r.results.length} pilot templates to ${testRecipient}.` });
-                      }
-                    }}
-                    className="px-3.5 py-2 rounded-lg bg-orange-600 text-white font-medium hover:bg-orange-700 disabled:opacity-50"
-                  >
-                    Send All 12 Test Templates
-                  </button>
+                  {confirmSendAllPilots ? (
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-orange-50 border border-orange-300 text-orange-900 text-xs">
+                      <span>Send all 12 pilots to {testRecipient}?</span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                          setConfirmSendAllPilots(false);
+                          const r = await postAction({ action: 'send_all_test_templates', recipientEmail: testRecipient });
+                          if (r?.results) {
+                            const okCount = r.results.filter((x: any) => x.outcome === 'accepted').length;
+                            setBanner({ type: okCount === r.results.length ? 'ok' : 'err', text: `Sent ${okCount}/${r.results.length} pilot templates to ${testRecipient}.` });
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded bg-[#F37021] text-white font-semibold"
+                      >
+                        Yes, Send
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmSendAllPilots(false)}
+                        className="px-2 py-0.5 rounded border border-slate-300 bg-white text-slate-700"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setConfirmSendAllPilots(true)}
+                      className="px-3.5 py-2 rounded-lg bg-orange-600 text-white font-medium hover:bg-orange-700 disabled:opacity-50"
+                    >
+                      Send All 12 Test Templates
+                    </button>
+                  )}
                 </div>
                 {templateVersions.length > 0 && (
                   <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500">
@@ -1236,8 +1291,8 @@ export default function EmailManagementClient() {
                 <div key={rule.rule_key} className="p-4 space-y-2.5">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                      <div className="text-sm font-bold text-[#0D2350]">{rule.name}</div>
-                      <div className="text-xs text-slate-600 mt-0.5">{rule.description}</div>
+                      <div className="text-sm font-bold text-[#0D2350]">{normalizeMojibake(rule.name)}</div>
+                      <div className="text-xs text-slate-600 mt-0.5">{normalizeMojibake(rule.description)}</div>
                       <div className="text-[11px] text-slate-500 mt-1">
                         Template: <span className="font-mono">{rule.template_slug}</span> · Sender: {rule.sender_type}
                       </div>
@@ -1312,7 +1367,7 @@ export default function EmailManagementClient() {
                         const r = await postAction({ action: 'preview_template', slug: rule.template_slug });
                         if (r?.preview) {
                           setAutoPreviewModal({
-                            title: `${rule.name} — Template Preview`,
+                            title: `${normalizeMojibake(rule.name)} — Template Preview`,
                             subject: r.preview.subject,
                             html: r.preview.html,
                             text: r.preview.text,
@@ -1637,47 +1692,11 @@ export default function EmailManagementClient() {
               </button>
               <button
                 type="button"
-                disabled={busy || !campName.trim()}
-                onClick={async () => {
-                  if (!window.confirm(`Queue campaign "${campName}" for individual delivery?`)) return;
-                  const inc = campInclude.map((t) => ({ type: t }));
-                  if (campCourseFilter.trim()) inc.push({ type: 'course', value: campCourseFilter.trim() } as any);
-                  const r = await postAction({
-                    action: 'launch_campaign',
-                    name: campName,
-                    templateSlug: campSlug,
-                    orientation:
-                      campSlug === 'm1_orientation_reminder'
-                        ? {
-                            courseName: campOrientCourse || campCourseFilter,
-                            batchName: campOrientBatch,
-                            orientationDate: campOrientDate,
-                            startTime: campOrientStart,
-                            endTime: campOrientEnd,
-                            joinUrl: campOrientLink,
-                            instructions: campOrientInstr,
-                          }
-                        : undefined,
-                    purpose: campPurpose,
-                    matchMode: campMatchMode,
-                    includeScopes: inc,
-                    excludeScopes: campExclude.map((t) => ({ type: t })),
-                    subjectOverride: campSubjectOverride || undefined,
-                    manualEmails: campManualEmails.split(',').map((s) => s.trim()).filter(Boolean),
-                    scheduledKathmandu: campScheduleKtm || undefined,
-                  });
-                  if (r) {
-                    setBanner({
-                      type: 'ok',
-                      text: `Campaign created: ${r.enqueued} recipient jobs queued (${r.excluded} excluded).`,
-                    });
-                    setCampName('');
-                    loadCampaigns();
-                  }
-                }}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-700 disabled:opacity-50"
+                disabled={busy}
+                onClick={() => setComposeReviewOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#F37021] text-white text-xs font-bold hover:bg-[#d95a12] disabled:opacity-50"
               >
-                {campScheduleKtm ? 'Confirm & Schedule Campaign' : 'Confirm & Queue Campaign'}
+                <Send size={13} /> Review Recipients &amp; Edit Email Before Sending
               </button>
             </div>
 
@@ -1774,14 +1793,14 @@ export default function EmailManagementClient() {
                           {['scheduled', 'paused', 'draft'].includes(c.status) && (
                             <button
                               type="button"
-                              onClick={async () => {
-                                const nextKtm = window.prompt('Enter new Nepal Time schedule (YYYY-MM-DDTHH:mm):', '');
-                                if (!nextKtm) return;
-                                const r = await postAction({ action: 'reschedule_campaign', campaignId: c.id, scheduledKathmandu: nextKtm });
-                                if (r) {
-                                  setBanner({ type: 'ok', text: `Rescheduled "${c.name}".` });
-                                  loadCampaigns();
-                                }
+                              onClick={() => {
+                                const t = todayBsParts();
+                                setRescheduleModal({
+                                  id: c.id,
+                                  name: c.name,
+                                  dateAd: bsPartsToAdIsoDate(t.year, t.month, t.day) || '',
+                                  time24: '20:00',
+                                });
                               }}
                               className="inline-flex items-center gap-1 px-2 py-1 rounded border border-blue-200 text-blue-700"
                             >
@@ -2114,6 +2133,99 @@ export default function EmailManagementClient() {
                   />
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {composeReviewOpen && (
+        <UnifiedEmailComposer
+          open={composeReviewOpen}
+          onClose={() => setComposeReviewOpen(false)}
+          title={`Review & Send Campaign${campName.trim() ? ` · ${campName.trim()}` : ''}`}
+          subtitle="Inspect the full recipient list, edit plain-text copy for this send only, and preview per recipient before sending"
+          source="campaign"
+          allowedTemplates={[
+            { slug: campSlug, title: campSlug, subtitle: campPurpose === 'marketing' ? 'Marketing campaign' : 'Service email' },
+          ]}
+          defaultTemplate={campSlug}
+          campaignName={campName.trim() || undefined}
+          campaignQuery={{
+            purpose: campPurpose,
+            matchMode: campMatchMode,
+            includeScopes: [
+              ...campInclude.map((t) => ({ type: t })),
+              ...(campCourseFilter.trim() ? [{ type: 'course', value: campCourseFilter.trim() }] : []),
+            ],
+            excludeScopes: campExclude.map((t) => ({ type: t })),
+            courseFilter: campCourseFilter.trim() || undefined,
+            manualEmails: campManualEmails.split(',').map((s) => s.trim()).filter(Boolean),
+          }}
+          initialCourseName={campOrientCourse || campCourseFilter}
+          initialBatchLabel={campOrientBatch}
+          onSuccess={() => {
+            setCampName('');
+            loadCampaigns();
+            loadOverview();
+          }}
+        />
+      )}
+
+      {rescheduleModal && (
+        <div className="fixed inset-0 z-[10060] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#DCE5F7] shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-3.5 bg-[#1B3B8B] text-white flex items-center justify-between">
+              <div className="font-bold text-sm">Reschedule Campaign (Nepal Time)</div>
+              <button type="button" onClick={() => setRescheduleModal(null)} className="p-1 rounded hover:bg-white/10">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-4 space-y-3 text-xs">
+              <div className="font-semibold text-[#1B3B8B] truncate">{rescheduleModal.name}</div>
+              <div>
+                <label className="block text-slate-600 mb-1">Nepali Date (BS)</label>
+                <NepaliDatePicker
+                  value={rescheduleModal.dateAd}
+                  onChange={(d) => setRescheduleModal({ ...rescheduleModal, dateAd: d })}
+                  allowClear={false}
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 mb-1">Time (AM/PM, Nepal Time)</label>
+                <Time12hPicker
+                  value={rescheduleModal.time24}
+                  onChange={(t) => setRescheduleModal({ ...rescheduleModal, time24: t })}
+                  className="w-full"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRescheduleModal(null)}
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !rescheduleModal.dateAd}
+                  onClick={async () => {
+                    const nextKtm = `${rescheduleModal.dateAd}T${rescheduleModal.time24}`;
+                    const r = await postAction({
+                      action: 'reschedule_campaign',
+                      campaignId: rescheduleModal.id,
+                      scheduledKathmandu: nextKtm,
+                    });
+                    if (r) {
+                      setBanner({ type: 'ok', text: `Rescheduled "${rescheduleModal.name}".` });
+                      setRescheduleModal(null);
+                      loadCampaigns();
+                    }
+                  }}
+                  className="px-4 py-2 rounded-lg bg-[#F37021] text-white font-bold hover:bg-[#d95a12] disabled:opacity-50"
+                >
+                  Save Schedule
+                </button>
+              </div>
             </div>
           </div>
         </div>

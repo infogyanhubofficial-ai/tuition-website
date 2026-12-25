@@ -92,7 +92,10 @@ test('All authorized admission and payment mutation routes invoke emitAdmissionM
 });
 
 test('BookingsEmailModal exposes exactly 3 templates, editable content, and Schedule for Later', () => {
-  const src = fs.readFileSync(path.join(process.cwd(), 'components/email/BookingsEmailModal.tsx'), 'utf8');
+  const src =
+    fs.readFileSync(path.join(process.cwd(), 'components/email/BookingsEmailModal.tsx'), 'utf8') +
+    '\n' +
+    fs.readFileSync(path.join(process.cwd(), 'components/email/UnifiedEmailComposer.tsx'), 'utf8');
   assert.ok(src.includes("title: 'Orientation'"));
   assert.ok(src.includes("title: 'Remaining Due Payment'"));
   assert.ok(src.includes("title: 'A1 · Confirmed Booking'"));
@@ -200,4 +203,30 @@ test('Phase 2: SentEmailViewerModal uses sandboxed iframe, handles missing previ
   assert.ok(api.includes("view === 'sent_email_detail'"));
   assert.ok(api.includes('previewAvailable'));
   assert.ok(api.includes('recentSends'));
+});
+
+test('Phase 3: Unified Review & Edit Composer wired into Bookings, CRM, Certificates, and Email Management', () => {
+  const composer = fs.readFileSync(path.join(process.cwd(), 'components/email/UnifiedEmailComposer.tsx'), 'utf8');
+  assert.ok(composer.includes('Also update saved record'));
+  assert.ok(composer.includes('detectMissingPersonalVariables'));
+  assert.ok(composer.includes('sandbox=""'));
+  assert.ok(composer.includes('Previewing as:'));
+  assert.ok(composer.includes('Send Test to Myself'));
+  assert.ok(!composer.includes('window.confirm') && !composer.includes('window.prompt'));
+
+  const bookings = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/bookings/CommandClient.tsx'), 'utf8');
+  assert.ok(!bookings.includes('action: "send_payment_reminders"'));
+
+  const crm = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/crm/CommandClient.tsx'), 'utf8');
+  assert.ok(crm.includes('UnifiedEmailComposer'));
+
+  const cert = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/certificate/CommandClient.tsx'), 'utf8');
+  assert.ok(cert.includes('UnifiedEmailComposer') && cert.includes('a5_certificate_ready'));
+
+  const emailMgmt = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/email-management/EmailManagementClient.tsx'), 'utf8');
+  assert.ok(emailMgmt.includes('UnifiedEmailComposer') && emailMgmt.includes('normalizeMojibake'));
+  assert.ok(!emailMgmt.includes('window.confirm') && !emailMgmt.includes('window.prompt'));
+
+  const copyMod = fs.readFileSync(path.join(process.cwd(), 'lib/email/composer-copy.ts'), 'utf8');
+  assert.ok(copyMod.includes('escapeHtmlSafe') && copyMod.includes('plainTextToSafeHtml'));
 });
