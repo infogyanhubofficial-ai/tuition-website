@@ -35,6 +35,10 @@ import {
   X,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import {
+  aggregateCourseAndBatchAnalytics,
+  sameReferenceBatch,
+} from "@/lib/course-analytics-batches";
 import { createClient } from '@/lib/command-client';
 import {
   ResponsiveContainer,
@@ -124,20 +128,11 @@ interface CategoryRule {
 
 interface CourseBillingRow {
   syllabusId: number;
-  batchLabel: string;
+  batchNo: number | null;
   agreedFee: number;
   verifiedPaid: number;
   pendingVerification: number;
   createdAt: string;
-}
-
-function normalizeBatchLabel(raw: string | number | null | undefined): string {
-  if (raw === null || raw === undefined) return "Unassigned";
-  const text = String(raw).trim();
-  if (!text) return "Unassigned";
-  const numMatch = text.match(/^(?:batch\s*#?\s*)?(\d+)$/i);
-  if (numMatch) return `Batch ${numMatch[1]}`;
-  return text;
 }
 
 interface BatchStatItem {
@@ -843,144 +838,13 @@ function useAnalytics(
 
     const expectedCash = currentCash - outPayable;
 
-    interface CourseAccum {
-      id: string;
-      syllabusId: number;
-      name: string;
-      revenue: number;
-      tutor: number;
-      marketing: number;
-      hasOrderData: boolean;
-      agreedFees: number;
-      orderVerifiedRevenue: number;
-      pendingVerification: number;
-      hasTutorData: boolean;
-      tutorPaid: number;
-      tutorOutstanding: number;
-    }
-    interface BatchAccum extends CourseAccum {
-      courseName: string;
-      batch: string;
-      lastDate: string;
-    }
-
-    const courseMap = new Map<number, CourseAccum>();
-    const batchMap = new Map<string, BatchAccum>();
-
-    const ensureCourse = (syllabusId: number): CourseAccum => {
-      let cRow = courseMap.get(syllabusId);
-      if (!cRow) {
-        const syllabus = syllabi.find((s) => s.id === syllabusId);
-        const cName = syllabus ? syllabus.name : `Course #${syllabusId}`;
-        cRow = {
-          id: String(syllabusId),
-          syllabusId,
-          name: cName,
-          revenue: 0,
-          tutor: 0,
-          marketing: 0,
-          hasOrderData: false,
-          agreedFees: 0,
-          orderVerifiedRevenue: 0,
-          pendingVerification: 0,
-          hasTutorData: false,
-          tutorPaid: 0,
-          tutorOutstanding: 0,
-        };
-        courseMap.set(syllabusId, cRow);
-      }
-      return cRow;
-    };
-
-    const ensureBatch = (syllabusId: number, rawBatch: string, txDate: string): BatchAccum => {
-      const batch = normalizeBatchLabel(rawBatch);
-      const bId = `${syllabusId}::${batch.toLowerCase()}`;
-      let bRow = batchMap.get(bId);
-      if (!bRow) {
-        const cRow = ensureCourse(syllabusId);
-        bRow = {
-          id: bId,
-          syllabusId,
-          name: cRow.name,
-          courseName: cRow.name,
-          batch,
-          revenue: 0,
-          tutor: 0,
-          marketing: 0,
-          hasOrderData: false,
-          agreedFees: 0,
-          orderVerifiedRevenue: 0,
-          pendingVerification: 0,
-          hasTutorData: false,
-          tutorPaid: 0,
-          tutorOutstanding: 0,
-          lastDate: txDate,
-        };
-        batchMap.set(bId, bRow);
-      }
-      if (txDate && txDate > bRow.lastDate) bRow.lastDate = txDate;
-      return bRow;
-    };
-
-    // 1. Aggregate authoritative student billing (orders_v2 -> enrollments_v2 -> course_batches_v2)
-    billingRows.forEach((b) => {
-      const cRow = ensureCourse(b.syllabusId);
-      cRow.hasOrderData = true;
-      cRow.agreedFees += b.agreedFee;
-      cRow.orderVerifiedRevenue += b.verifiedPaid;
-      cRow.pendingVerification += b.pendingVerification;
-
-      const bRow = ensureBatch(b.syllabusId, b.batchLabel, b.createdAt);
-      bRow.hasOrderData = true;
-      bRow.agreedFees += b.agreedFee;
-      bRow.orderVerifiedRevenue += b.verifiedPaid;
-      bRow.pendingVerification += b.pendingVerification;
+    const { courseMap, batchMap } = aggregateCourseAndBatchAnalytics({
+      accountingRows: rows,
+      syllabi,
+      billingRows,
     });
 
-    // 2. Aggregate accounting ledger entries (including OUTSTANDING tutor dues)
-    rows.forEach((t) => {
-      const isAllocatedMarketing = t.category === "MARKETING" && t.is_accounting === false;
-      const isTutorExpense = t.category === "TUTOR_PAYMENT" && t.is_accounting === true;
-      const isDirectCoursePnl =
-        (t.category === "COURSE_INCOME" || t.category === "TUTOR_PAYMENT") &&
-        t.is_accounting === true;
-
-      // Include CURRENT and OUTSTANDING tutor expenses in Course & Batch Analytics;
-      // exclude OUTSTANDING for other categories (e.g. COURSE_INCOME, MARKETING).
-      if (t.accounting_status === "OUTSTANDING" && !isTutorExpense) return;
-
-      if (!isAllocatedMarketing && !isDirectCoursePnl) return;
-      if (!t.syllabus_id) return;
-
-      const cRow = ensureCourse(t.syllabus_id);
-      const bRow = t.batch_name ? ensureBatch(t.syllabus_id, t.batch_name, t.transaction_date) : null;
-
-      if (t.category === "COURSE_INCOME") {
-        cRow.revenue += t.amount;
-        if (bRow) bRow.revenue += t.amount;
-      }
-      if (t.category === "TUTOR_PAYMENT") {
-        cRow.tutor += t.amount;
-        cRow.hasTutorData = true;
-        if (bRow) {
-          bRow.tutor += t.amount;
-          bRow.hasTutorData = true;
-        }
-        if (t.accounting_status === "OUTSTANDING") {
-          cRow.tutorOutstanding += t.amount;
-          if (bRow) bRow.tutorOutstanding += t.amount;
-        } else {
-          cRow.tutorPaid += t.amount;
-          if (bRow) bRow.tutorPaid += t.amount;
-        }
-      }
-      if (t.category === "MARKETING") {
-        cRow.marketing += t.amount;
-        if (bRow) bRow.marketing += t.amount;
-      }
-    });
-
-    const finalizeBilling = <T extends CourseAccum>(item: T) => {
+    const finalizeBilling = <T extends typeof courseMap extends Map<any, infer V> ? V : never>(item: T) => {
       const agreedFees = item.hasOrderData ? item.agreedFees : null;
       const verifiedRevenue = item.hasOrderData ? item.orderVerifiedRevenue : item.revenue;
       const studentOutstanding =
@@ -1242,7 +1106,7 @@ function BatchAccountSheetModal({
           (r.accounting_status !== "OUTSTANDING" ||
             (r.category === "TUTOR_PAYMENT" && r.is_accounting === true)) &&
           r.syllabus_id === batchItem.syllabusId &&
-          r.batch_name === batchItem.batch &&
+          sameReferenceBatch(r.batch_name, batchItem.batch) &&
           ((r.category === "MARKETING" && r.is_accounting === false) ||
             ((r.category === "COURSE_INCOME" || r.category === "TUTOR_PAYMENT") &&
               r.is_accounting === true))
@@ -1605,7 +1469,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
           if (!b) return;
           computed.push({
             syllabusId: b.syllabus_id,
-            batchLabel: b.batch_no > 0 ? `Batch ${b.batch_no}` : "Unassigned",
+            batchNo: b.batch_no > 0 ? b.batch_no : null,
             agreedFee: Number(o.locked_price ?? 0),
             verifiedPaid: Number(o.paid_amount ?? 0),
             pendingVerification: Number(o.pending_amount ?? 0),
@@ -1675,7 +1539,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
 
     const matching = allRows
       .filter((r) => {
-        if (String(r.syllabus_id) !== courseId || r.batch_name !== batchName) return false;
+        if (String(r.syllabus_id) !== courseId || !sameReferenceBatch(r.batch_name, batchName)) return false;
         if (r.category !== category) return false;
         if (isTutor) return r.accounting_status !== "OUTSTANDING";
         if (isMarketing) return r.is_accounting === false;
@@ -1737,7 +1601,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
         (r) =>
           r.category === "TUTOR_PAYMENT" &&
           r.syllabus_id === syllabusId &&
-          r.batch_name === batch &&
+          sameReferenceBatch(r.batch_name, batch) &&
           (kind === "OUTSTANDING"
             ? r.accounting_status === "OUTSTANDING"
             : r.accounting_status !== "OUTSTANDING")
@@ -1929,7 +1793,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
                   Course Analytics
                 </h2>
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-[#EEF4FD] border border-[#DCE3ED] text-[#12326B]">
-                  Manual accounts · All time
+                  Reference batch · Manual accounts
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-[#5B6472] mt-0.5">
@@ -2114,7 +1978,7 @@ function AccountsManager({ supabase }: { supabase: any }) {
             <table className="w-full min-w-[840px] text-sm text-left border-collapse">
               <thead className="bg-[#EEF4FD] text-[#12326B] text-xs uppercase tracking-wider font-bold border-b border-[#DCE3ED]">
                 <tr>
-                  <th scope="col" className="px-4 py-3">Batch</th>
+                  <th scope="col" className="px-4 py-3">Reference Batch</th>
                   <th scope="col" className="px-3 py-3 text-right" title="Total agreed student fees from active orders">Agreed Fees</th>
                   <th scope="col" className="px-3 py-3 text-right">Revenue (NPR)</th>
                   <th scope="col" className="px-3 py-3 text-right" title="Agreed Student Fees − Verified Payments">Student Due</th>

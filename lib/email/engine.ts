@@ -20,6 +20,7 @@ import {
   buildBookingReference,
   buildPaymentScreenshotMailto,
 } from './fonepay-qr';
+import { buildCertificateEmailVariables } from './certificate-links';
 import { recordEmailFailure } from './failures-server';
 import { evaluatePaymentReminderEligibility } from './payment-reminder-policy';
 
@@ -188,8 +189,29 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
 
   const urls = buildUnsubscribeUrls(contact.id, normalized);
   const bookingRef = String(input.variables.booking_reference || buildBookingReference(input.sourceEventId));
+  const certVars =
+    tpl.slug === 'a5_certificate_ready'
+      ? buildCertificateEmailVariables({
+          certificateCode: String(
+            input.variables.certificate_number || input.variables.certificate_code || ''
+          ),
+          courseName: String(input.variables.course_name || ''),
+          issueDateIso: String(
+            input.variables.issue_date_iso || input.variables.issue_date || ''
+          ),
+          syllabusId: input.variables.syllabus_id,
+          candidateDownloadUrl: String(
+            input.variables.download_url || input.variables.certificate_download_url || ''
+          ),
+          candidateVerifyUrl: String(
+            input.variables.verify_url || input.variables.certificate_verify_url || ''
+          ),
+        })
+      : {};
+
   const vars: Record<string, string | number | null | undefined> = {
     ...input.variables,
+    ...certVars,
     booking_reference: bookingRef,
     fonepay_qr_url: input.variables.fonepay_qr_url || FONEPAY_QR_PREVIEW_URL,
     fonepay_qr_download_url: input.variables.fonepay_qr_download_url || FONEPAY_QR_DOWNLOAD_URL,
@@ -207,7 +229,8 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
   };
 
   const spec = DEFAULT_TEMPLATE_BY_SLUG.get(tpl.slug);
-  // Ensure Orientation (Google Calendar) and Payment Reminder (Fonepay QR + Download + Screenshot mailto)
+  // Ensure Orientation (Google Calendar), Payment Reminder (Fonepay QR + Download + Screenshot mailto),
+  // and Certificate Ready (Direct Download + Add to LinkedIn + Dynamic Course Review)
   // automatically use the upgraded branded template even when DB holds an older HTML version.
   const useUpgradedOrientation =
     tpl.slug === 'm1_orientation_reminder' &&
@@ -217,7 +240,12 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
     tpl.slug === 'm2_payment_reminder' &&
     Boolean(spec) &&
     !String(tpl.html_template || '').includes('{{fonepay_qr_url}}');
-  const useUpgradedSpec = useUpgradedOrientation || useUpgradedPaymentReminder;
+  const useUpgradedCertificate =
+    tpl.slug === 'a5_certificate_ready' &&
+    Boolean(spec) &&
+    !String(tpl.html_template || '').includes('{{linkedin_url}}');
+  const useUpgradedSpec =
+    useUpgradedOrientation || useUpgradedPaymentReminder || useUpgradedCertificate;
 
   const rendered = renderBrandedEmail({
     subjectTemplate: input.overrideSubject || tpl.subject_template,

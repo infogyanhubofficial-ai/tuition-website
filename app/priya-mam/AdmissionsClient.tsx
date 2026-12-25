@@ -12,7 +12,7 @@ import { Modal } from "@/components/ui/learning-ui";
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { createClient, saveEntry, setCrmShowAll, getLastCrmFullCount } from '@/lib/admissions-client';
+import { createClient, saveEntry, appendAdmissionNote, setCrmShowAll, getLastCrmFullCount } from '@/lib/admissions-client';
 import { deskFields } from '@/lib/admissions-fields';
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -1650,6 +1650,58 @@ function AdmissionsView({
   );
   const [searchQuery, setSearchQuery] = useState("");
 
+  // Add Admission Note Modal (append-only, attributed to Priya Mam)
+  const [noteEntry, setNoteEntry] = useState<AdmissionEntry | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const noteRequestKey = useRef<string>("");
+
+  const openNoteModal = (entry: AdmissionEntry) => {
+    noteRequestKey.current = crypto.randomUUID();
+    setNoteEntry(entry);
+    setNoteDraft("");
+    setNoteError(null);
+  };
+
+  const handleAppendAdmissionNote = async () => {
+    if (!noteEntry || savingNote) return;
+    const trimmed = noteDraft.trim();
+    if (!trimmed) {
+      setNoteError("Please enter a note before saving.");
+      return;
+    }
+    if (trimmed.length > 1500) {
+      setNoteError("Note must be 1,500 characters or fewer.");
+      return;
+    }
+    setSavingNote(true);
+    setNoteError(null);
+    try {
+      const result = await appendAdmissionNote({
+        kind: noteEntry.desk,
+        admission: noteEntry.id,
+        target: noteEntry.order_id,
+        note: trimmed,
+        request_id: noteRequestKey.current || crypto.randomUUID(),
+      });
+      const updatedNotes = result.notes;
+      const patchList = (list: AdmissionEntry[]) =>
+        list.map((row) =>
+          row.id === noteEntry.id ? { ...row, notes: updatedNotes } : row
+        );
+      if (noteEntry.desk === "online") setOnlineEntries(patchList);
+      else setPhysicalEntries(patchList);
+      setNoteDraft("");
+      setNoteEntry(null);
+      noteRequestKey.current = "";
+    } catch (err: unknown) {
+      setNoteError(err instanceof Error ? err.message : "Could not save note.");
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
   // Update Details Modal (audit-only note append)
   const [updatingEntry, setUpdatingEntry] = useState<AdmissionEntry | null>(null);
   const [updName, setUpdName] = useState("");
@@ -3066,6 +3118,13 @@ function AdmissionsView({
                       )}
                       <button
                         type="button"
+                        onClick={() => openNoteModal(entry)}
+                        className={cn(BTN_GHOST_CLS, "min-h-[44px] px-3 text-xs")}
+                      >
+                        <MessageSquarePlus size={ICON.sm} /> Add Note
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => openUpdateModal(entry)}
                         className={cn(BTN_GHOST_CLS, "min-h-[44px] px-3 text-xs")}
                       >
@@ -3264,7 +3323,18 @@ function AdmissionsView({
                         </div>
                       </td>
                       <td className="px-4 py-3 align-top">
-                        <AdmissionNotes notes={entry.notes} />
+                        <div className="space-y-1.5">
+                          <AdmissionNotes notes={entry.notes} />
+                          {!entry.is_cancelled && (
+                            <button
+                              type="button"
+                              onClick={() => openNoteModal(entry)}
+                              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-[#12326B] transition-colors hover:border-[#12326B]/40 hover:bg-blue-50"
+                            >
+                              <MessageSquarePlus size={12} /> Add Note
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 align-top text-right">
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -3340,6 +3410,125 @@ function AdmissionsView({
           </div>
         </form>
       </div>}
+      {/* Add Admission Note Modal (append-only, attributed to Priya Mam) */}
+      <AnimatePresence>
+        {noteEntry && (
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/45 p-3 sm:p-4 backdrop-blur-xs"
+            onClick={() => !savingNote && setNoteEntry(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={MOTION}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="priya-add-note-title"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-slate-200 bg-[var(--c-navy)] px-5 py-4 text-white">
+                <div className="min-w-0 pr-2">
+                  <h3 id="priya-add-note-title" className={cn(TX.emph, "font-semibold")}>
+                    Add Admission Note
+                  </h3>
+                  <p className={cn(TX.micro, "text-slate-300 truncate")}>
+                    {noteEntry.full_name} · {noteEntry.course_title}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingNote}
+                  onClick={() => setNoteEntry(null)}
+                  aria-label="Close note dialog"
+                  className="rounded p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+                >
+                  <X size={ICON.md} />
+                </button>
+              </div>
+
+              <div className="space-y-3.5 p-5">
+                {noteEntry.notes && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Existing Notes (preserved)
+                    </p>
+                    <div className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-5 text-slate-600">
+                      {deskSummary(noteEntry.notes) || "No previous notes"}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="priya-admission-note-input"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    New Note
+                  </label>
+                  <textarea
+                    id="priya-admission-note-input"
+                    rows={4}
+                    maxLength={1500}
+                    disabled={savingNote}
+                    value={noteDraft}
+                    onChange={(e) => {
+                      setNoteDraft(e.target.value);
+                      if (noteError) setNoteError(null);
+                    }}
+                    placeholder="Type admission note here (will be appended to existing notes)..."
+                    className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-[var(--c-blue)] focus:ring-2 focus:ring-[var(--c-blue-ring)] disabled:opacity-50"
+                  />
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span>
+                      Saved with attribution:{" "}
+                      <strong className="text-[#12326B]">Notes added by Priya Mam</strong>
+                    </span>
+                    <span className="font-mono tabular-nums">{noteDraft.trim().length}/1500</span>
+                  </div>
+                </div>
+
+                {noteError && (
+                  <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                    {noteError}
+                  </p>
+                )}
+
+                <p className="rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2 text-[11px] text-slate-600">
+                  Saving a note appends to admission history only. Admission status, payments, and commissions remain unchanged.
+                </p>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={savingNote}
+                    onClick={() => setNoteEntry(null)}
+                    className={cn(BTN_GHOST_CLS, "min-h-[44px] px-4 text-xs")}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingNote || !noteDraft.trim()}
+                    onClick={() => void handleAppendAdmissionNote()}
+                    className={cn(BTN_PRIMARY_CLS, "min-h-[44px] px-4 text-xs")}
+                  >
+                    {savingNote ? (
+                      <>
+                        <Loader2 size={14} className="animate-spin" /> Saving…
+                      </>
+                    ) : (
+                      "Save Note"
+                    )}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* Update Details Modal */}
       <AnimatePresence>
         {updatingEntry && (

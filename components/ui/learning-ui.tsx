@@ -66,7 +66,7 @@ export function linkedIn(cert: PublicCertificate, url: string) {
     params.set('issueYear', String(date.getUTCFullYear()));
     params.set('issueMonth', String(date.getUTCMonth() + 1));
   }
-  return 'https://www.linkedin.com/dashboard/add?' + params;
+  return 'https://www.linkedin.com/profile/add?' + params;
 }
 
 export function StatusBadge({

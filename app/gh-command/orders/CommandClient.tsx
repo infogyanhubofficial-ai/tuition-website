@@ -1,6 +1,10 @@
 "use client";
 
 import { recordPath } from "@/lib/activity-record";
+import {
+  countPendingDepositVerifications,
+  isPendingDepositVerification,
+} from "@/lib/orders-verification-filter";
 import { useCommandRefresh } from "@/lib/use-command-refresh";
 import { invalidateCommandCache } from "@/lib/command-cache";
 
@@ -537,7 +541,7 @@ function OrdersManager({
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<
-    "all" | "pending" | "verified" | "rejected"
+    "all" | "pending_deposit" | "pending" | "verified" | "rejected"
   >("all");
   const [orderTypeFilter, setOrderTypeFilter] = useState<
     "all" | "recording" | "Online Course" | "physical" | "others"
@@ -545,6 +549,11 @@ function OrdersManager({
   const [showAllOrders, setShowAllOrders] = useState(true);
   const [reviewingOrderId, setReviewingOrderId] = useState<string | null>(null);
   const [archiveError, setArchiveError] = useState<{ orderId: string; message: string } | null>(null);
+
+  const pendingDepositCount = useMemo(
+    () => countPendingDepositVerifications(data),
+    [data]
+  );
 
   const filteredData = useMemo(() => {
     return data.filter((o: Order) => {
@@ -570,6 +579,8 @@ function OrdersManager({
       const matchesStatus =
         statusFilter === "all"
           ? true
+          : statusFilter === "pending_deposit"
+          ? isPendingDepositVerification(o)
           : statusFilter === "pending" &&
             (o.status === "pending" || o.pending_amount > 0)
           ? true
@@ -676,7 +687,7 @@ function OrdersManager({
     } finally {
       setReviewingOrderId(null);
     }
-    refresh();
+    await refresh();
     setSelectedOrder(null);
   };
 
@@ -764,6 +775,61 @@ function OrdersManager({
 
       <OrderInsights data={data} />
 
+      {/* Dedicated Deposit Verification Quick Filter Bar */}
+      <div
+        role="group"
+        aria-label="Quick order verification filters"
+        className="flex flex-wrap items-center gap-2"
+      >
+        <button
+          type="button"
+          onClick={() =>
+            setStatusFilter((prev) =>
+              prev === "pending_deposit" ? "all" : "pending_deposit"
+            )
+          }
+          aria-pressed={statusFilter === "pending_deposit"}
+          className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12326B] ${
+            statusFilter === "pending_deposit"
+              ? "bg-[#F37021] text-white border-[#D95D14] shadow-xs"
+              : pendingDepositCount > 0
+              ? "bg-[#FFF7ED] text-[#9A3412] border-[#FED7AA] hover:bg-[#FFEDD5]"
+              : "bg-white text-[#5B6472] border-[#DCE3ED] hover:bg-[#F7F9FC]"
+          }`}
+        >
+          <AlertCircle size={15} aria-hidden="true" />
+          <span>Pending Deposit Verification</span>
+          <span
+            className={`inline-flex min-w-[22px] items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums ${
+              statusFilter === "pending_deposit"
+                ? "bg-white/20 text-white"
+                : pendingDepositCount > 0
+                ? "bg-[#F37021] text-white"
+                : "bg-[#EEF2F7] text-[#5B6472]"
+            }`}
+          >
+            {loading && data.length === 0 ? "…" : pendingDepositCount}
+          </span>
+        </button>
+
+        {statusFilter === "pending_deposit" && (
+          <button
+            type="button"
+            onClick={() => setStatusFilter("all")}
+            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-[#DCE3ED] bg-white px-3 py-2 text-xs font-semibold text-[#12326B] hover:bg-[#EEF4FD]"
+          >
+            <X size={14} aria-hidden="true" />
+            <span>Show all orders</span>
+          </button>
+        )}
+
+        {statusFilter === "pending_deposit" && (
+          <span className="text-xs font-medium text-[#5B6472]">
+            Showing only orders with submitted deposit/payment proof awaiting Accept or Reject.
+          </span>
+        )}
+      </div>
+
       <div className="flex flex-col sm:flex-row flex-wrap gap-3 items-stretch sm:items-center w-full">
         <div className="w-full sm:flex-1 sm:min-w-[240px]">
           <SearchBar
@@ -779,7 +845,10 @@ function OrdersManager({
           onChange={(e) => setStatusFilter(e.target.value as any)}
         >
           <option value="all">All payment statuses</option>
-          <option value="pending">Needs Review (Pending)</option>
+          <option value="pending_deposit">
+            Pending Deposit Verification ({pendingDepositCount})
+          </option>
+          <option value="pending">Needs Review (All Pending)</option>
           <option value="verified">Verified Only</option>
           <option value="rejected">Rejected Only</option>
         </select>

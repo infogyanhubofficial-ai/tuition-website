@@ -1312,6 +1312,9 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   const [moderationLoaded, setModerationLoaded] = useState(false);
   const [duplicatesLoading, setDuplicatesLoading] = useState(false);
   const [duplicatesLoaded, setDuplicatesLoaded] = useState(false);
+  const [dupCount, setDupCount] = useState<number | null>(null);
+  const [dupCountLoading, setDupCountLoading] = useState(true);
+  const [dupCountError, setDupCountError] = useState(false);
   const [deletingDups, setDeletingDups] = useState(false);
 
   const [rangePreset, setRangePreset] = useState<RangePreset>("today");
@@ -1546,6 +1549,26 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     }
   }, [modPage, modCourse, modPriority, modStatus, pushToast]);
 
+  const dupCountVersion = useRef(0);
+
+  const fetchDuplicateCount = useCallback(async () => {
+    const ticket = ++dupCountVersion.current;
+    setDupCountLoading(true);
+    setDupCountError(false);
+    try {
+      const result = await reviewPage({ tab: "duplicates_count" });
+      if (ticket !== dupCountVersion.current) return;
+      const n = Number(result?.count);
+      if (!Number.isFinite(n) || n < 0) throw new Error("Invalid duplicate count");
+      setDupCount(n);
+    } catch {
+      if (ticket !== dupCountVersion.current) return;
+      setDupCountError(true);
+    } finally {
+      if (ticket === dupCountVersion.current) setDupCountLoading(false);
+    }
+  }, []);
+
   const fetchDuplicates = useCallback(async () => {
     const ticket = ++dupVersion.current;
     setDuplicatesLoading(true);
@@ -1554,6 +1577,9 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
       if (ticket !== dupVersion.current) return;
       setDuplicates(result.rows);
       setDupIds(result.ids);
+      setDupCount(Array.isArray(result.ids) ? result.ids.length : 0);
+      setDupCountError(false);
+      setDupCountLoading(false);
       setDuplicatesLoaded(true);
     } catch (err: any) {
       pushToast("error", "Duplicates load failed", err?.message);
@@ -1564,6 +1590,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
 
   const fetchAll = useCallback(async () => {
     void fetchCourses();
+    void fetchDuplicateCount();
     if (activeTab === "moderation") {
       await fetchModeration();
     } else if (activeTab === "duplicates") {
@@ -1571,12 +1598,13 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     } else {
       await fetchLeads();
     }
-  }, [activeTab, fetchCourses, fetchLeads, fetchModeration, fetchDuplicates]);
+  }, [activeTab, fetchCourses, fetchDuplicateCount, fetchLeads, fetchModeration, fetchDuplicates]);
 
-  // 1. Load courses once on mount
+  // 1. Load courses & lightweight duplicate review count immediately on mount
   useEffect(() => {
     void fetchCourses();
-  }, [fetchCourses]);
+    void fetchDuplicateCount();
+  }, [fetchCourses, fetchDuplicateCount]);
 
   // 2. Search within the activity window, including All Time.
   useEffect(() => {
@@ -1995,6 +2023,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
       pageDup(0);
       setDuplicatesLoaded(false);
       setModerationLoaded(false);
+      void fetchDuplicateCount();
       void fetchLeads();
     } catch (err: any) {
       pushToast("error", "Delete failed", err?.message);
@@ -2018,6 +2047,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
             <NumberTools courses={courses} refresh={() => {
               setModerationLoaded(false);
               setDuplicatesLoaded(false);
+              void fetchDuplicateCount();
               void fetchLeads();
             }} />
             <button
@@ -2152,7 +2182,12 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
             { id: "commission", label: "Priya Mam Commission" },
             {
               id: "duplicates",
-              label: duplicatesLoaded ? `Duplicates (${dupIds.length})` : "Duplicates",
+              label:
+                dupCountLoading && dupCount === null
+                  ? "Duplicate Review (…)"
+                  : dupCountError && dupCount === null
+                  ? "Duplicate Review (—)"
+                  : `Duplicate Review (${dupCount ?? dupIds.length})`,
             },
           ] as const
         ).map((t) => (

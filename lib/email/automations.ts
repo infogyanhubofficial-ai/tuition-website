@@ -4,6 +4,7 @@ import { upsertContactWithSource } from './contacts';
 import { enqueueEmailJob, getEmailSettings } from './engine';
 import { formatNpr, classifyEmail } from './normalize';
 import { formatBsDate } from './nepali-date';
+import { buildCertificateEmailVariables } from './certificate-links';
 import { getPublicSiteUrl } from './tokens';
 import { buildShareablePaymentUrl } from './payment-link';
 
@@ -315,12 +316,13 @@ export async function emitCertificateReadyEmail(certificateId: number, isRegener
     const db = registryDatabase();
     const { data: cert } = await db
       .from('certificates')
-      .select('id, certificate_code, name, email, syllabus_name, issue_date, status, deleted, certificate_image')
+      .select('id, certificate_code, name, email, syllabus_id, syllabus_name, issue_date, status, deleted, certificate_image')
       .eq('id', certificateId)
       .eq('deleted', false)
       .maybeSingle();
 
-    if (!cert || !cert.email || cert.status !== 'valid' || !cert.certificate_image) return;
+    const normalizedStatus = String(cert?.status || '').trim().toLowerCase();
+    if (!cert || !cert.email || !['active', 'valid'].includes(normalizedStatus) || !cert.certificate_image) return;
 
     await upsertContactWithSource({
       email: cert.email,
@@ -335,6 +337,15 @@ export async function emitCertificateReadyEmail(certificateId: number, isRegener
     if (!(await isRuleActive('A5_CERTIFICATE_READY'))) return;
 
     const base = getPublicSiteUrl();
+    const issueDateIso = cert.issue_date ? String(cert.issue_date).slice(0, 10) : '';
+    const certLinks = buildCertificateEmailVariables({
+      certificateCode: cert.certificate_code,
+      courseName: cert.syllabus_name || 'GyanHub Course',
+      issueDateIso,
+      syllabusId: cert.syllabus_id,
+      baseUrl: base,
+    });
+
     await enqueueEmailJob({
       idempotencyKey: `a5:cert:${cert.id}`,
       recipientEmail: cert.email,
@@ -349,9 +360,11 @@ export async function emitCertificateReadyEmail(certificateId: number, isRegener
         student_name: cert.name || 'Student',
         course_name: cert.syllabus_name || 'GyanHub Course',
         certificate_number: cert.certificate_code,
-        issue_date: cert.issue_date ? formatBsDate(String(cert.issue_date).slice(0, 10)) : '',
-        download_url: `${base}/dashboard`,
-        verify_url: `${base}/certificate/${encodeURIComponent(cert.certificate_code)}`,
+        certificate_code: cert.certificate_code,
+        syllabus_id: cert.syllabus_id ?? undefined,
+        issue_date_iso: issueDateIso,
+        issue_date: issueDateIso ? formatBsDate(issueDateIso) : '',
+        ...certLinks,
       },
     });
     await markRuleTriggered('A5_CERTIFICATE_READY');

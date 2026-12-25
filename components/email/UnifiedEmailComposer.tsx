@@ -51,6 +51,7 @@ export interface ComposerRecipient {
   certificateCode?: string;
   certificateUrl?: string;
   verifyUrl?: string;
+  syllabusId?: number | null;
   issueDate?: string;
   selected: boolean;
   updateSavedRecord?: boolean;

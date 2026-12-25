@@ -280,7 +280,7 @@ export const DEFAULT_EMAIL_TEMPLATES: DefaultTemplateSpec[] = [
     badgeText: 'Certificate Issued',
     badgeTone: 'gold',
     includeActivityDisclaimer: false,
-    preheader_template: 'Congratulations {{student_name}}! Your {{course_name}} certificate ({{certificate_number}}) is ready.',
+    preheader_template: 'Congratulations {{student_name}}! Your {{course_name}} certificate ({{certificate_number}}) is ready to download and add to LinkedIn.',
     subject_template: 'Congratulations! Your {{course_name}} certificate is ready | GyanHub',
     html_template: `
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FEF3C7;border:1px solid #FDE68A;border-radius:12px;margin-bottom:18px;">
@@ -292,7 +292,7 @@ export const DEFAULT_EMAIL_TEMPLATES: DefaultTemplateSpec[] = [
 </table>
 
 <h1 style="margin:0 0 10px 0;font-size:22px;line-height:1.3;color:#12326B;" class="gh-ink">Congratulations, {{student_name}}!</h1>
-<p style="margin:0 0 18px 0;">Your official GyanHub completion certificate for <strong>{{course_name}}</strong> has been published and is ready to download and share.</p>
+<p style="margin:0 0 18px 0;">You have successfully completed <strong>{{course_name}}</strong>. Your official GyanHub certificate is published and ready to download, verify, and showcase on your LinkedIn profile.</p>
 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F7F9FC;border:1px solid #DCE3ED;border-radius:12px;margin-bottom:20px;" class="gh-subcard">
   <tr>
@@ -309,25 +309,41 @@ export const DEFAULT_EMAIL_TEMPLATES: DefaultTemplateSpec[] = [
 
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px 0;">
   <tr>
-    <td>
-      <a href="{{download_url}}" class="gh-btn" style="display:inline-block;padding:13px 24px;background-color:#F26B1D;color:#FFFFFF;font-size:15px;font-weight:700;text-decoration:none;border-radius:10px;">
+    <td style="padding:0 10px 10px 0;">
+      <a href="{{download_url}}" class="gh-btn" style="display:inline-block;padding:13px 22px;background-color:#F26B1D;color:#FFFFFF;font-size:14.5px;font-weight:700;text-decoration:none;border-radius:10px;">
         Download Certificate
+      </a>
+    </td>
+    <td style="padding:0 0 10px 0;">
+      <a href="{{linkedin_url}}" class="gh-btn" style="display:inline-block;padding:13px 22px;background-color:#0A66C2;color:#FFFFFF;font-size:14.5px;font-weight:700;text-decoration:none;border-radius:10px;">
+        Add to LinkedIn
       </a>
     </td>
   </tr>
 </table>
-<p style="margin:0;font-size:13.5px;">
+
+{{review_cta_html}}
+
+<p style="margin:0 0 8px 0;font-size:13.5px;">
   Shareable verification link: <a href="{{verify_url}}" style="color:#12326B;font-weight:600;text-decoration:underline;" class="gh-link">Verify Certificate Online &rarr;</a>
+</p>
+<p style="margin:0;font-size:12.5px;color:#5B6472;" class="gh-muted">
+  Connect with us on LinkedIn: <a href="{{linkedin_company_url}}" style="color:#0A66C2;font-weight:600;text-decoration:underline;">GyanHub on LinkedIn</a>
 </p>`.trim(),
-    text_template: `Congratulations, {{student_name}}!\n\nYour official GyanHub certificate for {{course_name}} is ready.\n\n- Recipient: {{student_name}}\n- Course: {{course_name}}\n- Certificate Number: {{certificate_number}}\n- Issue Date: {{issue_date}}\n\nDownload Certificate: {{download_url}}\nVerify Certificate: {{verify_url}}`,
-    required_variables: ['student_name', 'course_name', 'certificate_number', 'issue_date', 'download_url', 'verify_url'],
+    text_template: `Congratulations, {{student_name}}!\n\nYou have successfully completed {{course_name}}. Your official GyanHub certificate is published and ready to download and share.\n\n- Recipient: {{student_name}}\n- Course: {{course_name}}\n- Certificate Number: {{certificate_number}}\n- Issue Date: {{issue_date}}\n\nDownload Certificate: {{download_url}}\nAdd to LinkedIn: {{linkedin_url}}{{review_cta_text}}\nVerify Certificate Online: {{verify_url}}\nGyanHub on LinkedIn: {{linkedin_company_url}}`,
+    required_variables: ['student_name', 'course_name', 'certificate_number', 'issue_date', 'download_url', 'verify_url', 'linkedin_url'],
     sample_variables: {
       student_name: 'Aarav Sharma',
       course_name: 'Revit BIM Modeling & Structural Documentation',
       certificate_number: 'GH-2026-SAMPLE-001',
-      issue_date: '2026-12-24',
-      download_url: `${SITE}/dashboard`,
-      verify_url: `${SITE}/certificate`,
+      issue_date: 'Poush 9, 2083',
+      download_url: `${SITE}/certificate/GH-2026-SAMPLE-001/download`,
+      verify_url: `${SITE}/certificate/GH-2026-SAMPLE-001`,
+      linkedin_url: `https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=Revit+BIM+Modeling+%26+Structural+Documentation&organizationName=GyanHub&certUrl=${encodeURIComponent(`${SITE}/certificate/GH-2026-SAMPLE-001`)}&certId=GH-2026-SAMPLE-001`,
+      linkedin_company_url: 'https://www.linkedin.com/company/gyanhub',
+      review_url: `${SITE}/review/1`,
+      review_cta_html: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EEF4FD;border:1px solid #BFDBFE;border-radius:12px;margin:16px 0 14px 0;" class="gh-subcard"><tr><td style="padding:14px 18px;"><div style="font-size:13.5px;font-weight:700;color:#12326B;margin-bottom:4px;" class="gh-ink">Enjoyed learning with GyanHub?</div><div style="font-size:13px;line-height:1.5;color:#334155;margin-bottom:12px;" class="gh-muted">Your feedback helps future learners choose the right course and helps our instructors improve.</div><a href="${SITE}/review/1" class="gh-btn" style="display:inline-block;padding:11px 20px;background-color:#12326B;color:#FFFFFF;font-size:13.5px;font-weight:700;text-decoration:none;border-radius:9px;">Write a Course Review &rarr;</a></td></tr></table>`,
+      review_cta_text: `\nWrite a Course Review: ${SITE}/review/1`,
     },
   },
   {

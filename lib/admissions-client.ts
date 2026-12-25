@@ -25,6 +25,30 @@ export async function saveEntry(method: "POST" | "PATCH", input: object) {
   return result;
 }
 
+export async function appendAdmissionNote(input: {
+  kind: "online" | "physical";
+  admission: string;
+  target: string | null;
+  note: string;
+  request_id: string;
+}): Promise<{ ok: true; notes: string }> {
+  const response = await fetch("/api/admissions/notes", {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const result = await response.json().catch(() => null);
+  if (response.status === 401) {
+    window.dispatchEvent(new Event("gh-admissions-session-expired"));
+  }
+  if (!response.ok || !result?.ok) {
+    throw new Error(result?.error || "Could not save note.");
+  }
+  return result;
+}
+
 let crmShowAll = false;
 let lastCrmFullCount: number | null = null;
 export function setCrmShowAll(enabled: boolean) {

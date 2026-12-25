@@ -10,8 +10,16 @@ export async function POST(req: NextRequest) {
   const input = await jsonObject(req);
   if (!input) return fail(400, "Invalid request");
   const { tab, page, status, priority, course } = input;
-  if (!Number.isInteger(page) || page < 0 || page > 100000) return fail(400, "Invalid page");
   const db = registryDatabase();
+  if (tab === "duplicates_count") {
+    const { data, error } = await db.rpc("crm_duplicates_040", { p_page: 0 });
+    if (error) return fail(503, "Duplicate review count unavailable");
+    const count = Array.isArray((data as { ids?: unknown[] } | null)?.ids)
+      ? (data as { ids: unknown[] }).ids.length
+      : 0;
+    return NextResponse.json({ count }, { headers });
+  }
+  if (!Number.isInteger(page) || page < 0 || page > 100000) return fail(400, "Invalid page");
   if (tab === "duplicates") {
     const { data, error } = await db.rpc("crm_duplicates_040", { p_page: page });
     if (error) return fail(503, "Duplicate review unavailable");

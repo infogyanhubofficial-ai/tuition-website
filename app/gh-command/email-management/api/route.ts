@@ -45,6 +45,10 @@ import {
   buildBookingReference,
   buildPaymentScreenshotMailto,
 } from '@/lib/email/fonepay-qr';
+import {
+  buildCertificateEmailVariables,
+  parseValidSyllabusId,
+} from '@/lib/email/certificate-links';
 import { isGmailImapConfigured, sendThreadedInboxReply } from '@/lib/email/inbox-sync';
 import { loadOfficialInboxState } from '@/lib/email/inbox-query';
 import { evaluatePaymentReminderEligibility } from '@/lib/email/payment-reminder-policy';
@@ -2130,6 +2134,7 @@ export async function POST(req: NextRequest) {
           certificateCode?: string;
           certificateUrl?: string;
           verifyUrl?: string;
+          syllabusId?: number | null;
           issueDate?: string;
           updateSavedRecord?: boolean;
         }
@@ -2160,6 +2165,7 @@ export async function POST(req: NextRequest) {
               certificateCode: r.certificateCode ? String(r.certificateCode) : undefined,
               certificateUrl: r.certificateUrl ? String(r.certificateUrl) : undefined,
               verifyUrl: r.verifyUrl ? String(r.verifyUrl) : undefined,
+              syllabusId: parseValidSyllabusId(r.syllabusId),
               issueDate: r.issueDate ? String(r.issueDate) : undefined,
               updateSavedRecord: Boolean(r.updateSavedRecord),
             });
@@ -2670,6 +2676,33 @@ export async function POST(req: NextRequest) {
           });
         }
 
+        // Authoritative syllabus_id & issue_date lookup for certificate emails
+        const certSyllabusByCode = new Map<string, { syllabusId: number | null; issueDate: string | null }>();
+        if (templateSlug === 'a5_certificate_ready') {
+          const codes = Array.from(
+            new Set(
+              rawCandidates
+                .map((r) => String(r.certificateCode || '').trim())
+                .filter(Boolean)
+            )
+          );
+          if (codes.length > 0) {
+            const { data: certRows } = await db
+              .from('certificates')
+              .select('certificate_code, syllabus_id, issue_date')
+              .in('certificate_code', codes)
+              .eq('deleted', false);
+            for (const row of certRows || []) {
+              if (row.certificate_code) {
+                certSyllabusByCode.set(String(row.certificate_code).trim(), {
+                  syllabusId: parseValidSyllabusId(row.syllabus_id),
+                  issueDate: row.issue_date ? String(row.issue_date).slice(0, 10) : null,
+                });
+              }
+            }
+          }
+        }
+
         const customTpl = buildSurgicalTemplateOverride(templateSlug, spec, ov);
 
         const buildVars = (item: (typeof eligible)[number]) => {
@@ -2696,6 +2729,24 @@ export async function POST(req: NextRequest) {
             venue: mode === 'physical' ? effectiveVenue : undefined,
             instructions: effectiveInstructions,
           };
+
+          const certMeta = item.certificateCode
+            ? certSyllabusByCode.get(item.certificateCode.trim())
+            : undefined;
+          const resolvedSyllabusId =
+            parseValidSyllabusId(item.syllabusId) ?? certMeta?.syllabusId ?? null;
+          const resolvedIssueDateIso = item.issueDate
+            ? String(item.issueDate).slice(0, 10)
+            : certMeta?.issueDate || '';
+          const certLinks = buildCertificateEmailVariables({
+            certificateCode: item.certificateCode || 'GH-CERT-SAMPLE',
+            courseName: item.resolvedCourse,
+            issueDateIso: resolvedIssueDateIso || todayKey,
+            syllabusId: resolvedSyllabusId,
+            candidateDownloadUrl: item.certificateUrl,
+            candidateVerifyUrl: item.verifyUrl,
+            baseUrl: base,
+          });
 
           return {
             ...(spec?.sample_variables || {}),
@@ -2737,11 +2788,12 @@ export async function POST(req: NextRequest) {
             pay_remaining_url: item.orderId ? buildShareablePaymentUrl(item.orderId) : `${base}/order`,
             certificate_number: item.certificateCode || 'GH-CERT-SAMPLE',
             certificate_code: item.certificateCode || 'GH-CERT-SAMPLE',
-            issue_date: item.issueDate ? formatBsDate(item.issueDate, { fallback: item.issueDate }) : formatBsDate(todayKey),
-            download_url: item.certificateUrl || `${base}/dashboard`,
-            certificate_download_url: item.certificateUrl || `${base}/dashboard`,
-            verify_url: item.verifyUrl || `${base}/certificate`,
-            certificate_verify_url: item.verifyUrl || `${base}/certificate`,
+            syllabus_id: resolvedSyllabusId ?? undefined,
+            issue_date_iso: resolvedIssueDateIso || todayKey,
+            issue_date: resolvedIssueDateIso
+              ? formatBsDate(resolvedIssueDateIso, { fallback: resolvedIssueDateIso })
+              : formatBsDate(todayKey),
+            ...certLinks,
           };
         };
 
@@ -2848,6 +2900,7 @@ export async function POST(req: NextRequest) {
                 certificateCode: e.certificateCode,
                 certificateUrl: e.certificateUrl,
                 verifyUrl: e.verifyUrl,
+                syllabusId: e.syllabusId,
                 issueDate: e.issueDate,
                 priorReminderCount: e.priorReminderCount,
                 lastReminderBs: e.lastReminderBs,

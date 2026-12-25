@@ -1261,6 +1261,13 @@ function AchievementsView({ certificates, showToast }: any) {
               >
                 View certificate
               </Link>
+              <a
+                className="gh-btn primary"
+                href={`${certificatePath(c.certificate_code)}/download`}
+                aria-label={`Download certificate for ${certTitle} (${c.certificate_code})`}
+              >
+                Download
+              </a>
               <button
                 type="button"
                 className="gh-btn quiet"
