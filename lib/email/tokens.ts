@@ -50,7 +50,7 @@ export function verifyPreferenceToken(token: string | null | undefined): Prefere
 }
 
 export function getPublicSiteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || 'https://gyanhub.com.np').replace(/\/+$/, '');
+  return (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.gyanhub.com.np').replace(/\/+$/, '');
 }
 
 export function buildUnsubscribeUrls(contactId: string, emailNormalized: string) {

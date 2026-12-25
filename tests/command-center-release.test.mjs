@@ -23,6 +23,8 @@ import {
   parseValidSyllabusId,
   resolveSafeCertificateDownloadUrl,
 } from '../lib/email/certificate-links.ts';
+import { DEFAULT_TEMPLATE_BY_SLUG } from '../lib/email/default-templates.ts';
+import { renderBrandedEmail } from '../lib/email/design-system.ts';
 
 // ---------------------------------------------------------------------------
 // 1. Course Analytics — Reference Batch Consistency
@@ -296,6 +298,64 @@ test('Certificate email generates valid LinkedIn Add-to-Profile URL and omits re
     'https://www.gyanhub.com.np/certificate/GH-2026-NO-SYL/download'
   );
   assert.ok(buildLinkedInAddCredentialUrl({ courseName: 'Revit', certificateCode: 'R-1' }).startsWith('https://www.linkedin.com/profile/add?'));
+});
+
+test('Rendered a5_certificate_ready HTML renders real clickable Download, LinkedIn, and dynamic /review/[syllabus_id] anchors (never escaped HTML)', () => {
+  const spec = DEFAULT_TEMPLATE_BY_SLUG.get('a5_certificate_ready');
+  assert.ok(spec);
+
+  for (const [code, syllabusId] of [
+    ['AR-2026-087', 1],
+    ['CERT-SYL-2', 2],
+    ['ARCGIS-2026-091', 6],
+  ]) {
+    const vars = {
+      student_name: 'Test Learner',
+      course_name: `Course #${syllabusId}`,
+      certificate_number: code,
+      issue_date: 'Poush 9, 2083',
+      ...buildCertificateEmailVariables({
+        certificateCode: code,
+        courseName: `Course #${syllabusId}`,
+        issueDateIso: '2026-11-06',
+        syllabusId,
+        baseUrl: 'https://www.gyanhub.com.np',
+      }),
+    };
+
+    const rendered = renderBrandedEmail({
+      subjectTemplate: spec.subject_template,
+      htmlBodyTemplate: spec.html_template,
+      textBodyTemplate: spec.text_template,
+      preheaderTemplate: spec.preheader_template,
+      badgeText: spec.badgeText,
+      badgeTone: spec.badgeTone,
+      senderType: 'transactional',
+      includeActivityDisclaimer: false,
+      variables: vars,
+    });
+
+    assert.ok(
+      rendered.html.includes(`href="https://www.gyanhub.com.np/certificate/${code}/download"`),
+      `Expected clickable Download Certificate anchor for ${code}`
+    );
+    assert.ok(
+      rendered.html.includes('href="https://www.linkedin.com/profile/add?'),
+      `Expected clickable Add to LinkedIn anchor for ${code}`
+    );
+    assert.ok(
+      rendered.html.includes(`href="https://www.gyanhub.com.np/review/${syllabusId}"`),
+      `Expected clickable Write a Course Review anchor for syllabus ${syllabusId}`
+    );
+    assert.ok(
+      !rendered.html.includes('&lt;table'),
+      'review_cta_html must NOT be HTML-escaped into literal text'
+    );
+    assert.ok(
+      rendered.text.includes(`https://www.gyanhub.com.np/review/${syllabusId}`),
+      `Expected plain-text review link for syllabus ${syllabusId}`
+    );
+  }
 });
 
 // ---------------------------------------------------------------------------

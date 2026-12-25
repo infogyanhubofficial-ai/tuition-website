@@ -90,7 +90,7 @@ export function sanitizeHeaderValue(value: string): string {
   return value.replace(/[\r\n]+/g, ' ').trim();
 }
 
-const TRUSTED_HTML_KEYS = new Set(['orientation_line_html']);
+const TRUSTED_HTML_KEYS = new Set(['orientation_line_html', 'review_cta_html']);
 
 export function sanitizeEmailHtml(html: string): string {
   return sanitizeHtml(html, {
