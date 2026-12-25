@@ -2348,19 +2348,18 @@ export async function POST(req: NextRequest) {
         );
         const contactStateMap = new Map<
           string,
-          { global_suppressed: boolean; validity_status: string; marketing_status: string; unsubscribed_at: string | null }
+          { global_suppressed: boolean; validity_status: string; marketing_status: string }
         >();
         for (let i = 0; i < normalizedLookup.length; i += 200) {
           const { data: cRows } = await db
             .from('email_contacts')
-            .select('email_normalized, validity_status, marketing_status, global_suppressed, unsubscribed_at')
+            .select('email_normalized, validity_status, marketing_status, global_suppressed')
             .in('email_normalized', normalizedLookup.slice(i, i + 200));
           for (const cr of cRows || []) {
             contactStateMap.set(String(cr.email_normalized).toLowerCase(), {
               global_suppressed: Boolean(cr.global_suppressed),
               validity_status: String(cr.validity_status || 'valid'),
               marketing_status: String(cr.marketing_status || 'unknown'),
-              unsubscribed_at: cr.unsubscribed_at || null,
             });
           }
         }
@@ -2526,7 +2525,7 @@ export async function POST(req: NextRequest) {
             continue;
           }
 
-          if (purpose === 'marketing' && cState && (cState.marketing_status !== 'subscribed' || cState.unsubscribed_at)) {
+          if (purpose === 'marketing' && cState && cState.marketing_status !== 'subscribed') {
             exclusions.no_marketing_consent_or_unsubscribed++;
             excludedList.push({
               key: cand.key,
@@ -2534,7 +2533,7 @@ export async function POST(req: NextRequest) {
               email: cl.normalized,
               course: resolvedCourse,
               batch: resolvedBatch,
-              reason: cState.unsubscribed_at || cState.marketing_status === 'unsubscribed' ? 'Unsubscribed from marketing' : 'No marketing consent',
+              reason: cState.marketing_status === 'unsubscribed' ? 'Unsubscribed from marketing' : 'No marketing consent',
             });
             continue;
           }

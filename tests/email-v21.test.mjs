@@ -538,6 +538,7 @@ test('Master Release Part 1: Stage-aware payment reminder cooldown allows 1st ->
   const apiSrc = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/email-management/api/route.ts'), 'utf8');
   assert.ok(!apiSrc.includes('normalized_email'), 'Must use email_normalized, never nonexistent normalized_email');
   assert.ok(!apiSrc.includes('status, marketing_consent'), 'Must use marketing_status, never nonexistent marketing_consent column');
+  assert.ok(!apiSrc.includes('global_suppressed, unsubscribed_at'), 'Must not select nonexistent email_contacts.unsubscribed_at column');
 });
 
 test('Master Release Parts 2-6: Shared inbox query, no polling/focus storms, lazy auth client, Fonepay QR on /pay, Go to Pay on Activity Record, Migration 048', () => {
