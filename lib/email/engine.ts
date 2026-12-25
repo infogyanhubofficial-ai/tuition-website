@@ -8,6 +8,12 @@ import { sendViaProvider, type EmailProviderName } from './providers';
 import { dispatchEmailWorker } from './dispatch';
 import { buildUnsubscribeUrls } from './tokens';
 import { buildShareablePaymentUrl } from './payment-link';
+import {
+  applyPaymentReminderSubject,
+  buildOneTimeScopeKey,
+  formatInitiatedByLabel,
+  isOneTimeTemplate,
+} from './send-history';
 
 export interface EmailSettings {
   id: number;
@@ -49,6 +55,13 @@ export interface EnqueueJobInput {
   overrideSubject?: string | null;
   overrideHtml?: string | null;
   overrideText?: string | null;
+  isResendOverride?: boolean;
+  initiatedBy?: string | null;
+  resendAudit?: {
+    originalJobId?: string | null;
+    reason: string;
+    resentBy: string;
+  } | null;
 }
 
 export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
@@ -164,6 +177,17 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
 
   const provider: EmailProviderName = input.purpose === 'marketing' ? 'brevo' : 'resend';
   const defaultPriority = input.purpose === 'marketing' ? 80 : 20;
+  const oneTimeScopeKey = buildOneTimeScopeKey(
+    tpl.slug,
+    normalized,
+    vars.course_name,
+    vars.batch_name || vars.certificate_number || vars.certificate_code
+  );
+  const initiatedBy = formatInitiatedByLabel({
+    initiatedBy: input.initiatedBy,
+    ruleKey: input.ruleKey,
+    sourceEventType: input.sourceEventType,
+  });
 
   const { data: inserted, error } = await db
     .from('email_jobs')
@@ -185,6 +209,9 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
       variables: vars,
       source_event_type: input.sourceEventType || null,
       source_event_id: input.sourceEventId || null,
+      one_time_scope_key: oneTimeScopeKey,
+      is_resend_override: Boolean(input.isResendOverride),
+      initiated_by: initiatedBy,
       scheduled_at: input.scheduledAt || new Date().toISOString(),
       next_attempt_at: input.scheduledAt || new Date().toISOString(),
     })
@@ -192,8 +219,26 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
     .single();
 
   if (error) {
-    if (error.code === '23505') return { enqueued: false, reason: 'duplicate_idempotency_key' };
+    if (error.code === '23505') {
+      const isOneTimeDup = String(error.message || '').includes('uq_email_jobs_one_time_active');
+      return { enqueued: false, reason: isOneTimeDup ? 'already_sent_one_time' : 'duplicate_idempotency_key' };
+    }
     throw error;
+  }
+
+  // Record audited "Resend anyway" entry when explicitly overriding a one-time rule
+  if (input.isResendOverride && input.resendAudit && inserted?.id) {
+    await db.from('email_resend_audit_log').insert({
+      original_job_id: input.resendAudit.originalJobId || null,
+      new_job_id: inserted.id,
+      template_slug: tpl.slug,
+      recipient_email: normalized,
+      course_name: vars.course_name ? String(vars.course_name) : null,
+      batch_name: vars.batch_name ? String(vars.batch_name) : vars.certificate_number ? String(vars.certificate_number) : null,
+      one_time_scope_key: oneTimeScopeKey,
+      reason: input.resendAudit.reason.trim().slice(0, 500),
+      resent_by: input.resendAudit.resentBy.trim().slice(0, 120),
+    });
   }
 
   if (settings.global_enabled) {
@@ -338,10 +383,39 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
       }
     }
 
-    // 3b. Dispatch-time order & eligibility revalidation (critical for scheduled Due Payment, A1, and Orientation jobs)
+    // 3b. Dispatch-time order & eligibility revalidation + one-time guard + Payment Reminder numbering
+    let subjectToSend: string = job.subject;
     let htmlToSend: string = job.html_body;
     let textToSend: string = job.text_body;
+    let reminderSequence: number | null = null;
+    let dispatchSkipReason: string | null = null;
+
+    // One-time dispatch guard across A1, A2, and Certificate Ready (unless explicitly audited resend override)
+    if (isOneTimeTemplate(job.template_slug) && !job.is_resend_override) {
+      const scopeKey =
+        job.one_time_scope_key ||
+        buildOneTimeScopeKey(
+          job.template_slug,
+          job.recipient_email,
+          job.variables?.course_name,
+          job.variables?.batch_name || job.variables?.certificate_number || job.variables?.certificate_code
+        );
+      if (scopeKey) {
+        const { data: priorSame } = await db
+          .from('email_jobs')
+          .select('id')
+          .eq('one_time_scope_key', scopeKey)
+          .neq('id', job.id)
+          .in('status', ['sent', 'delivered'])
+          .limit(1);
+        if (priorSame && priorSame.length > 0) {
+          dispatchSkipReason = `Skipped at dispatch: one-time email (${job.template_slug}) already sent for this person, course, and batch`;
+        }
+      }
+    }
+
     if (
+      !dispatchSkipReason &&
       job.source_event_id &&
       ['m2_payment_reminder', 'a1_booking_confirmed_due', 'm1_orientation_reminder'].includes(job.template_slug)
     ) {
@@ -351,9 +425,8 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
         .eq('id', job.source_event_id)
         .maybeSingle();
 
-      let skipReason: string | null = null;
       if (!liveOrder || liveOrder.deleted || ['cancelled', 'refunded', 'rejected'].includes(String(liveOrder.status || '').toLowerCase())) {
-        skipReason = 'Skipped at dispatch: order deleted or cancelled';
+        dispatchSkipReason = 'Skipped at dispatch: order deleted or cancelled';
       } else {
         const liveLocked = Number(liveOrder.locked_price ?? 0);
         const livePaid = Number(liveOrder.paid_amount ?? 0);
@@ -362,9 +435,9 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
 
         if (job.template_slug === 'm2_payment_reminder') {
           if (liveRemaining <= 0) {
-            skipReason = 'Skipped at dispatch: remaining balance already cleared (NPR 0)';
+            dispatchSkipReason = 'Skipped at dispatch: remaining balance already cleared (NPR 0)';
           } else if (livePending > 0) {
-            skipReason = 'Skipped at dispatch: payment proof already awaiting verification';
+            dispatchSkipReason = 'Skipped at dispatch: payment proof already awaiting verification';
           } else {
             // Refresh shareable login-free payment URL right before dispatch so it never expires early
             const freshPayUrl = buildShareablePaymentUrl(liveOrder.id);
@@ -374,8 +447,7 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
               textToSend = textToSend.split(oldPayUrl).join(freshPayUrl);
             }
           }
-        } else if (job.template_slug === 'a1_booking_confirmed_due') {
-          // Verify admission is still confirmed and not already sent A1 for this course+batch
+        } else if (job.template_slug === 'a1_booking_confirmed_due' && !job.is_resend_override) {
           let confirmedNow = false;
           if (liveOrder.enrollment_id) {
             const { data: enr } = await db.from('enrollments_v2').select('is_confirmed, deleted').eq('id', liveOrder.enrollment_id).maybeSingle();
@@ -385,47 +457,52 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
             confirmedNow = Boolean(ld && !ld.deleted && ld.is_confirmed && ld.status !== 'cancelled');
           }
           if (!confirmedNow) {
-            skipReason = 'Skipped at dispatch: admission no longer confirmed';
-          } else {
-            const cName = String(job.variables?.course_name || '').trim().toLowerCase();
-            const bName = String(job.variables?.batch_name || '').trim().toLowerCase();
-            const { data: priorA1 } = await db
-              .from('email_jobs')
-              .select('id, variables')
-              .eq('template_slug', 'a1_booking_confirmed_due')
-              .eq('recipient_email', job.recipient_email)
-              .neq('id', job.id)
-              .in('status', ['sent', 'delivered'])
-              .limit(20);
-            const dup = (priorA1 || []).some((p: any) => {
-              const v = p.variables || {};
-              return (
-                String(v.course_name || '').trim().toLowerCase() === cName &&
-                String(v.batch_name || '').trim().toLowerCase() === bName
-              );
-            });
-            if (dup) {
-              skipReason = 'Skipped at dispatch: A1 already sent for this course and batch';
-            }
+            dispatchSkipReason = 'Skipped at dispatch: admission no longer confirmed';
           }
         }
       }
+    }
 
-      if (skipReason) {
-        await db
+    if (dispatchSkipReason) {
+      await db
+        .from('email_jobs')
+        .update({
+          status: 'suppressed',
+          last_error: dispatchSkipReason,
+          lease_token: null,
+          lease_expires_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', job.id)
+        .eq('lease_token', leaseToken);
+      suppressed++;
+      continue;
+    }
+
+    // 3c. Dispatch-time Payment Reminder numbering (2nd: "(Second Reminder)", 3rd: "(Third Reminder)", 4th+: "(Last Reminder)")
+    if (job.template_slug === 'm2_payment_reminder') {
+      let priorCount = 0;
+      if (job.source_event_id) {
+        const { count } = await db
           .from('email_jobs')
-          .update({
-            status: 'suppressed',
-            last_error: skipReason,
-            lease_token: null,
-            lease_expires_at: null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', job.id)
-          .eq('lease_token', leaseToken);
-        suppressed++;
-        continue;
+          .select('id', { count: 'exact', head: true })
+          .eq('template_slug', 'm2_payment_reminder')
+          .eq('source_event_id', job.source_event_id)
+          .neq('id', job.id)
+          .in('status', ['sent', 'delivered']);
+        priorCount = count ?? 0;
+      } else {
+        const { count } = await db
+          .from('email_jobs')
+          .select('id', { count: 'exact', head: true })
+          .eq('template_slug', 'm2_payment_reminder')
+          .eq('recipient_email', job.recipient_email)
+          .neq('id', job.id)
+          .in('status', ['sent', 'delivered']);
+        priorCount = count ?? 0;
       }
+      reminderSequence = priorCount + 1;
+      subjectToSend = applyPaymentReminderSubject(job.subject, reminderSequence);
     }
 
     // 4. Atomic quota reservation (zero paid overage + transactional headroom!)
@@ -481,7 +558,7 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
       to: job.recipient_email,
       toName: job.recipient_name,
       replyTo: settings.reply_to,
-      subject: job.subject,
+      subject: subjectToSend,
       html: htmlToSend,
       text: textToSend,
       idempotencyKey: job.idempotency_key,
@@ -511,8 +588,10 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
         .from('email_jobs')
         .update({
           status: 'sent',
+          subject: subjectToSend,
           html_body: htmlToSend,
           text_body: textToSend,
+          reminder_sequence: reminderSequence,
           provider_message_id: result.providerMessageId,
           sent_at: nowIso,
           last_error: null,

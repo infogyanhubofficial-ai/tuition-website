@@ -232,3 +232,34 @@ test('Phase 3: Unified Review & Edit Composer wired into Bookings, CRM, Certific
   assert.ok(copyMod.includes('buildSurgicalTemplateOverride'));
   assert.ok(copyMod.includes('NPR {{outstanding_amount}}'));
 });
+
+test('Phase 4: Send History one-time DB guard, audited resend, payment reminder numbering, and 45s timeout', async () => {
+  const sh = await import('../lib/email/send-history.ts');
+  assert.equal(sh.isOneTimeTemplate('a1_booking_confirmed_due'), true);
+  assert.equal(sh.isOneTimeTemplate('a2_fully_enrolled'), true);
+  assert.equal(sh.isOneTimeTemplate('a5_certificate_ready'), true);
+  assert.equal(sh.isOneTimeTemplate('m2_payment_reminder'), false);
+
+  assert.equal(
+    sh.buildOneTimeScopeKey('a1_booking_confirmed_due', ' Test@Example.com ', 'Revit Course', 'Batch 12'),
+    'a1_booking_confirmed_due::test@example.com::revit course::batch 12'
+  );
+  assert.equal(sh.buildOneTimeScopeKey('m2_payment_reminder', 'a@b.com', 'Revit', 'Batch 1'), null);
+
+  assert.equal(sh.applyPaymentReminderSubject('Friendly Reminder: Revit | GyanHub', 1), 'Friendly Reminder: Revit | GyanHub');
+  assert.equal(sh.applyPaymentReminderSubject('Friendly Reminder: Revit | GyanHub', 2), 'Friendly Reminder: Revit | GyanHub (Second Reminder)');
+  assert.equal(sh.applyPaymentReminderSubject('Friendly Reminder: Revit | GyanHub', 3), 'Friendly Reminder: Revit | GyanHub (Third Reminder)');
+  assert.equal(sh.applyPaymentReminderSubject('Friendly Reminder: Revit | GyanHub', 4), 'Friendly Reminder: Revit | GyanHub (Last Reminder)');
+  assert.equal(sh.applyPaymentReminderSubject('Friendly Reminder: Revit | GyanHub (Second Reminder)', 3), 'Friendly Reminder: Revit | GyanHub (Third Reminder)');
+
+  const m045 = fs.readFileSync(path.join(process.cwd(), 'supabase/migrations/202612250045_email_send_history_and_timeout.sql'), 'utf8');
+  assert.ok(m045.includes('uq_email_jobs_one_time_active'));
+  assert.ok(m045.includes('email_resend_audit_log'));
+  assert.ok(m045.includes('ENABLE ROW LEVEL SECURITY'));
+  assert.ok(m045.includes('timeout_milliseconds := 45000'));
+  assert.ok(m045.includes('ROLLBACK PROCEDURE'));
+
+  const composer = fs.readFileSync(path.join(process.cwd(), 'components/email/UnifiedEmailComposer.tsx'), 'utf8');
+  assert.ok(composer.includes('Already sent on') && composer.includes('View email') && composer.includes('Resend anyway'));
+  assert.ok(composer.includes('Confirm Audited Resend'));
+});

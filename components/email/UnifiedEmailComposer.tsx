@@ -20,6 +20,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { NepaliDatePicker, Time12hPicker } from './NepaliDatePicker';
+import SentEmailViewerModal from './SentEmailViewerModal';
 import { formatBsDate, format24hTimeTo12h, todayBsParts, bsPartsToAdIsoDate } from '@/lib/email/nepali-date';
 import {
   detectMissingPersonalVariables,
@@ -169,6 +170,13 @@ export default function UnifiedEmailComposer({
   const [confirmingSend, setConfirmingSend] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  // Phase 4: Send History — audited "Resend anyway" approvals + View previous email modal
+  const [resendApprovals, setResendApprovals] = useState<Record<string, { originalJobId: string; reason: string }>>({});
+  const [resendDialogTarget, setResendDialogTarget] = useState<any | null>(null);
+  const [resendReasonInput, setResendReasonInput] = useState('');
+  const [resendDialogErr, setResendDialogErr] = useState<string | null>(null);
+  const [viewingPriorJobId, setViewingPriorJobId] = useState<string | null>(null);
+
   const applyDefaults = useCallback((slug: string) => {
     const d = getDefaultCopyForTemplate(slug);
     setSubject(d.subject);
@@ -208,6 +216,11 @@ export default function UnifiedEmailComposer({
     setRecipientSearch('');
     setEditingKey(null);
     setAddError(null);
+    setResendApprovals({});
+    setResendDialogTarget(null);
+    setResendReasonInput('');
+    setResendDialogErr(null);
+    setViewingPriorJobId(null);
 
     if (initialRecipients && initialRecipients.length > 0) {
       setRecipients(
@@ -300,6 +313,7 @@ export default function UnifiedEmailComposer({
             updateSavedRecord: updateAllEditedRecords && Boolean(r.recordId),
           }))
         : undefined,
+      resendApprovals,
       overrides: {
         subjectOverride: subject,
         greetingOverride: greeting,
@@ -334,6 +348,7 @@ export default function UnifiedEmailComposer({
       recipientsLoaded,
       selectedRecipients,
       updateAllEditedRecords,
+      resendApprovals,
       subject,
       greeting,
       mainMessage,
@@ -548,6 +563,51 @@ export default function UnifiedEmailComposer({
   const eligibleForPreview: any[] = Array.isArray(previewData?.eligibleRecipients)
     ? previewData.eligibleRecipients
     : [];
+  const eligibleMetaByKey = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const e of eligibleForPreview) {
+      if (e?.key) map.set(e.key, e);
+    }
+    return map;
+  }, [eligibleForPreview]);
+  const alreadySentList: any[] = Array.isArray(previewData?.alreadySentRecipients)
+    ? previewData.alreadySentRecipients
+    : [];
+
+  const handleConfirmResendAnyway = () => {
+    if (!resendDialogTarget) return;
+    const reason = resendReasonInput.trim();
+    if (reason.length < 3) {
+      setResendDialogErr('Please enter a brief reason (at least 3 characters) for the audit log.');
+      return;
+    }
+    const cand = resendDialogTarget.candidate || {
+      key: resendDialogTarget.key,
+      name: resendDialogTarget.name,
+      email: resendDialogTarget.email,
+      originalEmail: resendDialogTarget.email,
+      course: resendDialogTarget.course,
+      batch: resendDialogTarget.batch,
+    };
+    setResendApprovals((prev) => ({
+      ...prev,
+      [resendDialogTarget.key]: {
+        originalJobId: resendDialogTarget.priorJobId,
+        reason,
+      },
+    }));
+    setRecipients((prev) => {
+      const exists = prev.some((r) => r.key === resendDialogTarget.key);
+      if (exists) {
+        return prev.map((r) => (r.key === resendDialogTarget.key ? { ...r, selected: true } : r));
+      }
+      return [{ ...cand, selected: true, updateSavedRecord: false }, ...prev];
+    });
+    setRecipientsLoaded(true);
+    setResendDialogTarget(null);
+    setResendReasonInput('');
+    setResendDialogErr(null);
+  };
 
   const shellContent = (
     <div
@@ -731,6 +791,27 @@ export default function UnifiedEmailComposer({
                                   Due NPR {r.remaining.toLocaleString()}
                                 </span>
                               )}
+                              {(() => {
+                                const meta = eligibleMetaByKey.get(r.key);
+                                if (meta?.resendApproved) {
+                                  return (
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 font-semibold shrink-0">
+                                      Resend approved (audited)
+                                    </span>
+                                  );
+                                }
+                                if (templateSlug === 'm2_payment_reminder' && meta?.priorReminderCount > 0) {
+                                  return (
+                                    <span
+                                      className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-[#1B3B8B] font-semibold shrink-0"
+                                      title={meta.lastReminderBs ? `Last reminder sent: ${meta.lastReminderBs}` : undefined}
+                                    >
+                                      Sent {meta.priorReminderCount}× · Next: {meta.nextReminderSuffix}
+                                    </span>
+                                  );
+                                }
+                                return null;
+                              })()}
                             </div>
                             {isEditing ? (
                               <div className="flex items-center gap-1 mt-1">
@@ -833,6 +914,57 @@ export default function UnifiedEmailComposer({
                 </button>
               </div>
               {addError && <p className="text-[11px] text-red-600">{addError}</p>}
+
+              {/* Phase 4: One-Time Send History Guard ("Already sent on <BS date, 12h> by <who>" + View email + Resend anyway) */}
+              {alreadySentList.length > 0 && (
+                <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50/90 overflow-hidden">
+                  <div className="px-3 py-2 bg-amber-100/80 border-b border-amber-200 flex items-center justify-between gap-2">
+                    <span className="font-bold text-amber-950 text-[11px] flex items-center gap-1.5">
+                      <AlertTriangle size={13} className="text-amber-700 shrink-0" />
+                      Already Sent · One-Time Protection ({alreadySentList.length})
+                    </span>
+                    <span className="text-[10px] text-amber-800">Blocked automatically to prevent duplicates</span>
+                  </div>
+                  <div className="divide-y divide-amber-200/70 max-h-48 overflow-y-auto">
+                    {alreadySentList.map((item: any) => (
+                      <div key={item.key} className="p-2.5 space-y-1.5 bg-white/70">
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <div className="min-w-0">
+                            <span className="font-bold text-slate-900">{item.name}</span>{' '}
+                            <span className="text-[11px] text-slate-600">({item.email})</span>
+                          </div>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold capitalize">
+                            {item.status}
+                          </span>
+                        </div>
+                        <div className="text-[11px] font-medium text-amber-950">
+                          Already sent on <strong>{item.sentAtBs}</strong> by <strong>{item.sentBy}</strong>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setViewingPriorJobId(item.priorJobId)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DCE5F7] bg-white text-[#1B3B8B] text-[11px] font-semibold hover:bg-[#F4F7FC]"
+                          >
+                            <Eye size={11} /> View email
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResendDialogTarget(item);
+                              setResendReasonInput('');
+                              setResendDialogErr(null);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-400 bg-amber-100 text-amber-950 text-[11px] font-semibold hover:bg-amber-200"
+                          >
+                            <RotateCcw size={11} /> Resend anyway
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1255,11 +1387,91 @@ export default function UnifiedEmailComposer({
     </div>
   );
 
-  if (inline) return shellContent;
+  const modalsOverlay = (
+    <>
+      <SentEmailViewerModal
+        jobId={viewingPriorJobId}
+        onClose={() => setViewingPriorJobId(null)}
+      />
+      {resendDialogTarget && (
+        <div className="fixed inset-0 z-[10070] bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#DCE5F7] shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-3.5 bg-[#1B3B8B] text-white flex items-center justify-between">
+              <div className="font-bold text-sm flex items-center gap-2">
+                <AlertTriangle size={16} className="text-[#F37021]" />
+                Confirm Audited Resend
+              </div>
+              <button
+                type="button"
+                onClick={() => setResendDialogTarget(null)}
+                className="p-1 rounded hover:bg-white/10"
+                aria-label="Close resend dialog"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-4 space-y-3 text-xs">
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-1">
+                <div>
+                  <strong>{resendDialogTarget.name}</strong> ({resendDialogTarget.email})
+                </div>
+                <div>
+                  Already sent on <strong>{resendDialogTarget.sentAtBs}</strong> by{' '}
+                  <strong>{resendDialogTarget.sentBy}</strong>.
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Reason for resending (required · saved to audit log)
+                </label>
+                <textarea
+                  rows={3}
+                  value={resendReasonInput}
+                  onChange={(e) => setResendReasonInput(e.target.value)}
+                  placeholder="e.g. Student updated their email address and asked for another copy"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  autoFocus
+                />
+                {resendDialogErr && <p className="text-[11px] text-red-600 mt-1">{resendDialogErr}</p>}
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setResendDialogTarget(null)}
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmResendAnyway}
+                  className="px-4 py-2 rounded-lg bg-[#F37021] text-white font-bold hover:bg-[#d95a12]"
+                >
+                  Approve Resend &amp; Log Reason
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  if (inline) {
+    return (
+      <>
+        {shellContent}
+        {modalsOverlay}
+      </>
+    );
+  }
 
   return (
-    <div className="fixed inset-0 z-[10050] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      {shellContent}
-    </div>
+    <>
+      <div className="fixed inset-0 z-[10050] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+        {shellContent}
+      </div>
+      {modalsOverlay}
+    </>
   );
 }

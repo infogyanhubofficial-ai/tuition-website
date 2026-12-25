@@ -19,7 +19,7 @@ import {
   parsePastedEmails,
   safeCsvCell,
 } from '@/lib/email/normalize';
-import { formatBsDate, format24hTimeTo12h, formatOrientationDateTimeRange } from '@/lib/email/nepali-date';
+import { formatBsDate, formatBsDateTime, format24hTimeTo12h, formatOrientationDateTimeRange } from '@/lib/email/nepali-date';
 import {
   buildGoogleCalendarUrl,
   buildIcsCalendarUrl,
@@ -32,6 +32,13 @@ import { renderBrandedEmail } from '@/lib/email/design-system';
 import { DEFAULT_EMAIL_TEMPLATES, DEFAULT_TEMPLATE_BY_SLUG } from '@/lib/email/default-templates';
 import { resolveAudience, type AudienceDefinition } from '@/lib/email/audiences';
 import { buildSurgicalTemplateOverride, plainTextToSafeHtml } from '@/lib/email/composer-copy';
+import {
+  applyPaymentReminderSubject,
+  buildOneTimeScopeKey,
+  formatInitiatedByLabel,
+  getPaymentReminderSuffix,
+  isOneTimeTemplate,
+} from '@/lib/email/send-history';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -549,6 +556,26 @@ export async function GET(req: NextRequest) {
             deliveries: deliveries || [],
             linkedRecord,
           },
+        },
+        { headers: NO_STORE }
+      );
+    }
+
+    if (view === 'resend_audit') {
+      const { data: logs, error: auditErr } = await db
+        .from('email_resend_audit_log')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (auditErr) {
+        return NextResponse.json({ logs: [] }, { headers: NO_STORE });
+      }
+      return NextResponse.json(
+        {
+          logs: (logs || []).map((l: any) => ({
+            ...l,
+            created_at_bs: formatBsDateTime(l.created_at),
+          })),
         },
         { headers: NO_STORE }
       );
@@ -2059,23 +2086,113 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        // Load prior one-time sends for A1 / A2 enforcement
-        const priorOneTimeCombos = new Set<string>();
-        if (templateSlug === 'a1_booking_confirmed_due' || templateSlug === 'a2_fully_enrolled') {
+        // Load prior one-time sends for A1 / A2 / Certificate Ready enforcement & Send History badges
+        interface PriorSendInfo {
+          jobId: string;
+          sentAt: string;
+          sentAtBs: string;
+          sentBy: string;
+          status: string;
+          subject: string;
+        }
+        const priorOneTimeMap = new Map<string, PriorSendInfo>();
+        if (isOneTimeTemplate(templateSlug)) {
           const { data: priorJobs } = await db
             .from('email_jobs')
-            .select('recipient_email, variables')
+            .select('id, recipient_email, variables, status, sent_at, created_at, rule_key, source_event_type, initiated_by, subject, one_time_scope_key')
             .eq('template_slug', templateSlug)
             .in('status', ['queued', 'processing', 'sent', 'delivered'])
+            .order('created_at', { ascending: false })
             .limit(5000);
           for (const j of priorJobs || []) {
             const v = (j.variables || {}) as Record<string, unknown>;
-            const comboKey = `${String(j.recipient_email || '').trim().toLowerCase()}::${String(v.course_name || '').trim().toLowerCase()}::${String(v.batch_name || '').trim().toLowerCase()}`;
-            priorOneTimeCombos.add(comboKey);
+            const scopeKey =
+              j.one_time_scope_key ||
+              buildOneTimeScopeKey(
+                templateSlug,
+                j.recipient_email,
+                v.course_name as string | undefined,
+                (v.batch_name || v.certificate_number || v.certificate_code) as string | undefined
+              );
+            if (!scopeKey || priorOneTimeMap.has(scopeKey)) continue;
+            const whenIso = j.sent_at || j.created_at;
+            priorOneTimeMap.set(scopeKey, {
+              jobId: j.id,
+              sentAt: whenIso,
+              sentAtBs: formatBsDateTime(whenIso),
+              sentBy: formatInitiatedByLabel({
+                initiatedBy: j.initiated_by,
+                ruleKey: j.rule_key,
+                sourceEventType: j.source_event_type,
+              }),
+              status: j.status,
+              subject: j.subject || '',
+            });
           }
         }
 
-        const eligible: Array<RawCandidate & { normalizedEmail: string; resolvedCourse: string; resolvedBatch: string; liveLocked: number; livePaid: number; liveRemaining: number; livePending: number }> = [];
+        // Load prior Payment Reminder counts for M2 sequence preview
+        const priorReminderByOrder = new Map<string, { count: number; lastAt: string }>();
+        const priorReminderByEmail = new Map<string, { count: number; lastAt: string }>();
+        if (templateSlug === 'm2_payment_reminder') {
+          const { data: priorM2 } = await db
+            .from('email_jobs')
+            .select('source_event_id, recipient_email, sent_at, created_at')
+            .eq('template_slug', 'm2_payment_reminder')
+            .in('status', ['sent', 'delivered'])
+            .order('created_at', { ascending: false })
+            .limit(5000);
+          for (const m of priorM2 || []) {
+            const whenIso = m.sent_at || m.created_at;
+            if (m.source_event_id) {
+              const cur = priorReminderByOrder.get(String(m.source_event_id));
+              if (!cur) priorReminderByOrder.set(String(m.source_event_id), { count: 1, lastAt: whenIso });
+              else cur.count++;
+            }
+            const em = String(m.recipient_email || '').trim().toLowerCase();
+            if (em) {
+              const curE = priorReminderByEmail.get(em);
+              if (!curE) priorReminderByEmail.set(em, { count: 1, lastAt: whenIso });
+              else curE.count++;
+            }
+          }
+        }
+
+        // Map of explicitly confirmed audited "Resend anyway" approvals: { [recipientKey]: { originalJobId, reason } }
+        const resendApprovals = (
+          typeof body.resendApprovals === 'object' && body.resendApprovals ? body.resendApprovals : {}
+        ) as Record<string, { originalJobId?: string; reason?: string }>;
+
+        const eligible: Array<
+          RawCandidate & {
+            normalizedEmail: string;
+            resolvedCourse: string;
+            resolvedBatch: string;
+            liveLocked: number;
+            livePaid: number;
+            liveRemaining: number;
+            livePending: number;
+            priorReminderCount: number;
+            lastReminderBs: string | null;
+            nextReminderSequence: number;
+            nextReminderSuffix: string;
+            resendApproval?: { originalJobId?: string; reason: string } | null;
+            priorSend?: PriorSendInfo | null;
+          }
+        > = [];
+        const alreadySentList: Array<{
+          key: string;
+          name: string;
+          email: string;
+          course: string;
+          batch: string;
+          priorJobId: string;
+          sentAtBs: string;
+          sentBy: string;
+          status: string;
+          subject: string;
+          candidate: RawCandidate;
+        }> = [];
         const excludedList: Array<{ key: string; name: string; email: string; course: string; batch: string; reason: string }> = [];
         const exclusions: Record<string, number> = {
           invalid_or_missing_email: 0,
@@ -2138,26 +2255,59 @@ export async function POST(req: NextRequest) {
             continue;
           }
 
-          if (templateSlug === 'a1_booking_confirmed_due' || templateSlug === 'a2_fully_enrolled') {
-            const comboKey = `${cl.normalized}::${resolvedCourse.toLowerCase()}::${resolvedBatch.toLowerCase()}`;
-            if (priorOneTimeCombos.has(comboKey)) {
-              exclusions.one_time_already_sent++;
-              excludedList.push({
-                key: cand.key,
-                name: cand.name,
-                email: cl.normalized,
-                course: resolvedCourse,
-                batch: resolvedBatch,
-                reason: `${templateSlug === 'a1_booking_confirmed_due' ? 'A1' : 'A2'} already sent for ${resolvedCourse} (${resolvedBatch})`,
-              });
-              continue;
+          // One-time guard across A1 (Booking Confirmed), A2 (Fully Enrolled), and A5 (Certificate Ready)
+          let priorSend: PriorSendInfo | null = null;
+          let approvedResend: { originalJobId?: string; reason: string } | null = null;
+          if (isOneTimeTemplate(templateSlug)) {
+            const scopeKey = buildOneTimeScopeKey(
+              templateSlug,
+              cl.normalized,
+              resolvedCourse,
+              templateSlug === 'a5_certificate_ready'
+                ? cand.certificateCode || resolvedBatch
+                : resolvedBatch
+            );
+            priorSend = scopeKey ? priorOneTimeMap.get(scopeKey) || null : null;
+            if (priorSend) {
+              const approval = resendApprovals[cand.key];
+              const cleanReason = String(approval?.reason || '').trim();
+              if (cleanReason.length >= 3) {
+                approvedResend = {
+                  originalJobId: approval?.originalJobId || priorSend.jobId,
+                  reason: cleanReason,
+                };
+              } else {
+                exclusions.one_time_already_sent++;
+                alreadySentList.push({
+                  key: cand.key,
+                  name: cand.name,
+                  email: cl.normalized,
+                  course: resolvedCourse,
+                  batch: resolvedBatch,
+                  priorJobId: priorSend.jobId,
+                  sentAtBs: priorSend.sentAtBs,
+                  sentBy: priorSend.sentBy,
+                  status: priorSend.status,
+                  subject: priorSend.subject,
+                  candidate: cand,
+                });
+                excludedList.push({
+                  key: cand.key,
+                  name: cand.name,
+                  email: cl.normalized,
+                  course: resolvedCourse,
+                  batch: resolvedBatch,
+                  reason: `Already sent on ${priorSend.sentAtBs} by ${priorSend.sentBy}`,
+                });
+                continue;
+              }
             }
           }
 
           const dedupKey =
             templateSlug === 'm2_payment_reminder' && cand.orderId
               ? `${cl.normalized}:${cand.orderId}`
-              : templateSlug === 'a1_booking_confirmed_due' || templateSlug === 'a2_fully_enrolled'
+              : isOneTimeTemplate(templateSlug)
               ? `${cl.normalized}:${resolvedCourse.toLowerCase()}:${resolvedBatch.toLowerCase()}`
               : cl.normalized;
           if (seenKeys.has(dedupKey)) {
@@ -2166,6 +2316,13 @@ export async function POST(req: NextRequest) {
             continue;
           }
           seenKeys.add(dedupKey);
+
+          const remInfo =
+            templateSlug === 'm2_payment_reminder'
+              ? (cand.orderId ? priorReminderByOrder.get(cand.orderId) : undefined) || priorReminderByEmail.get(cl.normalized)
+              : undefined;
+          const priorReminderCount = remInfo?.count ?? 0;
+          const nextReminderSequence = templateSlug === 'm2_payment_reminder' ? priorReminderCount + 1 : 0;
 
           eligible.push({
             ...cand,
@@ -2176,6 +2333,12 @@ export async function POST(req: NextRequest) {
             livePaid,
             liveRemaining,
             livePending,
+            priorReminderCount,
+            lastReminderBs: remInfo?.lastAt ? formatBsDateTime(remInfo.lastAt) : null,
+            nextReminderSequence,
+            nextReminderSuffix: templateSlug === 'm2_payment_reminder' ? getPaymentReminderSuffix(nextReminderSequence) : '',
+            resendApproval: approvedResend,
+            priorSend,
           });
         }
 
@@ -2257,14 +2420,25 @@ export async function POST(req: NextRequest) {
           livePaid: 5000,
           liveRemaining: 10000,
           livePending: 0,
+          priorReminderCount: 0,
+          lastReminderBs: null,
+          nextReminderSequence: templateSlug === 'm2_payment_reminder' ? 1 : 0,
+          nextReminderSuffix: '',
+          resendApproval: null,
+          priorSend: null,
         };
+
+        const previewSubjectTemplate =
+          templateSlug === 'm2_payment_reminder'
+            ? applyPaymentReminderSubject(ov.subjectOverride || spec?.subject_template || '', sampleItem.nextReminderSequence || 1)
+            : ov.subjectOverride || spec?.subject_template || '';
 
         if (isTest) {
           const testResult = await sendAllowlistedTestEmail({
             templateSlug,
             recipientEmail: 'infogyanhubofficial@gmail.com',
             variables: buildVars(sampleItem),
-            overrideSubject: ov.subjectOverride || undefined,
+            overrideSubject: previewSubjectTemplate || undefined,
             overrideHtml: customTpl.html || undefined,
             overrideText: customTpl.text || undefined,
           });
@@ -2294,7 +2468,7 @@ export async function POST(req: NextRequest) {
 
         const sampleRendered = spec
           ? renderBrandedEmail({
-              subjectTemplate: ov.subjectOverride || spec.subject_template,
+              subjectTemplate: previewSubjectTemplate || spec.subject_template,
               htmlBodyTemplate: customTpl.html || spec.html_template,
               textBodyTemplate: customTpl.text || spec.text_template,
               preheaderTemplate: spec.preheader_template,
@@ -2312,6 +2486,7 @@ export async function POST(req: NextRequest) {
               ok: true,
               eligibleCount: eligible.length,
               excludedCount: excludedList.length,
+              alreadySentCount: alreadySentList.length,
               exclusions,
               previewRecipientIndex: safeIdx,
               eligibleRecipients: eligible.slice(0, 500).map((e) => ({
@@ -2336,7 +2511,15 @@ export async function POST(req: NextRequest) {
                 certificateUrl: e.certificateUrl,
                 verifyUrl: e.verifyUrl,
                 issueDate: e.issueDate,
+                priorReminderCount: e.priorReminderCount,
+                lastReminderBs: e.lastReminderBs,
+                nextReminderSequence: e.nextReminderSequence,
+                nextReminderSuffix: e.nextReminderSuffix,
+                resendApproved: Boolean(e.resendApproval),
+                resendReason: e.resendApproval?.reason || null,
+                priorSend: e.priorSend || null,
               })),
+              alreadySentRecipients: alreadySentList.slice(0, 200),
               excludedRecipients: excludedList.slice(0, 150),
               provider: providerName,
               remainingDailyQuota: remainingQuota,
@@ -2423,14 +2606,18 @@ export async function POST(req: NextRequest) {
         for (const item of eligible) {
           const courseSlug = item.resolvedCourse.toLowerCase().replace(/[^a-z0-9]+/g, '-');
           const batchSlug = item.resolvedBatch.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-          const idempKey =
-            templateSlug === 'a1_booking_confirmed_due'
-              ? `a1_manual:${item.normalizedEmail}:${courseSlug}:${batchSlug}`
-              : templateSlug === 'a2_fully_enrolled'
-              ? `a2_manual:${item.normalizedEmail}:${courseSlug}:${batchSlug}`
-              : templateSlug === 'm2_payment_reminder' && item.orderId
-              ? `m2_reminder:${item.orderId}:${scheduledAtUtc ? scheduledAtUtc.slice(0, 10) : todayKey}:${stamp}`
-              : `manual:${camp?.id || stamp}:${item.key}:${item.normalizedEmail}`;
+          const isAuditedResend = Boolean(item.resendApproval);
+          const idempKey = isAuditedResend
+            ? `resend:${templateSlug}:${item.normalizedEmail}:${stamp}:${item.key}`
+            : templateSlug === 'a1_booking_confirmed_due'
+            ? `a1_manual:${item.normalizedEmail}:${courseSlug}:${batchSlug}`
+            : templateSlug === 'a2_fully_enrolled'
+            ? `a2_manual:${item.normalizedEmail}:${courseSlug}:${batchSlug}`
+            : templateSlug === 'a5_certificate_ready'
+            ? `a5_manual:${item.normalizedEmail}:${item.certificateCode || courseSlug}`
+            : templateSlug === 'm2_payment_reminder' && item.orderId
+            ? `m2_reminder:${item.orderId}:${scheduledAtUtc ? scheduledAtUtc.slice(0, 10) : todayKey}:${stamp}`
+            : `manual:${camp?.id || stamp}:${item.key}:${item.normalizedEmail}`;
 
           const res = await enqueueEmailJob({
             idempotencyKey: idempKey,
@@ -2447,6 +2634,15 @@ export async function POST(req: NextRequest) {
             overrideHtml: customTpl.html || null,
             overrideText: customTpl.text || null,
             variables: buildVars(item),
+            isResendOverride: isAuditedResend,
+            initiatedBy: formatInitiatedByLabel({ sourceEventType: `manual_${source}_${templateSlug}` }),
+            resendAudit: isAuditedResend
+              ? {
+                  originalJobId: item.resendApproval?.originalJobId || null,
+                  reason: item.resendApproval!.reason,
+                  resentBy: formatInitiatedByLabel({ sourceEventType: `manual_${source}_${templateSlug}` }),
+                }
+              : null,
           });
           if (res.enqueued) queued++;
           else skipped++;
