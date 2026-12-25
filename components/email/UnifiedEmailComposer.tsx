@@ -18,7 +18,9 @@ import {
   Monitor,
   Smartphone,
   FileText,
+  Download,
 } from 'lucide-react';
+import { FONEPAY_QR_DOWNLOAD_URL, FONEPAY_QR_PREVIEW_URL } from '@/lib/email/fonepay-qr';
 import { NepaliDatePicker, Time12hPicker } from './NepaliDatePicker';
 import SentEmailViewerModal from './SentEmailViewerModal';
 import { formatBsDate, format24hTimeTo12h, todayBsParts, bsPartsToAdIsoDate } from '@/lib/email/nepali-date';
@@ -1300,6 +1302,50 @@ export default function UnifiedEmailComposer({
                   </option>
                 ))}
               </select>
+            </div>
+          )}
+
+          {/* Fonepay QR Preview & Download Card (for Remaining Due Payment) */}
+          {templateSlug === 'm2_payment_reminder' && (
+            <div className="mb-2.5 p-2.5 rounded-xl bg-white border border-[#DCE5F7] flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <a
+                  href={FONEPAY_QR_PREVIEW_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Preview full GyanHub Fonepay QR"
+                  className="shrink-0 rounded-lg border border-[#DCE5F7] p-1 bg-[#F4F7FC] hover:border-[#1B3B8B]"
+                >
+                  <img
+                    src={FONEPAY_QR_PREVIEW_URL}
+                    alt="GyanHub Fonepay QR Preview"
+                    className="w-12 h-12 object-contain rounded"
+                  />
+                </a>
+                <div className="min-w-0">
+                  <div className="font-bold text-[#1B3B8B]">GyanHub Fonepay QR Attached</div>
+                  <div className="text-[11px] text-slate-600">
+                    Embedded inside email with QR preview, Download QR &amp; Send Screenshot buttons.
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <a
+                  href={FONEPAY_QR_PREVIEW_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#DCE5F7] bg-[#F4F7FC] text-[#1B3B8B] font-semibold hover:bg-blue-50"
+                >
+                  <Eye size={12} /> Preview QR
+                </a>
+                <a
+                  href={FONEPAY_QR_DOWNLOAD_URL}
+                  download="GyanHubQR.jpeg"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1B3B8B] text-white font-semibold hover:bg-[#142B6F]"
+                >
+                  <Download size={12} /> Download QR
+                </a>
+              </div>
             </div>
           )}
 

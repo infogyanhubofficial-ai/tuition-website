@@ -1,5 +1,10 @@
 import type { BadgeTone } from './design-system';
 
+const FONEPAY_QR_PREVIEW_URL =
+  'https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/GyanHubQR.jpeg';
+const FONEPAY_QR_DOWNLOAD_URL =
+  'https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/GyanHubQR.jpeg?download=GyanHubQR.jpeg';
+
 export interface DefaultTemplateSpec {
   slug: string;
   name: string;
@@ -422,24 +427,57 @@ export const DEFAULT_EMAIL_TEMPLATES: DefaultTemplateSpec[] = [
   </tr>
 </table>
 
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px 0;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px 0;">
   <tr>
     <td>
-      <a href="{{pay_remaining_url}}" class="gh-btn" style="display:inline-block;padding:13px 24px;background-color:#F26B1D;color:#FFFFFF;font-size:15px;font-weight:700;text-decoration:none;border-radius:10px;">
+      <a href="{{pay_remaining_url}}" class="gh-btn" style="display:inline-block;padding:13px 24px;background-color:#F37021;color:#FFFFFF;font-size:15px;font-weight:700;text-decoration:none;border-radius:10px;">
         Pay Remaining NPR {{outstanding_amount}}
       </a>
     </td>
   </tr>
 </table>
 
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F4F7FC;border:1px solid #DCE5F7;border-radius:12px;margin:0 0 18px 0;" class="gh-subcard">
+  <tr>
+    <td align="center" style="padding:18px 18px 16px 18px;">
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#1B3B8B;margin-bottom:6px;">
+        Scan &amp; Pay via GyanHub Fonepay QR
+      </div>
+      <div style="font-size:13px;color:#5B6472;margin-bottom:14px;line-height:1.5;" class="gh-muted">
+        Prefer scanning directly from mobile banking or eSewa/Khalti? Scan or download our official Fonepay QR below, then upload your payment screenshot via the button above or reply to <strong>admin@gyanhub.com.np</strong>.
+      </div>
+      <div style="display:inline-block;background-color:#FFFFFF;padding:10px;border-radius:12px;border:1px solid #DCE5F7;margin-bottom:14px;">
+        <img src="{{fonepay_qr_url}}" alt="GyanHub Official Fonepay QR Code" width="210" style="display:block;width:210px;max-width:100%;height:auto;border-radius:8px;border:0;" />
+      </div>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 10px auto;">
+        <tr>
+          <td style="padding:0 6px 8px 6px;">
+            <a href="{{fonepay_qr_download_url}}" class="gh-btn" style="display:inline-block;padding:10px 16px;background-color:#1B3B8B;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;border-radius:8px;">
+              Download GyanHub Fonepay QR
+            </a>
+          </td>
+          <td style="padding:0 6px 8px 6px;">
+            <a href="{{send_screenshot_mailto}}" class="gh-btn" style="display:inline-block;padding:10px 16px;background-color:#FFFFFF;color:#1B3B8B;border:1px solid #1B3B8B;font-size:13px;font-weight:700;text-decoration:none;border-radius:8px;">
+              Send Payment Screenshot
+            </a>
+          </td>
+        </tr>
+      </table>
+      <div style="font-size:12px;color:#5B6472;line-height:1.5;" class="gh-muted">
+        Booking Reference: <strong style="color:#1B3B8B;font-family:monospace;">{{booking_reference}}</strong>
+      </div>
+    </td>
+  </tr>
+</table>
+
 <p style="margin:0 0 12px 0;font-size:13.5px;">
-  <a href="{{activity_record_url}}" style="color:#12326B;font-weight:600;text-decoration:underline;" class="gh-link">View Customer Activity Record &rarr;</a>
+  <a href="{{activity_record_url}}" style="color:#1B3B8B;font-weight:600;text-decoration:underline;" class="gh-link">View Customer Activity Record &rarr;</a>
 </p>
 <p style="margin:0;font-size:13px;color:#5B6472;" class="gh-muted">
-  If you have already submitted payment or uploaded a receipt, please ignore this reminder while our team completes verification.
+  If you have already submitted payment or uploaded a receipt, please ignore this reminder while our Registrar team completes verification.
 </p>`.trim(),
-    text_template: `Dear {{student_name}},\n\nThis is a friendly reminder regarding your remaining balance for {{course_name}} ({{batch_name}}):\n- Agreed Service Amount: NPR {{agreed_amount}}\n- Verified Received: NPR {{received_amount}}\n- Outstanding Balance: NPR {{outstanding_amount}}\n\nPay Remaining NPR {{outstanding_amount}}: {{pay_remaining_url}}\nView Customer Activity Record: {{activity_record_url}}\n\nIf you have already paid, please ignore this reminder while our team verifies your receipt.`,
-    required_variables: ['student_name', 'course_name', 'batch_name', 'agreed_amount', 'received_amount', 'outstanding_amount', 'activity_record_url', 'pay_remaining_url'],
+    text_template: `Dear {{student_name}},\n\nThis is a friendly reminder regarding your remaining balance for {{course_name}} ({{batch_name}}):\n- Agreed Service Amount: NPR {{agreed_amount}}\n- Verified Received: NPR {{received_amount}}\n- Outstanding Balance: NPR {{outstanding_amount}}\n- Booking Reference: {{booking_reference}}\n\nPay Remaining NPR {{outstanding_amount}} (No-Login Link): {{pay_remaining_url}}\n\nOr Scan & Pay via GyanHub Fonepay QR:\n- Download GyanHub Fonepay QR: {{fonepay_qr_download_url}}\n- After paying, upload your payment screenshot using the link above or email/reply to admin@gyanhub.com.np with Booking Reference {{booking_reference}}.\n- Send Payment Screenshot: {{send_screenshot_mailto}}\n\nView Customer Activity Record: {{activity_record_url}}\n\nIf you have already paid, please ignore this reminder while our team verifies your receipt.`,
+    required_variables: ['student_name', 'course_name', 'batch_name', 'agreed_amount', 'received_amount', 'outstanding_amount', 'activity_record_url', 'pay_remaining_url', 'fonepay_qr_url', 'fonepay_qr_download_url', 'booking_reference', 'send_screenshot_mailto'],
     sample_variables: {
       student_name: 'Aarav Sharma',
       course_name: 'Civil Engineering License Preparation',
@@ -447,6 +485,11 @@ export const DEFAULT_EMAIL_TEMPLATES: DefaultTemplateSpec[] = [
       agreed_amount: '15,000',
       received_amount: '5,000',
       outstanding_amount: '10,000',
+      booking_reference: 'GH-SAMPLE01',
+      fonepay_qr_url: FONEPAY_QR_PREVIEW_URL,
+      fonepay_qr_download_url: FONEPAY_QR_DOWNLOAD_URL,
+      send_screenshot_mailto:
+        'mailto:admin@gyanhub.com.np?subject=Payment%20Screenshot%20-%20Civil%20Engineering%20License%20Preparation%20(Batch%2012)%20%5BRef%3A%20GH-SAMPLE01%5D&body=Hello%20GyanHub%20Accounts%20Team%2C%0A%0AI%20have%20completed%20my%20remaining%20fee%20payment%20via%20Fonepay%20QR.%20Please%20find%20my%20payment%20screenshot%20attached.%0A%0ABooking%20Reference%3A%20GH-SAMPLE01',
       activity_record_url: `${SITE}/dashboard`,
       pay_remaining_url: `${SITE}/order`,
     },

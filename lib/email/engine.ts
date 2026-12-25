@@ -14,6 +14,12 @@ import {
   formatInitiatedByLabel,
   isOneTimeTemplate,
 } from './send-history';
+import {
+  FONEPAY_QR_DOWNLOAD_URL,
+  FONEPAY_QR_PREVIEW_URL,
+  buildBookingReference,
+  buildPaymentScreenshotMailto,
+} from './fonepay-qr';
 
 export interface EmailSettings {
   id: number;
@@ -149,24 +155,42 @@ export async function enqueueEmailJob(input: EnqueueJobInput): Promise<{
   if (!tpl) return { enqueued: false, reason: 'template_not_found' };
 
   const urls = buildUnsubscribeUrls(contact.id, normalized);
+  const bookingRef = String(input.variables.booking_reference || buildBookingReference(input.sourceEventId));
   const vars: Record<string, string | number | null | undefined> = {
     ...input.variables,
+    booking_reference: bookingRef,
+    fonepay_qr_url: input.variables.fonepay_qr_url || FONEPAY_QR_PREVIEW_URL,
+    fonepay_qr_download_url: input.variables.fonepay_qr_download_url || FONEPAY_QR_DOWNLOAD_URL,
+    send_screenshot_mailto:
+      input.variables.send_screenshot_mailto ||
+      buildPaymentScreenshotMailto({
+        studentName: String(input.variables.student_name || input.recipientName || 'Student'),
+        courseName: String(input.variables.course_name || 'GyanHub Course'),
+        batchName: input.variables.batch_name ? String(input.variables.batch_name) : undefined,
+        outstandingAmount: input.variables.outstanding_amount,
+        bookingReference: bookingRef,
+      }),
     unsubscribe_url: urls.unsubscribeUrl,
     preferences_url: urls.preferencesUrl,
   };
 
   const spec = DEFAULT_TEMPLATE_BY_SLUG.get(tpl.slug);
-  // Ensure Orientation emails automatically use the upgraded 2-button (Join Orientation + Add to Google Calendar) template
-  // even when the database still holds the pre-2.1 single-.ics HTML version.
+  // Ensure Orientation (Google Calendar) and Payment Reminder (Fonepay QR + Download + Screenshot mailto)
+  // automatically use the upgraded branded template even when DB holds an older HTML version.
   const useUpgradedOrientation =
     tpl.slug === 'm1_orientation_reminder' &&
     Boolean(spec) &&
     !String(tpl.html_template || '').includes('{{google_calendar_url}}');
+  const useUpgradedPaymentReminder =
+    tpl.slug === 'm2_payment_reminder' &&
+    Boolean(spec) &&
+    !String(tpl.html_template || '').includes('{{fonepay_qr_url}}');
+  const useUpgradedSpec = useUpgradedOrientation || useUpgradedPaymentReminder;
 
   const rendered = renderBrandedEmail({
     subjectTemplate: input.overrideSubject || tpl.subject_template,
-    htmlBodyTemplate: input.overrideHtml || (useUpgradedOrientation ? spec!.html_template : tpl.html_template),
-    textBodyTemplate: input.overrideText || (useUpgradedOrientation ? spec!.text_template : tpl.text_template),
+    htmlBodyTemplate: input.overrideHtml || (useUpgradedSpec ? spec!.html_template : tpl.html_template),
+    textBodyTemplate: input.overrideText || (useUpgradedSpec ? spec!.text_template : tpl.text_template),
     preheaderTemplate: spec?.preheader_template,
     badgeText: spec?.badgeText,
     badgeTone: spec?.badgeTone,
@@ -696,11 +720,19 @@ export async function sendAllowlistedTestEmail(input: {
     tpl.slug === 'm1_orientation_reminder' &&
     Boolean(spec) &&
     !String(tpl.html_template || '').includes('{{google_calendar_url}}');
-  const mergedVars = { ...(spec?.sample_variables || {}), ...(input.variables || {}) };
+  const useUpgradedPaymentReminder =
+    tpl.slug === 'm2_payment_reminder' &&
+    Boolean(spec) &&
+    !String(tpl.html_template || '').includes('{{fonepay_qr_url}}');
+  const useUpgradedSpec = useUpgradedOrientation || useUpgradedPaymentReminder;
+  const mergedVars = {
+    ...(spec?.sample_variables || {}),
+    ...(input.variables || {}),
+  };
   const rendered = renderBrandedEmail({
     subjectTemplate: `[PILOT] ${input.overrideSubject || tpl.subject_template}`,
-    htmlBodyTemplate: input.overrideHtml || (useUpgradedOrientation ? spec!.html_template : tpl.html_template),
-    textBodyTemplate: input.overrideText || (useUpgradedOrientation ? spec!.text_template : tpl.text_template),
+    htmlBodyTemplate: input.overrideHtml || (useUpgradedSpec ? spec!.html_template : tpl.html_template),
+    textBodyTemplate: input.overrideText || (useUpgradedSpec ? spec!.text_template : tpl.text_template),
     preheaderTemplate: spec?.preheader_template,
     badgeText: spec?.badgeText,
     badgeTone: spec?.badgeTone,

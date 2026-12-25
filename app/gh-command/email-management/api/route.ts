@@ -39,6 +39,12 @@ import {
   getPaymentReminderSuffix,
   isOneTimeTemplate,
 } from '@/lib/email/send-history';
+import {
+  FONEPAY_QR_DOWNLOAD_URL,
+  FONEPAY_QR_PREVIEW_URL,
+  buildBookingReference,
+  buildPaymentScreenshotMailto,
+} from '@/lib/email/fonepay-qr';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -2389,6 +2395,16 @@ export async function POST(req: NextRequest) {
             agreed_amount: formatNpr(item.liveLocked),
             received_amount: formatNpr(item.livePaid),
             outstanding_amount: formatNpr(item.liveRemaining),
+            booking_reference: buildBookingReference(item.orderId),
+            fonepay_qr_url: FONEPAY_QR_PREVIEW_URL,
+            fonepay_qr_download_url: FONEPAY_QR_DOWNLOAD_URL,
+            send_screenshot_mailto: buildPaymentScreenshotMailto({
+              studentName: item.name || 'Student',
+              courseName: item.resolvedCourse,
+              batchName: item.resolvedBatch,
+              outstandingAmount: formatNpr(item.liveRemaining),
+              bookingReference: buildBookingReference(item.orderId),
+            }),
             payment_instruction:
               ov.instructions || 'Please complete your remaining balance using the secure button below.',
             orientation_line_html: orientDateIso

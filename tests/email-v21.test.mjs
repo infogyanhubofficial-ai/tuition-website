@@ -263,3 +263,27 @@ test('Phase 4: Send History one-time DB guard, audited resend, payment reminder 
   assert.ok(composer.includes('Already sent on') && composer.includes('View email') && composer.includes('Resend anyway'));
   assert.ok(composer.includes('Confirm Audited Resend'));
 });
+
+test('Phase 5: Payment Reminder embeds Fonepay QR preview, Download QR button, and pre-filled screenshot mailto', async () => {
+  const qr = await import('../lib/email/fonepay-qr.ts');
+  assert.equal(qr.FONEPAY_QR_PREVIEW_URL, 'https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/GyanHubQR.jpeg');
+  assert.equal(qr.FONEPAY_QR_DOWNLOAD_URL, 'https://zuktarghyexwodqnnxlu.supabase.co/storage/v1/object/public/others/GyanHubQR.jpeg?download=GyanHubQR.jpeg');
+  const mailto = qr.buildPaymentScreenshotMailto({
+    studentName: 'Aarav Sharma',
+    courseName: 'Revit BIM',
+    batchName: 'Batch 12',
+    outstandingAmount: '3,500',
+    bookingReference: 'GH-1234ABCD',
+  });
+  assert.ok(mailto.startsWith('mailto:admin@gyanhub.com.np?subject='));
+  assert.ok(decodeURIComponent(mailto).includes('GH-1234ABCD'));
+  assert.ok(decodeURIComponent(mailto).includes('Revit BIM'));
+
+  const templates = fs.readFileSync(path.join(process.cwd(), 'lib/email/default-templates.ts'), 'utf8');
+  assert.ok(templates.includes('Download GyanHub Fonepay QR'));
+  assert.ok(templates.includes('Send Payment Screenshot'));
+  assert.ok(templates.includes('{{fonepay_qr_url}}'));
+
+  const composer = fs.readFileSync(path.join(process.cwd(), 'components/email/UnifiedEmailComposer.tsx'), 'utf8');
+  assert.ok(composer.includes('Preview QR') && composer.includes('Download QR'));
+});
