@@ -90,6 +90,7 @@ h1{line-height:1.2;letter-spacing:-.03em}p{color:#475569}a,strong{color:#1d4ed8}
     "/gh-command/certificate",
     "/gh-command/certificate/bulk-upload",
     "/gh-command/crm",
+    "/gh-command/email",
     "/gh-command/email-management",
     "/gh-command/orders",
     "/gh-command/review",

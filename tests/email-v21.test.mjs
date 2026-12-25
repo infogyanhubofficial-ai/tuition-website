@@ -185,3 +185,19 @@ test('Vercel CPU & Origin Transfer optimizations are enforced across public rout
   assert.ok(m044.includes('IF v_global_enabled IS NOT TRUE THEN'));
   assert.ok(m044.includes('DO $scheduler$') && !m044.includes('DO $$'));
 });
+
+test('Phase 2: SentEmailViewerModal uses sandboxed iframe, handles missing preview, and /gh-command/email redirects', () => {
+  const viewer = fs.readFileSync(path.join(process.cwd(), 'components/email/SentEmailViewerModal.tsx'), 'utf8');
+  assert.ok(viewer.includes('sandbox=""'));
+  assert.ok(viewer.includes('Preview not available'));
+  assert.ok(viewer.includes('linkedRecord'));
+
+  const redirectPage = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/email/page.tsx'), 'utf8');
+  assert.ok(redirectPage.includes("redirect('/gh-command/email-management')"));
+
+  const api = fs.readFileSync(path.join(process.cwd(), 'app/gh-command/email-management/api/route.ts'), 'utf8');
+  assert.ok(api.includes("view === 'sent_emails'"));
+  assert.ok(api.includes("view === 'sent_email_detail'"));
+  assert.ok(api.includes('previewAvailable'));
+  assert.ok(api.includes('recentSends'));
+});

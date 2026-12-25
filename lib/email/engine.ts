@@ -511,6 +511,8 @@ export async function processEmailQueueSlice(limit = 15): Promise<{
         .from('email_jobs')
         .update({
           status: 'sent',
+          html_body: htmlToSend,
+          text_body: textToSend,
           provider_message_id: result.providerMessageId,
           sent_at: nowIso,
           last_error: null,

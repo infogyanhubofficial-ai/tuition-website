@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import AudienceWizard from '@/components/email/AudienceWizard';
+import SentEmailViewerModal from '@/components/email/SentEmailViewerModal';
 import { RegistrarShell } from '@/components/registrar/RegistrarShell';
 import { NepaliDatePicker, Time12hPicker } from '@/components/email/NepaliDatePicker';
 import { formatBsDateTime } from '@/lib/email/nepali-date';
@@ -23,6 +24,8 @@ import {
   Pause,
   XCircle,
   Plus,
+  Eye,
+  X,
 } from 'lucide-react';
 
 type TabKey =
@@ -93,6 +96,15 @@ interface OverviewData {
     sender_type: string;
     enabled: boolean;
     last_triggered_at: string | null;
+    recentSends?: Array<{
+      id: string;
+      recipient_email: string;
+      recipient_name: string | null;
+      subject: string;
+      status: string;
+      sent_at: string | null;
+      created_at: string;
+    }>;
     telemetry?: {
       pending: number;
       sent: number;
@@ -202,6 +214,26 @@ export default function EmailManagementClient() {
   const [jobSearch, setJobSearch] = useState('');
   const [jobDateFrom, setJobDateFrom] = useState('');
 
+  // Phase 2: Sent emails viewer & Overview Sent Emails list + Automation template preview
+  const [viewingJobId, setViewingJobId] = useState<string | null>(null);
+  const [sentRows, setSentRows] = useState<any[]>([]);
+  const [sentTotal, setSentTotal] = useState(0);
+  const [sentPage, setSentPage] = useState(1);
+  const [sentLoading, setSentLoading] = useState(false);
+  const [sentQ, setSentQ] = useState('');
+  const [sentType, setSentType] = useState('');
+  const [sentStatus, setSentStatus] = useState('');
+  const [sentCourse, setSentCourse] = useState('');
+  const [sentBatch, setSentBatch] = useState('');
+  const [sentDateFrom, setSentDateFrom] = useState('');
+  const [autoPreviewModal, setAutoPreviewModal] = useState<{
+    title: string;
+    subject: string;
+    html: string;
+    text: string;
+    mode: 'desktop' | 'mobile' | 'text';
+  } | null>(null);
+
   // Settings form state
   const [settingsForm, setSettingsForm] = useState<OverviewData['settings'] | null>(null);
   const [allowlistText, setAllowlistText] = useState('infogyanhubofficial@gmail.com');
@@ -226,6 +258,31 @@ export default function EmailManagementClient() {
     }
   };
 
+  const loadSentEmails = useCallback(
+    async (pageNum = 1) => {
+      setSentLoading(true);
+      try {
+        const params = new URLSearchParams({ view: 'sent_emails', page: String(pageNum), pageSize: '15' });
+        if (sentQ.trim()) params.set('q', sentQ.trim());
+        if (sentType) params.set('type', sentType);
+        if (sentStatus) params.set('status', sentStatus);
+        if (sentCourse.trim()) params.set('course', sentCourse.trim());
+        if (sentBatch.trim()) params.set('batch', sentBatch.trim());
+        if (sentDateFrom) params.set('from', sentDateFrom);
+        const res = await fetch(`/gh-command/email-management/api?${params.toString()}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (res.ok) {
+          setSentRows(data.rows || []);
+          setSentTotal(data.total ?? 0);
+          setSentPage(pageNum);
+        }
+      } finally {
+        setSentLoading(false);
+      }
+    },
+    [sentQ, sentType, sentStatus, sentCourse, sentBatch, sentDateFrom]
+  );
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
@@ -235,12 +292,13 @@ export default function EmailManagementClient() {
       setOverview(data);
       setSettingsForm(data.settings);
       setAllowlistText((data.settings?.test_allowlist || []).join(', '));
+      void loadSentEmails(1);
     } catch (e: unknown) {
       setBanner({ type: 'err', text: e instanceof Error ? e.message : 'Failed to load Email Management' });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadSentEmails]);
 
   const loadContacts = useCallback(
     async (view: 'contacts' | 'suppressed') => {
@@ -561,6 +619,192 @@ export default function EmailManagementClient() {
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Phase 2: Overview Sent Emails List (Search, Filters, Pagination, Click-to-Preview) */}
+            <div className="bg-white rounded-xl border border-[#DCE5F7] overflow-hidden">
+              <div className="p-4 border-b border-[#DCE5F7] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#1B3B8B]">Sent Emails ({sentTotal})</h2>
+                    <p className="text-xs text-slate-500">
+                      Click any row to view the exact stored email (desktop, mobile, plain text), delivery status, and linked booking or lead.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => loadSentEmails(1)}
+                    className="px-3 py-1.5 rounded-lg bg-[#1B3B8B] text-white text-xs font-semibold hover:opacity-95"
+                  >
+                    Apply Filters
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs">
+                  <input
+                    value={sentQ}
+                    onChange={(e) => setSentQ(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && loadSentEmails(1)}
+                    placeholder="Search recipient or subject..."
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  />
+                  <select
+                    value={sentType}
+                    onChange={(e) => setSentType(e.target.value)}
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  >
+                    <option value="">All types</option>
+                    <option value="automated">Automated (A1–A5)</option>
+                    <option value="manual">Manual Service</option>
+                    <option value="marketing">Marketing</option>
+                    <option value="a1_booking_confirmed_due">A1 · Booking Confirmed</option>
+                    <option value="a2_fully_enrolled">A2 · Fully Enrolled</option>
+                    <option value="m1_orientation_reminder">Orientation</option>
+                    <option value="m2_payment_reminder">Payment Reminder</option>
+                  </select>
+                  <select
+                    value={sentStatus}
+                    onChange={(e) => setSentStatus(e.target.value)}
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  >
+                    <option value="">All statuses</option>
+                    <option value="delivered">Delivered</option>
+                    <option value="sent">Sent (Accepted)</option>
+                    <option value="queued">Queued / Scheduled</option>
+                    <option value="failed">Failed</option>
+                    <option value="dead_letter">Dead Letter</option>
+                    <option value="suppressed">Suppressed</option>
+                    <option value="uncertain">Uncertain</option>
+                  </select>
+                  <input
+                    value={sentCourse}
+                    onChange={(e) => setSentCourse(e.target.value)}
+                    placeholder="Filter course..."
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  />
+                  <input
+                    value={sentBatch}
+                    onChange={(e) => setSentBatch(e.target.value)}
+                    placeholder="Filter batch..."
+                    className="rounded-lg border border-slate-300 px-2.5 py-1.5"
+                  />
+                  <NepaliDatePicker
+                    value={sentDateFrom}
+                    onChange={setSentDateFrom}
+                    placeholder="From date (BS)"
+                  />
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-[#F4F7FC] text-slate-600 border-b border-[#DCE5F7]">
+                    <tr>
+                      <th className="px-4 py-2.5">Recipient</th>
+                      <th className="px-4 py-2.5">Subject</th>
+                      <th className="px-4 py-2.5">Type / Course</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5">Date &amp; Time (BS)</th>
+                      <th className="px-4 py-2.5 text-right">Preview</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {sentRows.map((row) => (
+                      <tr
+                        key={row.id}
+                        onClick={() => setViewingJobId(row.id)}
+                        className="hover:bg-[#F4F7FC] cursor-pointer transition-colors"
+                      >
+                        <td className="px-4 py-2.5">
+                          <div className="font-semibold text-slate-900">{row.recipient_name || 'Student'}</div>
+                          <div className="font-mono text-[11px] text-slate-500">{row.recipient_email}</div>
+                        </td>
+                        <td className="px-4 py-2.5 max-w-xs truncate font-medium text-slate-800">
+                          {row.subject || '(No subject)'}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="text-slate-700 font-medium">{row.rule_key || row.template_slug}</div>
+                          {(row.course_name || row.batch_name) && (
+                            <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                              {[row.course_name, row.batch_name].filter(Boolean).join(' · ')}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize border ${
+                              row.status === 'delivered'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : row.status === 'sent'
+                                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                : row.status === 'failed' || row.status === 'dead_letter'
+                                ? 'bg-red-50 text-red-700 border-red-200'
+                                : 'bg-slate-100 text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            {row.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">
+                          {formatBsDateTime(row.sent_at || row.scheduled_at || row.created_at, { fallback: '—' })}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setViewingJobId(row.id);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#DCE5F7] bg-white text-[#1B3B8B] font-semibold hover:bg-[#F4F7FC]"
+                          >
+                            <Eye size={12} /> View
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {!sentLoading && sentRows.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                          No emails match the selected filters.
+                        </td>
+                      </tr>
+                    )}
+                    {sentLoading && (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                          Loading sent emails...
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {sentTotal > 15 && (
+                <div className="px-4 py-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+                  <span>
+                    Page {sentPage} of {Math.max(1, Math.ceil(sentTotal / 15))} ({sentTotal} total)
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={sentPage <= 1 || sentLoading}
+                      onClick={() => loadSentEmails(sentPage - 1)}
+                      className="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sentPage * 15 >= sentTotal || sentLoading}
+                      onClick={() => loadSentEmails(sentPage + 1)}
+                      className="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1057,6 +1301,61 @@ export default function EmailManagementClient() {
                   {tel?.lastFailureReason && (
                     <div className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
                       <strong>Latest failure reason:</strong> {tel.lastFailureReason}
+                    </div>
+                  )}
+
+                  {/* Phase 2: Automation Email Preview + Clickable Recent Sends */}
+                  <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const r = await postAction({ action: 'preview_template', slug: rule.template_slug });
+                        if (r?.preview) {
+                          setAutoPreviewModal({
+                            title: `${rule.name} — Template Preview`,
+                            subject: r.preview.subject,
+                            html: r.preview.html,
+                            text: r.preview.text,
+                            mode: 'desktop',
+                          });
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DCE5F7] bg-[#F4F7FC] text-[#1B3B8B] text-xs font-semibold hover:bg-blue-50"
+                    >
+                      <Eye size={13} /> Preview Automation Email
+                    </button>
+                    <span className="text-[11px] text-slate-500">
+                      Recent sends: {rule.recentSends?.length ?? 0}
+                    </span>
+                  </div>
+
+                  {rule.recentSends && rule.recentSends.length > 0 && (
+                    <div className="rounded-lg border border-[#DCE5F7] bg-[#F4F7FC]/60 divide-y divide-slate-200/70">
+                      {rule.recentSends.map((rs) => (
+                        <button
+                          key={rs.id}
+                          type="button"
+                          onClick={() => setViewingJobId(rs.id)}
+                          className="w-full px-3 py-2 text-left flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-white transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-semibold text-slate-900">{rs.recipient_name || rs.recipient_email}</span>{' '}
+                            <span className="text-slate-500 font-mono text-[11px]">({rs.recipient_email})</span>
+                            <div className="text-[11px] text-slate-600 truncate max-w-md">{rs.subject}</div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize bg-white border border-slate-200 text-slate-700">
+                              {rs.status}
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              {formatBsDateTime(rs.sent_at || rs.created_at, { fallback: '—' })}
+                            </span>
+                            <span className="text-[#1B3B8B] font-semibold inline-flex items-center gap-0.5">
+                              <Eye size={11} /> View
+                            </span>
+                          </div>
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1610,7 +1909,14 @@ export default function EmailManagementClient() {
                       <td className="px-4 py-2.5 max-w-xs truncate text-slate-500">
                         {j.provider_message_id || j.last_error || '—'}
                       </td>
-                      <td className="px-4 py-2.5 text-right">
+                      <td className="px-4 py-2.5 text-right space-x-1">
+                        <button
+                          type="button"
+                          onClick={() => setViewingJobId(j.id)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#DCE5F7] text-[#1B3B8B] font-semibold hover:bg-[#F4F7FC]"
+                        >
+                          <Eye size={11} /> View
+                        </button>
                         {['failed', 'dead_letter'].includes(j.status) && (
                           <button
                             type="button"
@@ -1742,6 +2048,76 @@ export default function EmailManagementClient() {
         )}
       </div>
       </div>
+
+      {/* Sandboxed Exact Sent Email Viewer Modal */}
+      <SentEmailViewerModal jobId={viewingJobId} onClose={() => setViewingJobId(null)} />
+
+      {/* Sandboxed Automation Template Preview Modal */}
+      {autoPreviewModal && (
+        <div
+          className="fixed inset-0 z-[10060] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Automation template preview"
+        >
+          <div className="bg-white rounded-2xl shadow-2xl border border-[#DCE5F7] w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-5 py-3.5 bg-[#1B3B8B] text-white shrink-0">
+              <div className="min-w-0">
+                <div className="text-[11px] uppercase tracking-wider text-blue-200 font-semibold">
+                  Sample Template Preview (Not an actual sent record)
+                </div>
+                <h2 className="text-sm sm:text-base font-bold truncate">{autoPreviewModal.title}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAutoPreviewModal(null)}
+                aria-label="Close template preview"
+                className="p-2 rounded-lg hover:bg-white/10 text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="p-4 sm:p-5 bg-[#F4F7FC] flex-1 overflow-y-auto space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-3 rounded-xl border border-[#DCE5F7] text-xs">
+                <div className="truncate">
+                  <span className="font-bold text-slate-500">Subject:</span>{' '}
+                  <span className="font-semibold text-slate-900">{autoPreviewModal.subject}</span>
+                </div>
+                <div className="inline-flex rounded-lg border border-[#DCE5F7] overflow-hidden">
+                  {(['desktop', 'mobile', 'text'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setAutoPreviewModal({ ...autoPreviewModal, mode: m })}
+                      className={`px-2.5 py-1 font-semibold capitalize ${
+                        autoPreviewModal.mode === m ? 'bg-[#1B3B8B] text-white' : 'bg-white text-slate-600'
+                      }`}
+                    >
+                      {m === 'text' ? 'Plain Text' : m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {autoPreviewModal.mode === 'text' ? (
+                <pre className="bg-white rounded-xl border border-[#DCE5F7] p-4 text-xs font-mono whitespace-pre-wrap text-slate-800 max-h-[500px] overflow-auto">
+                  {autoPreviewModal.text}
+                </pre>
+              ) : (
+                <div className="flex justify-center bg-slate-200/70 rounded-xl p-3 overflow-auto">
+                  <iframe
+                    title="Sandboxed automation email preview"
+                    sandbox=""
+                    srcDoc={autoPreviewModal.html}
+                    className={`bg-white rounded-lg shadow border border-slate-200 transition-all ${
+                      autoPreviewModal.mode === 'mobile' ? 'w-[375px] min-h-[500px]' : 'w-full min-h-[500px]'
+                    }`}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </RegistrarShell>
   );
 }

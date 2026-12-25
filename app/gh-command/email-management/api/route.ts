@@ -100,12 +100,12 @@ export async function GET(req: NextRequest) {
       const unsubC = unsubscribedContacts.count ?? 0;
       const supC = suppressedContacts.count ?? 0;
 
-      // Per-rule live monitoring telemetry (last execution, last success, pending, sent, failed, retries, failure reason)
+      // Per-rule live monitoring telemetry (last execution, last success, pending, sent, failed, retries, failure reason + recent clickable sends)
       const { data: ruleJobs } = await db
         .from('email_jobs')
-        .select('rule_key, status, attempts, sent_at, updated_at, last_error')
+        .select('id, rule_key, recipient_email, recipient_name, subject, status, attempts, sent_at, created_at, updated_at, last_error')
         .not('rule_key', 'is', null)
-        .order('updated_at', { ascending: false })
+        .order('created_at', { ascending: false })
         .limit(1000);
 
       const ruleStatsMap: Record<
@@ -118,6 +118,15 @@ export async function GET(req: NextRequest) {
           skippedDuplicates: number;
           lastSuccessAt: string | null;
           lastFailureReason: string | null;
+          recentSends: Array<{
+            id: string;
+            recipient_email: string;
+            recipient_name: string | null;
+            subject: string;
+            status: string;
+            sent_at: string | null;
+            created_at: string;
+          }>;
         }
       > = {};
 
@@ -134,7 +143,19 @@ export async function GET(req: NextRequest) {
             skippedDuplicates: 0,
             lastSuccessAt: null,
             lastFailureReason: null,
+            recentSends: [],
           });
+        if (st.recentSends.length < 5) {
+          st.recentSends.push({
+            id: rj.id,
+            recipient_email: rj.recipient_email,
+            recipient_name: rj.recipient_name || null,
+            subject: rj.subject || '(No subject)',
+            status: rj.status,
+            sent_at: rj.sent_at || null,
+            created_at: rj.created_at,
+          });
+        }
         if (rj.status === 'queued' || rj.status === 'processing') {
           st.pending++;
           if ((rj.attempts ?? 0) > 0) st.retrying++;
@@ -152,6 +173,7 @@ export async function GET(req: NextRequest) {
 
       const enrichedRules = (rulesRes.data || []).map((r: any) => ({
         ...r,
+        recentSends: ruleStatsMap[r.rule_key]?.recentSends || [],
         telemetry: ruleStatsMap[r.rule_key] || {
           pending: 0,
           sent: 0,
@@ -160,6 +182,7 @@ export async function GET(req: NextRequest) {
           skippedDuplicates: 0,
           lastSuccessAt: null,
           lastFailureReason: null,
+          recentSends: [],
         },
       }));
 
@@ -366,6 +389,165 @@ export async function GET(req: NextRequest) {
         {
           campaigns: campaigns.map((c) => ({ ...c, progress: progressByCamp[c.id] || { queued: 0, sent: 0, delivered: 0, failed: 0 } })),
           savedAudiences,
+        },
+        { headers: NO_STORE }
+      );
+    }
+
+    if (view === 'sent_emails') {
+      const page = Math.max(1, Number(req.nextUrl.searchParams.get('page') || 1));
+      const pageSize = Math.min(50, Math.max(5, Number(req.nextUrl.searchParams.get('pageSize') || 15)));
+      const q = (req.nextUrl.searchParams.get('q') || '').trim();
+      const type = (req.nextUrl.searchParams.get('type') || '').trim();
+      const status = (req.nextUrl.searchParams.get('status') || '').trim();
+      const dateFrom = (req.nextUrl.searchParams.get('from') || '').trim();
+      const course = (req.nextUrl.searchParams.get('course') || '').trim().toLowerCase();
+      const batch = (req.nextUrl.searchParams.get('batch') || '').trim().toLowerCase();
+
+      let query = db
+        .from('email_jobs')
+        .select(
+          'id, recipient_email, recipient_name, subject, purpose, provider, rule_key, template_slug, status, sent_at, scheduled_at, created_at, source_event_id, provider_message_id, last_error, variables',
+          { count: 'exact' }
+        )
+        .order('created_at', { ascending: false });
+
+      if (status) {
+        query = query.eq('status', status);
+      }
+      if (type === 'automated') {
+        query = query.not('rule_key', 'is', null);
+      } else if (type === 'manual') {
+        query = query.is('rule_key', null).eq('purpose', 'transactional');
+      } else if (type === 'marketing') {
+        query = query.eq('purpose', 'marketing');
+      } else if (type) {
+        query = query.eq('template_slug', type);
+      }
+      if (q) {
+        query = query.or(
+          `recipient_email.ilike.%${q}%,recipient_name.ilike.%${q}%,subject.ilike.%${q}%,template_slug.ilike.%${q}%`
+        );
+      }
+      if (dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) {
+        query = query.gte('created_at', `${dateFrom}T00:00:00.000Z`);
+      }
+
+      // If filtering by JSONB course/batch, fetch a bounded window and filter accurately
+      if (course || batch) {
+        const { data, error } = await query.limit(500);
+        if (error) throw error;
+        const filtered = (data || []).filter((r: any) => {
+          const v = (r.variables || {}) as Record<string, unknown>;
+          const cVal = String(v.course_name || v.recording_or_package_name || '').toLowerCase();
+          const bVal = String(v.batch_name || '').toLowerCase();
+          if (course && !cVal.includes(course)) return false;
+          if (batch && !bVal.includes(batch)) return false;
+          return true;
+        });
+        const total = filtered.length;
+        const sliced = filtered.slice((page - 1) * pageSize, page * pageSize).map((r: any) => {
+          const v = (r.variables || {}) as Record<string, unknown>;
+          return {
+            id: r.id,
+            recipient_email: r.recipient_email,
+            recipient_name: r.recipient_name,
+            subject: r.subject,
+            purpose: r.purpose,
+            provider: r.provider,
+            rule_key: r.rule_key,
+            template_slug: r.template_slug,
+            status: r.status,
+            sent_at: r.sent_at,
+            scheduled_at: r.scheduled_at,
+            created_at: r.created_at,
+            source_event_id: r.source_event_id,
+            course_name: String(v.course_name || v.recording_or_package_name || ''),
+            batch_name: String(v.batch_name || ''),
+          };
+        });
+        return NextResponse.json({ rows: sliced, total, page, pageSize }, { headers: NO_STORE });
+      }
+
+      const { data, count, error } = await query.range((page - 1) * pageSize, page * pageSize - 1);
+      if (error) throw error;
+      const rows = (data || []).map((r: any) => {
+        const v = (r.variables || {}) as Record<string, unknown>;
+        return {
+          id: r.id,
+          recipient_email: r.recipient_email,
+          recipient_name: r.recipient_name,
+          subject: r.subject,
+          purpose: r.purpose,
+          provider: r.provider,
+          rule_key: r.rule_key,
+          template_slug: r.template_slug,
+          status: r.status,
+          sent_at: r.sent_at,
+          scheduled_at: r.scheduled_at,
+          created_at: r.created_at,
+          source_event_id: r.source_event_id,
+          course_name: String(v.course_name || v.recording_or_package_name || ''),
+          batch_name: String(v.batch_name || ''),
+        };
+      });
+      return NextResponse.json({ rows, total: count ?? 0, page, pageSize }, { headers: NO_STORE });
+    }
+
+    if (view === 'sent_email_detail') {
+      const id = (req.nextUrl.searchParams.get('id') || '').trim();
+      if (!/^[0-9a-f-]{36}$/i.test(id)) {
+        return NextResponse.json({ error: 'Invalid email job ID' }, { status: 400 });
+      }
+      const { data: job, error } = await db
+        .from('email_jobs')
+        .select(
+          'id, recipient_email, recipient_name, subject, html_body, text_body, template_slug, rule_key, purpose, provider, status, attempts, provider_message_id, last_error, scheduled_at, sent_at, created_at, source_event_id'
+        )
+        .eq('id', id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!job) return NextResponse.json({ error: 'Email record not found' }, { status: 404 });
+
+      const { data: deliveries } = await db
+        .from('email_deliveries')
+        .select('id, event_type, provider, http_status, detail, created_at')
+        .eq('job_id', job.id)
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+      let linkedRecord = null;
+      if (job.source_event_id && /^[0-9a-f-]{36}$/i.test(String(job.source_event_id))) {
+        const { data: ord } = await db
+          .from('orders_v2')
+          .select('id, full_name, order_name, order_type, locked_price, paid_amount, remaining_amount')
+          .eq('id', job.source_event_id)
+          .maybeSingle();
+        if (ord) {
+          linkedRecord = {
+            orderId: ord.id,
+            studentName: ord.full_name || job.recipient_name || 'Student',
+            courseName: ord.order_name || 'Course',
+            orderType: ord.order_type || 'Course',
+            lockedPrice: Number(ord.locked_price ?? 0),
+            paidAmount: Number(ord.paid_amount ?? 0),
+            remainingAmount: Math.max(0, Number(ord.remaining_amount ?? Number(ord.locked_price ?? 0) - Number(ord.paid_amount ?? 0))),
+            activityRecordUrl: `/customer-record/${ord.id}`,
+          };
+        }
+      }
+
+      const hasHtml = typeof job.html_body === 'string' && job.html_body.trim().length > 0;
+      const hasText = typeof job.text_body === 'string' && job.text_body.trim().length > 0;
+
+      return NextResponse.json(
+        {
+          email: {
+            ...job,
+            previewAvailable: hasHtml || hasText,
+            deliveries: deliveries || [],
+            linkedRecord,
+          },
         },
         { headers: NO_STORE }
       );
