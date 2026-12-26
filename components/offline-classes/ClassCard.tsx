@@ -2,6 +2,7 @@ import Image from "next/image";
 import { MapPin, Calendar, Clock, Hourglass } from "lucide-react";
 import type { PhysicalClass } from "@/types/physical-class";
 import { CourseIllustration } from "@/components/ui/CourseIllustration";
+import { shouldBypassVercelOptimizer } from "@/lib/image-delivery";
 
 function formatStartDate(iso: string | undefined) {
   if (!iso) return "Schedule TBA";
@@ -44,6 +45,7 @@ export default function ClassCard({ cls }: { cls: PhysicalClass }) {
             alt={cls.title}
             fill
             quality={75}
+            unoptimized={shouldBypassVercelOptimizer(cls.course_image_url)}
             sizes="(max-width: 639px) 384px, 320px"
             className="object-cover"
           />
@@ -75,6 +77,7 @@ export default function ClassCard({ cls }: { cls: PhysicalClass }) {
                     alt={cls.instructor_name}
                     fill
                     quality={75}
+                    unoptimized={shouldBypassVercelOptimizer(cls.instructor_image_url)}
                     sizes="96px"
                     className="object-cover"
                   />

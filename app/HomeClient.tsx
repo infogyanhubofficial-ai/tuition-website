@@ -4,6 +4,7 @@ import type { publicHome } from "@/lib/public-home";
 import React, { useEffect, useMemo, useState, useRef, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { shouldBypassVercelOptimizer } from "@/lib/image-delivery";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -307,6 +308,7 @@ function PhysicalClassCard({ item }: { item: PhysicalClass }) {
             alt={item.title}
             fill
             quality={75}
+            unoptimized={shouldBypassVercelOptimizer(item.course_image_url)}
             sizes="(max-width: 639px) 384px, 320px"
             className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
@@ -975,6 +977,7 @@ export default function HomeClient({
                         alt={course.title}
                         fill
                         quality={75}
+                        unoptimized={shouldBypassVercelOptimizer(course.cover_pic)}
                         sizes="(max-width: 639px) 384px, 320px"
                         className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
@@ -1096,6 +1099,7 @@ export default function HomeClient({
                           alt={course.course_name}
                           fill
                           quality={75}
+                          unoptimized={shouldBypassVercelOptimizer(course.cover_pic_url)}
                           sizes="(max-width: 639px) 384px, 320px"
                           className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                         />

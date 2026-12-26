@@ -5,6 +5,7 @@ import { ensureGuestSession } from "@/lib/ensure-guest-session";
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Image from "next/image";
+import { shouldBypassVercelOptimizer } from "@/lib/image-delivery";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -607,6 +608,7 @@ export default function OfflineCourseDetailPage() {
                     alt={course.title}
                     fill
                     quality={75}
+                    unoptimized={shouldBypassVercelOptimizer(heroImage)}
                     className="object-cover"
                     sizes="(max-width: 1024px) 640px, 768px"
                     priority
@@ -793,6 +795,7 @@ export default function OfflineCourseDetailPage() {
                         alt={course.instructor_name}
                         fill
                         quality={75}
+                        unoptimized={shouldBypassVercelOptimizer(course.instructor_image_url)}
                         className="object-cover"
                         sizes="96px"
                       />

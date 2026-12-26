@@ -5,6 +5,7 @@ import { invalidateCommandCache } from "@/lib/command-cache";
 
 import { checkCommandSession, unlockCommand, logoutCommand } from "@/lib/command-session";
 import { refreshPublishedCourses } from "./revalidate";
+import { stampStableImageVersion } from "@/lib/image-delivery";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -1787,6 +1788,70 @@ function PhysicalCoursesManager({
                     setEditing({ ...editing, tutor_bio: e.target.value })
                   }
                 />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[10px] font-bold text-[#5A6A85] uppercase">
+                      Course Cover Image URL
+                    </label>
+                    {editing.course_image_url ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditing({
+                            ...editing,
+                            course_image_url:
+                              stampStableImageVersion(editing.course_image_url) || "",
+                          })
+                        }
+                        className="text-[10px] font-bold text-[#1B3B8B] hover:underline"
+                      >
+                        Refresh cache (?v=)
+                      </button>
+                    ) : null}
+                  </div>
+                  <input
+                    type="url"
+                    placeholder="https://.../course-images/cover.webp"
+                    className="w-full bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#FFD8BA] focus:border-[#F37021] font-mono text-[#1E293B] text-xs"
+                    value={editing.course_image_url || ""}
+                    onChange={(e) =>
+                      setEditing({ ...editing, course_image_url: e.target.value })
+                    }
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[10px] font-bold text-[#5A6A85] uppercase">
+                      Instructor Photo URL
+                    </label>
+                    {editing.instructor_image_url ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditing({
+                            ...editing,
+                            instructor_image_url:
+                              stampStableImageVersion(editing.instructor_image_url) || "",
+                          })
+                        }
+                        className="text-[10px] font-bold text-[#1B3B8B] hover:underline"
+                      >
+                        Refresh cache (?v=)
+                      </button>
+                    ) : null}
+                  </div>
+                  <input
+                    type="url"
+                    placeholder="https://.../others/instructor.webp"
+                    className="w-full bg-[#FFFBF7] p-2.5 rounded-xl outline-none border border-[#FFD8BA] focus:border-[#F37021] font-mono text-[#1E293B] text-xs"
+                    value={editing.instructor_image_url || ""}
+                    onChange={(e) =>
+                      setEditing({ ...editing, instructor_image_url: e.target.value })
+                    }
+                  />
+                </div>
               </div>
               <div className="pt-1">
                 <ToggleSwitch

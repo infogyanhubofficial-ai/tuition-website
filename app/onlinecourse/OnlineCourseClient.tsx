@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { shouldBypassVercelOptimizer } from "@/lib/image-delivery";
 import {
   Clock,
   Calendar,
@@ -423,6 +424,7 @@ const CourseCard = React.memo(({ course }: { course: Course }) => {
             alt={course.title || "Course cover"}
             fill
             quality={75}
+            unoptimized={shouldBypassVercelOptimizer(course.cover_pic)}
             sizes="(max-width: 639px) 384px, 320px"
             className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />

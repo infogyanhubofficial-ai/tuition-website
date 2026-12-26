@@ -4,6 +4,7 @@ import { publicRecordingFields } from "@/lib/recording-catalog";
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { shouldBypassVercelOptimizer } from "@/lib/image-delivery";
 import { createClient } from "@/lib/supabase/client";
 import {
   Search,
@@ -492,6 +493,7 @@ export default function RecordingClient({ initialCourses }: { initialCourses: Re
                         alt={course.course_name}
                         fill
                         quality={75}
+                        unoptimized={shouldBypassVercelOptimizer(course.cover_pic_url)}
                         sizes="(max-width: 639px) 384px, 320px"
                         priority={idx === 0}
                         className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
