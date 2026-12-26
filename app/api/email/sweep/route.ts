@@ -26,6 +26,8 @@ function hasSweepBearer(req: NextRequest): boolean {
   return false;
 }
 
+let activeSweepPromise: Promise<{ ok: true; a2Sweep: unknown; [key: string]: unknown }> | null = null;
+
 async function handleSweep(req: NextRequest) {
   if (!hasSweepBearer(req)) {
     const access = await commandAccess(req);
@@ -33,9 +35,17 @@ async function handleSweep(req: NextRequest) {
   }
 
   try {
-    const a2Sweep = await sweepEligibleFullyPaidAdmissions(25);
-    const result = await processEmailQueueSlice(20);
-    return NextResponse.json({ ok: true, a2Sweep, ...result }, { headers: { 'Cache-Control': 'no-store' } });
+    if (!activeSweepPromise) {
+      activeSweepPromise = (async () => {
+        const a2Sweep = await sweepEligibleFullyPaidAdmissions(25);
+        const result = await processEmailQueueSlice(20);
+        return { ok: true as const, a2Sweep, ...result };
+      })().finally(() => {
+        activeSweepPromise = null;
+      });
+    }
+    const payload = await activeSweepPromise;
+    return NextResponse.json(payload, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {
     console.error('[email/sweep] error:', err);
     await recordEmailFailure({

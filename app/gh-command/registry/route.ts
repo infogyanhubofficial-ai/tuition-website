@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { commandAccess } from '@/lib/command-auth';
-import { registryDatabase } from '@/lib/certificate-registry';
+import { registryDatabase, revalidateCertificateCount } from '@/lib/certificate-registry';
 
 export async function POST(request: NextRequest) {
   const access = await commandAccess(request);
@@ -24,6 +24,7 @@ export async function POST(request: NextRequest) {
       ['name','email','syllabus_id','syllabus_name','issue_date','status','deleted','updated_at'].includes(k))) {
       result = await db.from('certificates').update(changes).in('id', ids);
       if (!result.error) {
+        revalidateCertificateCount();
         try {
           revalidatePath('/certificate');
           revalidatePath('/certificate/[certificate_code]', 'page');

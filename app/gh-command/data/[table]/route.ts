@@ -36,7 +36,19 @@ async function handle(req:NextRequest,{params}:{params:Promise<{table:string}>})
     });
   }
   const url=new URL('/rest/v1/'+table,process.env.NEXT_PUBLIC_SUPABASE_URL);
-  url.search=req.nextUrl.search;
+  const forwardParams = new URLSearchParams(req.nextUrl.search);
+  const orClauses = forwardParams.getAll('or');
+  if (orClauses.length > 1) {
+    forwardParams.delete('or');
+    const combinedOr = orClauses.map((o) => `or${o}`).join(',');
+    const existingAnd = forwardParams.get('and');
+    if (existingAnd && existingAnd.startsWith('(') && existingAnd.endsWith(')')) {
+      forwardParams.set('and', `(${existingAnd.slice(1, -1)},${combinedOr})`);
+    } else {
+      forwardParams.set('and', `(${combinedOr})`);
+    }
+  }
+  url.search = forwardParams.toString().replace(/\+/g, '%20');
   const headers=new Headers({apikey:process.env.SUPABASE_SERVICE_ROLE_KEY!,Authorization:'Bearer '+process.env.SUPABASE_SERVICE_ROLE_KEY!});
   for(const key of ['accept','content-type','prefer','range','range-unit']) {
     const value=req.headers.get(key);

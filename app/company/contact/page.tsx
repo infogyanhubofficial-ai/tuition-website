@@ -276,7 +276,7 @@ function ChatBox({
     const fetchMessages = async () => {
       const { data, error } = await supabase
         .from("messages")
-        .select("*")
+        .select("id,user_id,sender_role,content,created_at")
         .eq("user_id", userId)
         .order("created_at", { ascending: true });
 
@@ -289,14 +289,21 @@ function ChatBox({
     void fetchMessages();
 
     const subscription = supabase
-      .channel("public:messages")
+      .channel(`contact_messages_${userId}`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages" },
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `user_id=eq.${userId}`,
+        },
         (payload) => {
           const newMsg = payload.new as ChatMessage;
           if (newMsg.user_id === userId) {
-            setMessages((prev) => [...prev, newMsg]);
+            setMessages((prev) =>
+              prev.some((m) => m.id === newMsg.id) ? prev : [...prev, newMsg]
+            );
           }
         }
       )

@@ -127,16 +127,29 @@ export default function CommissionDashboard({
     }
   }, [refresh]);
 
+  const lastLoadAt = useRef(0);
+
   useEffect(() => {
+    lastLoadAt.current = Date.now();
     void load();
     if (registrar) return;
+    // Poll every 2 minutes while visible (reduced from 30s) and throttle focus refreshes to >= 30s
     const timer = window.setInterval(() => {
-      if (!document.hidden) void load();
-    }, 30000);
-    window.addEventListener("focus", load);
+      if (!document.hidden) {
+        lastLoadAt.current = Date.now();
+        void load();
+      }
+    }, 120000);
+    const onFocus = () => {
+      if (document.hidden) return;
+      if (Date.now() - lastLoadAt.current < 30000) return;
+      lastLoadAt.current = Date.now();
+      void load();
+    };
+    window.addEventListener("focus", onFocus);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("focus", load);
+      window.removeEventListener("focus", onFocus);
     };
   }, [load, registrar]);
 

@@ -103,26 +103,56 @@ export default function Navbar() {
       const email = currentUser.email;
 
       try {
-        // Release 035 safeguard: always exclude soft-deleted enrollments and orders
-        const [enrollRes, orderRes, messagesRes, batchesRes] = await Promise.all([
+        // Release 035 safeguard: always exclude soft-deleted enrollments and orders.
+        // Select only fields needed for navbar notifications (avoid select('*') and avoid scanning course_batches_v2 when unenrolled).
+        const ownerOr = email
+          ? "user_id.eq." + uid + ",and(user_id.is.null,email.eq." + JSON.stringify(email) + ")"
+          : "user_id.eq." + uid;
+        const [enrollRes, orderRes, messagesRes] = await Promise.all([
           supabase
             .from("enrollments_v2")
-            .select("*")
+            .select("id,course_id,batch_id,course_name,status")
             .eq("deleted", false)
-            .or("user_id.eq." + uid + ",and(user_id.is.null,email.eq." + JSON.stringify(email) + ")"),
+            .or(ownerOr),
           supabase
             .from("orders_v2")
-            .select("*")
+            .select("id,order_name,status,remaining_amount,created_at,updated_at")
             .eq("deleted", false)
-            .or("user_id.eq." + uid + ",and(user_id.is.null,email.eq." + JSON.stringify(email) + ")"),
-          supabase.from("messages").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(10),
-          supabase.from("course_batches_v2").select("id,syllabus_id,batch_no,course_name,start_datetime,timing"),
+            .or(ownerOr),
+          supabase
+            .from("messages")
+            .select("id,sender_role,content,created_at")
+            .eq("user_id", uid)
+            .order("created_at", { ascending: false })
+            .limit(10),
         ]);
 
         const enrollments = enrollRes.data || [];
         const orders = orderRes.data || [];
         const messages = messagesRes.data || [];
-        const batches = batchesRes.data || [];
+
+        let batches: Array<{
+          id: string;
+          syllabus_id: number | null;
+          batch_no: number | null;
+          course_name: string | null;
+          start_datetime: string | null;
+          timing: string | null;
+        }> = [];
+        const batchIds = Array.from(
+          new Set(
+            (enrollments as Array<{ batch_id?: string | null }>)
+              .map((e) => e.batch_id)
+              .filter((id): id is string => Boolean(id))
+          )
+        );
+        if (batchIds.length > 0) {
+          const batchesRes = await supabase
+            .from("course_batches_v2")
+            .select("id,syllabus_id,batch_no,course_name,start_datetime,timing")
+            .in("id", batchIds);
+          batches = batchesRes.data || [];
+        }
 
         const notifs: AppNotification[] = [];
         const now = new Date();
@@ -279,14 +309,16 @@ export default function Navbar() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
-      if (mounted) {
-        if (event === "INITIAL_SESSION") return;
-        if (session?.user) {
-          fetchSessionStatus();
-        } else {
-          setUser(null);
-          setLoadingUser(false);
-        }
+      if (!mounted) return;
+      // Ignore INITIAL_SESSION (handled by mount) and TOKEN_REFRESHED (same user; prevents Realtime channel churn & 4x refetches)
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
+      if (session?.user) {
+        fetchSessionStatus();
+      } else {
+        setUser(null);
+        setNotifications([]);
+        setHasUnread(false);
+        setLoadingUser(false);
       }
     });
 
@@ -296,18 +328,59 @@ export default function Navbar() {
     };
   }, [supabase, fetchUserActivity]);
 
+  const userRef = useRef<typeof user>(null);
+  userRef.current = user;
+  const userId = user?.id ?? null;
+
   useEffect(() => {
-    if (!user?.id) return;
+    if (!userId) return;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let pendingWhileHidden = false;
+
+    const scheduleRefresh = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        pendingWhileHidden = true;
+        return;
+      }
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        if (userRef.current?.id === userId) {
+          void fetchUserActivity(userRef.current);
+        }
+      }, 1500);
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden && pendingWhileHidden) {
+        pendingWhileHidden = false;
+        scheduleRefresh();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    // Scoped server-side Realtime filters prevent waking every logged-in user on unrelated WAL writes
     const channel = supabase
-      .channel("navbar_realtime_updates")
-      .on("postgres_changes", { event: "*", schema: "public", table: "orders_v2" }, () => fetchUserActivity(user))
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, () => fetchUserActivity(user))
+      .channel(`navbar_realtime_${userId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "orders_v2", filter: `user_id=eq.${userId}` },
+        scheduleRefresh
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `user_id=eq.${userId}` },
+        scheduleRefresh
+      )
       .subscribe();
 
     return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      if (debounceTimer) clearTimeout(debounceTimer);
       supabase.removeChannel(channel);
     };
-  }, [user, fetchUserActivity, supabase]);
+  }, [userId, fetchUserActivity, supabase]);
 
   // Dismiss activity dropdown on outside click or Escape with focus restoration
   useEffect(() => {

@@ -1,5 +1,5 @@
 import "server-only";
-import { registryDatabase } from "./certificate-registry";
+import { registryDatabase, revalidateCertificateCount } from "./certificate-registry";
 import { emitCertificateReadyEmail } from "./email/automations";
 import { certificateFile } from "./certificate-file";
 import { renderStoredCertificate, type CertificateRow } from "./certificate-renderer";
@@ -81,11 +81,16 @@ async function processItem(item: Claim) {
 export async function workSlice(id: string) {
   const db = registryDatabase();
   const started = Date.now();
+  let processed = 0;
   for (let count = 0; count < 5 && Date.now() - started < 18000; count++) {
     const { data, error } = await db.rpc("claim_certificate_item", { p_job: id });
     if (error) throw Error("Unable to claim work");
     if (!data) break;
     await processItem(data as Claim);
+    processed++;
+  }
+  if (processed > 0) {
+    revalidateCertificateCount();
   }
   return progress(id);
 }

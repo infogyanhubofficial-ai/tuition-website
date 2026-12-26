@@ -182,12 +182,22 @@ function DashboardContent() {
           ? "user_id.eq." + uid + ",and(user_id.is.null,email.eq." + JSON.stringify(email) + ")"
           : "user_id.eq." + uid;
         const [{ data: rawOrders }, { data: certs }, { data: recordings }, { data: leads }, { data: pCourses }, { data: rawEnrolls }] = await Promise.all([
-          supabase.from("orders_v2").select("*").or(studentFilter).order("created_at", { ascending: false }),
+          supabase
+            .from("orders_v2")
+            .select("id,order_type,order_name,paid_amount,pending_amount,remaining_amount,locked_price,payment_screenshots,status,created_at,enrollment_id,leads_id,deleted")
+            .eq("deleted", false)
+            .or(studentFilter)
+            .order("created_at", { ascending: false }),
           fetch("/api/dashboard/certificates", { cache: "no-store" }).then(async (response) => ({ data: response.ok ? await response.json() : [] })),
           fetch("/api/dashboard/recordings", { cache: "no-store" }).then(async (response) => ({ data: response.ok ? await response.json() : [] })),
           supabase.from("physical_leads").select("*").eq("email", email).eq("deleted", false).order("created_at", { ascending: false }),
           supabase.from("physicalcourses").select("*"),
-          supabase.from("enrollments_v2").select("*").or(studentFilter).order("created_at", { ascending: false }),
+          supabase
+            .from("enrollments_v2")
+            .select("id,batch_id,course_id,course_name,is_confirmed,status,created_at,deleted")
+            .eq("deleted", false)
+            .or(studentFilter)
+            .order("created_at", { ascending: false }),
         ]);
         const fetchedOrders = notDeleted(rawOrders);
         const mappedOrders = fetchedOrders
@@ -1568,7 +1578,7 @@ function SupportView({ userId, showToast }: any) {
 }
 
 function ChatWidget({ userId, showToast }: any) {
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -1579,7 +1589,7 @@ function ChatWidget({ userId, showToast }: any) {
     const fetchMessages = async () => {
       const { data } = await supabase
         .from('messages')
-        .select('*')
+        .select('id,user_id,sender_role,content,created_at')
         .eq('user_id', userId)
         .order('created_at', { ascending: true });
       if (data) setMessages(data);

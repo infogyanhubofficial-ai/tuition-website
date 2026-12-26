@@ -404,8 +404,6 @@ export async function sweepEligibleFullyPaidAdmissions(limit = 25): Promise<{
       .order('updated_at', { ascending: false })
       .limit(limit);
 
-    await markRuleTriggered('A2_FULLY_ENROLLED');
-
     if (!candidates || candidates.length === 0) {
       return { checked: 0, enqueued: 0, skipped: 0 };
     }
@@ -427,6 +425,9 @@ export async function sweepEligibleFullyPaidAdmissions(limit = 25): Promise<{
       }
       await emitAdmissionMilestoneEmail(cand.id);
       enqueued++;
+    }
+    if (enqueued > 0) {
+      await markRuleTriggered('A2_FULLY_ENROLLED');
     }
     return { checked: candidates.length, enqueued, skipped };
   } catch (err) {

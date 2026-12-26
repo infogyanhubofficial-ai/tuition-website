@@ -4200,20 +4200,6 @@ export default function CrmLeadsDashboard() {
     }
   }, [sortDir, page, showAllLeads, debouncedSearch, applySharedFilters, applyQuickFilter]);
 
-  const buildFilteredCountQuery = useCallback(
-    (ignoreHideContacted = false, signal?: AbortSignal) => {
-      let query = supabase
-        .from("crm_leads")
-        .select("id", { count: "exact", head: true });
-      if (signal) query = query.abortSignal(signal);
-      query = applySharedFilters(query as any, {
-        applyHideContacted: !ignoreHideContacted,
-      }) as any;
-      return query;
-    },
-    [applySharedFilters]
-  );
-
   const fetchStats = useCallback(async () => {
     setCrmShowAll(showAllLeads);
     statsAbortRef.current?.abort();
@@ -4223,37 +4209,59 @@ export default function CrmLeadsDashboard() {
 
     const startToday = startOfTodayIso();
     const todayStr = todayInputValue();
+    const safeTerm = debouncedSearch.replace(/[(),*\\\x00-\x1f]/g, " ").trim().slice(0, 100);
+    const matchedCourseIds = safeTerm
+      ? coursesRef.current
+          .filter((c) => c.name.toLowerCase().includes(safeTerm.toLowerCase()))
+          .map((c) => c.id)
+      : [];
+
+    const params = new URLSearchParams({
+      startToday,
+      todayStr,
+      priority: priorityFilter,
+      mode: modeFilter,
+      status: statusFilter,
+      showPaid: showPaid ? "1" : "0",
+      showAll: showAllLeads ? "1" : "0",
+    });
+    if (courseFilter.length > 0) params.set("courseIds", courseFilter.join(","));
+    if (safeTerm) params.set("search", safeTerm);
+    if (matchedCourseIds.length > 0) params.set("searchCourseIds", matchedCourseIds.join(","));
+
     try {
-      const [
-        newLeadsRes,
-        contactedRes,
-        followupsRes,
-        overdueRes,
-        enrolledRes,
-        highPriorityRes,
-      ] = await Promise.all([
-        buildFilteredCountQuery(true, controller.signal).eq("lead_status", "new"),
-        buildFilteredCountQuery(true, controller.signal).gte("last_contacted_at", startToday),
-        buildFilteredCountQuery(true, controller.signal).eq("follow_up_date", todayStr),
-        buildFilteredCountQuery(true, controller.signal).lt("follow_up_date", todayStr),
-        buildFilteredCountQuery(true, controller.signal)
-          .eq("lead_status", "enrolled")
-          .gte("updated_at", startToday),
-        buildFilteredCountQuery(true, controller.signal).eq("priority", "high"),
-      ]);
+      const response = await fetch(`/api/admissions/crm-stats?${params.toString()}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (response.status === 401) {
+        window.dispatchEvent(new Event("gh-admissions-session-expired"));
+        return;
+      }
+      if (!response.ok) return;
+      const body = await response.json();
       if (controller.signal.aborted || seq !== statsSeqRef.current) return;
       setStats({
-        newLeads: newLeadsRes.count ?? 0,
-        contactedToday: contactedRes.count ?? 0,
-        followupsToday: followupsRes.count ?? 0,
-        overdue: overdueRes.count ?? 0,
-        enrolledToday: enrolledRes.count ?? 0,
-        highPriority: highPriorityRes.count ?? 0,
+        newLeads: Number(body?.newLeads) || 0,
+        contactedToday: Number(body?.contactedToday) || 0,
+        followupsToday: Number(body?.followupsToday) || 0,
+        overdue: Number(body?.overdue) || 0,
+        enrolledToday: Number(body?.enrolledToday) || 0,
+        highPriority: Number(body?.highPriority) || 0,
       });
     } catch {
       // Ignored if aborted or transient; never triggers reload loop.
     }
-  }, [buildFilteredCountQuery, showAllLeads]);
+  }, [
+    courseFilter,
+    priorityFilter,
+    modeFilter,
+    statusFilter,
+    showPaid,
+    showAllLeads,
+    debouncedSearch,
+  ]);
 
   const refreshAll = useCallback(async () => {
     // Automatic CRM deletion disabled.

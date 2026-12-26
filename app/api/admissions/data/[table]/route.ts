@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { hasAdmissionsSession } from "@/lib/admissions-auth";
+import {
+  DEFAULT_CRM_LEAD_LIMIT,
+  getCrmDefaultCutoff,
+  invalidateCrmDefaultCutoff,
+} from "@/lib/admissions-crm-cutoff";
 import { deskFields } from "@/lib/admissions-fields";
 import {
   fail,
@@ -143,52 +148,7 @@ function validChange(row: Record<string, unknown>) {
   }
 }
 
-const DEFAULT_CRM_LEAD_LIMIT = 2000;
-
-async function fetchCrmDefaultCutoff(
-  supabaseUrl: string,
-  key: string,
-  excludePaid: boolean,
-): Promise<{ effective_import_at: string; id: number; fullCount: number } | null> {
-  const cutoffUrl = new URL("/rest/v1/crm_leads", supabaseUrl);
-  cutoffUrl.searchParams.set("select", "id,effective_import_at");
-  cutoffUrl.searchParams.set("deleted_at", "is.null");
-  cutoffUrl.searchParams.set("order", "effective_import_at.desc,id.desc");
-  cutoffUrl.searchParams.set("offset", String(DEFAULT_CRM_LEAD_LIMIT - 1));
-  cutoffUrl.searchParams.set("limit", "1");
-  if (excludePaid) {
-    cutoffUrl.searchParams.set(
-      "or",
-      "(payment_status.neq.paid,payment_status.is.null)",
-    );
-  }
-  const res = await fetch(cutoffUrl, {
-    method: "GET",
-    cache: "no-store",
-    redirect: "error",
-    headers: {
-      apikey: key,
-      Authorization: "Bearer " + key,
-      Accept: "application/json",
-      Prefer: "count=exact",
-    },
-  });
-  // PostgREST returns 416 for a valid offset past the last eligible row.
-  if (res.status === 416 && Number(res.headers.get("content-range")?.split("/")[1]) < DEFAULT_CRM_LEAD_LIMIT) return null;
-  if (!res.ok) throw new Error("CRM window unavailable");
-  const range = res.headers.get("content-range") ?? "";
-  const totalStr = range.split("/")[1];
-  const fullCount = totalStr && /^\d+$/.test(totalStr) ? Number(totalStr) : 0;
-  const rows = (await res.json()) as { id: number; effective_import_at: string }[];
-  if (!Array.isArray(rows) || rows.length === 0) {
-    return null;
-  }
-  return {
-    effective_import_at: rows[0].effective_import_at,
-    id: rows[0].id,
-    fullCount,
-  };
-}
+// Cutoff lookup is shared via lib/admissions-crm-cutoff.ts (15s TTL + in-flight coalescing).
 
 async function handle(
   req: NextRequest,
@@ -290,7 +250,7 @@ async function handle(
       const excludePaid = q
         .getAll("or")
         .includes("(payment_status.neq.paid,payment_status.is.null)");
-      const cutoff = await fetchCrmDefaultCutoff(supabaseUrl, key, excludePaid);
+      const cutoff = await getCrmDefaultCutoff(supabaseUrl, key, excludePaid);
       if (cutoff) {
         crmFullCount = cutoff.fullCount;
         // Restrict both GET and HEAD queries strictly to the latest 2,000 eligible leads
@@ -339,6 +299,7 @@ async function handle(
     if (!res.ok) return fail(res.status >= 500 ? 503 : 400, "Request failed");
     if (!read) {
       if ((await res.json()).length !== 1) return fail(409, "Lead unavailable");
+      if (table === "crm_leads") invalidateCrmDefaultCutoff();
       return new NextResponse(null, { status: 204, headers });
     }
     if (

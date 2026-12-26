@@ -22,6 +22,8 @@ function isAuthorizedCron(req: NextRequest): boolean {
   return secrets.some((s) => timingSafeMatch(bearer, s));
 }
 
+let activeInboxSyncPromise: Promise<Awaited<ReturnType<typeof syncGmailInbox>>> | null = null;
+
 async function handleSync(req: NextRequest) {
   if (!isAuthorizedCron(req)) {
     const access = await commandAccess(req);
@@ -29,7 +31,12 @@ async function handleSync(req: NextRequest) {
   }
 
   try {
-    const result = await syncGmailInbox({ maxPerFolder: 20 });
+    if (!activeInboxSyncPromise) {
+      activeInboxSyncPromise = syncGmailInbox({ maxPerFolder: 20 }).finally(() => {
+        activeInboxSyncPromise = null;
+      });
+    }
+    const result = await activeInboxSyncPromise;
     return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err: unknown) {
     console.error('[email/inbox-sync] error:', err);

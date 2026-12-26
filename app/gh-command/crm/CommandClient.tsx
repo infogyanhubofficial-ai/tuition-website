@@ -1352,13 +1352,16 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   const CRM_SELECT_FIELDS =
     "id,name,phone_number,course_id,lead_status,payment_status,learning_mode,priority,call_notes,last_contacted_at,follow_up_date,updated_at,created_at,interested_course_ids";
 
-  const fetchPages = useCallback(async (makeQuery: () => any) => {
+  const fetchPages = useCallback(async (makeQuery: (signal?: AbortSignal) => any, signal?: AbortSignal) => {
     const rows: any[] = [];
     const seen = new Set<string>();
     const pageSize = 500;
     let offset = 0;
     while (true) {
-      const { data, error } = await makeQuery().range(offset, offset + pageSize - 1);
+      if (signal?.aborted) return { data: rows, aborted: true };
+      const q = makeQuery(signal).range(offset, offset + pageSize - 1);
+      const { data, error } = await (signal && typeof q.abortSignal === "function" ? q.abortSignal(signal) : q);
+      if (signal?.aborted) return { data: rows, aborted: true };
       if (error) throw error;
       if (!Array.isArray(data)) throw new Error("Invalid CRM page response");
       if (data.length === 0) break;
@@ -1371,7 +1374,7 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
       if (data.length < pageSize) break;
       offset += data.length;
     }
-    return { data: rows };
+    return { data: rows, aborted: false };
   }, []);
 
   const fetchCourses = useCallback(async () => {
@@ -1385,14 +1388,19 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
   }, [supabase, fetchPages, pushToast]);
 
   const queryVersion = useRef(0);
+  const leadsAbortRef = useRef<AbortController | null>(null);
   const [moderationRows, setModerationRows] = useState<CrmLead[]>([]);
   const [crmEmailLead, setCrmEmailLead] = useState<CrmLead | null>(null);
   const fetchLeads = useCallback(async () => {
+    leadsAbortRef.current?.abort();
+    const controller = new AbortController();
+    leadsAbortRef.current = controller;
     const version = ++queryVersion.current;
     setLoading(true);
     try {
       const activeBounds = getRangeBounds(rangePreset);
       const safeTerm = debouncedSearch.replace(/[(),*\\\x00-\x1f]/g, " ").trim();
+      const cid = courseFilter !== "all" ? Number(courseFilter) : null;
       const result = await fetchPages(() => {
         let q = supabase
           .from("crm_leads")
@@ -1401,6 +1409,17 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           .order("created_at", { ascending: false })
           .order("id", { ascending: false });
 
+        // Push course & status filters to PostgreSQL to avoid scanning/serializing irrelevant rows & call_notes
+        if (cid !== null && Number.isInteger(cid) && cid > 0) {
+          q = q.or(`course_id.eq.${cid},interested_course_ids.cs.{${cid}}`);
+        }
+        if (statusFilter !== "all") {
+          if (statusFilter === "new") {
+            q = q.or("lead_status.eq.new,lead_status.is.null");
+          } else {
+            q = q.eq("lead_status", statusFilter);
+          }
+        }
         if (safeTerm) {
           q = q.or(`name.ilike.*${safeTerm}*,phone_number.ilike.*${safeTerm}*`);
         }
@@ -1411,14 +1430,18 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
           q = q.or(`created_at.gte.${since},updated_at.gte.${since},last_contacted_at.gte.${since},follow_up_date.gte.${activeBounds.start}`);
         }
         return q;
-      });
-      if (version === queryVersion.current) setLeads(result.data as CrmLead[]);
+      }, controller.signal);
+      if (!result.aborted && !controller.signal.aborted && version === queryVersion.current) {
+        setLeads(result.data as CrmLead[]);
+      }
     } catch (err: any) {
-      pushToast("error", "Lead load failed", err?.message);
+      if (!controller.signal.aborted && err?.name !== "AbortError") {
+        pushToast("error", "Lead load failed", err?.message);
+      }
     } finally {
-      if (version === queryVersion.current) setLoading(false);
+      if (!controller.signal.aborted && version === queryVersion.current) setLoading(false);
     }
-  }, [supabase, fetchPages, rangePreset, debouncedSearch, pushToast]);
+  }, [supabase, fetchPages, rangePreset, debouncedSearch, courseFilter, statusFilter, pushToast]);
 
   const [modPage, pageMod] = useState(0);
   const [modTotal, setModTotal] = useState(0);
@@ -1606,10 +1629,14 @@ function CrmAdminManager({ supabase }: { supabase: any }) {
     void fetchDuplicateCount();
   }, [fetchCourses, fetchDuplicateCount]);
 
-  // 2. Search within the activity window, including All Time.
+  // 2. Fetch CRM leads only when Insights tab is active; abort stale multi-page requests on navigation/filter change.
   useEffect(() => {
+    if (activeTab !== "overview") return;
     void fetchLeads();
-  }, [fetchLeads]);
+    return () => {
+      leadsAbortRef.current?.abort();
+    };
+  }, [activeTab, fetchLeads]);
 
   // 3. Lazy-load Moderation ONLY when Moderation tab is opened
   useEffect(() => {

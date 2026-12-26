@@ -1,7 +1,18 @@
 import 'server-only';
 import { createClient } from '@supabase/supabase-js';
+import { revalidateTag, unstable_cache } from 'next/cache';
 import { cache } from 'react';
 import { certificatePath, certificateEmail, type PublicCertificate } from './certificate';
+
+export const CERTIFICATE_COUNT_CACHE_TAG = 'certificate-count';
+
+export function revalidateCertificateCount() {
+  try {
+    revalidateTag(CERTIFICATE_COUNT_CACHE_TAG, 'max');
+  } catch {
+    // Non-fatal outside Next.js request context (e.g. unit tests)
+  }
+}
 
 export function registryDatabase() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -86,13 +97,33 @@ export async function transcript(code: string) {
   return { cert: publicRecord(record), certs: certs.some(c => c.certificate_code === code) ? certs : [publicRecord(record)] };
 }
 
+const cachedCertificateCount = unstable_cache(
+  async (normalizedIdsKey: string): Promise<number> => {
+    let query = registryDatabase()
+      .from('certificates')
+      .select('id', { count: 'exact', head: true })
+      .eq('deleted', false);
+    if (normalizedIdsKey) {
+      const ids = normalizedIdsKey.split(',').map(Number).filter(Number.isFinite);
+      if (ids.length > 0) {
+        query = query.in('syllabus_id', ids).eq('status', 'active');
+      }
+    }
+    const { count, error } = await query;
+    if (error) lookupFailed('certificate count', error);
+    return count ?? 0;
+  },
+  ['public-certificate-count'],
+  { revalidate: 300, tags: [CERTIFICATE_COUNT_CACHE_TAG] }
+);
+
 export async function certificateCount(syllabusIds?: number[]) {
-  let query = registryDatabase().from('certificates')
-    .select('id', { count: 'exact', head: true }).eq('deleted', false);
-  if (syllabusIds) query = query.in('syllabus_id', syllabusIds).eq('status', 'active');
-  const { count, error } = await query;
-  if (error) lookupFailed('certificate count', error);
-  return count ?? 0;
+  const normalizedIdsKey = syllabusIds?.length
+    ? Array.from(new Set(syllabusIds.filter((n) => Number.isInteger(n) && n > 0)))
+        .sort((a, b) => a - b)
+        .join(',')
+    : '';
+  return cachedCertificateCount(normalizedIdsKey);
 }
 
 export async function studentCertificates(email: string) {
