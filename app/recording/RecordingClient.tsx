@@ -491,7 +491,8 @@ export default function RecordingClient({ initialCourses }: { initialCourses: Re
                         src={course.cover_pic_url}
                         alt={course.course_name}
                         fill
-                        sizes="(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) 50vw, 365px"
+                        quality={75}
+                        sizes="(max-width: 639px) 384px, 320px"
                         priority={idx === 0}
                         className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />

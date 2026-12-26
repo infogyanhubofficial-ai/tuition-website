@@ -606,8 +606,9 @@ export default function OfflineCourseDetailPage() {
                     src={heroImage}
                     alt={course.title}
                     fill
+                    quality={75}
                     className="object-cover"
-                    sizes="(max-width: 1024px) 100vw, 66vw"
+                    sizes="(max-width: 1024px) 640px, 768px"
                     priority
                   />
                 ) : (
@@ -791,6 +792,7 @@ export default function OfflineCourseDetailPage() {
                         src={course.instructor_image_url}
                         alt={course.instructor_name}
                         fill
+                        quality={75}
                         className="object-cover"
                         sizes="96px"
                       />

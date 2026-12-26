@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import Image from "next/image";
 import FonepayQrCard from "@/components/payment/FonepayQrCard";
 import Link from "next/link";
 import { ensureGuestSession } from "@/lib/ensure-guest-session";

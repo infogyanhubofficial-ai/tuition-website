@@ -27,7 +27,7 @@ import {
   Package,
 } from "lucide-react";
 
-const LOGO_URL = "/logo.png";
+const LOGO_URL = "/logo.webp";
 
 // Data for the universal Go-to-Page Command Palette
 const searchData = [
@@ -579,6 +579,7 @@ export default function Navbar() {
                   src={LOGO_URL}
                   alt="GyanHub"
                   fill
+                  unoptimized
                   sizes="(max-width: 640px) 112px, 144px"
                   className="object-contain object-left"
                   priority
@@ -766,6 +767,7 @@ export default function Navbar() {
                         src={user.user_metadata.avatar_url}
                         alt=""
                         fill
+                        unoptimized
                         sizes="28px"
                         className="object-cover"
                         onError={() => setAvatarError(true)}

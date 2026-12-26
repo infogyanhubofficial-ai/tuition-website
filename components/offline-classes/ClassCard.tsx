@@ -43,7 +43,8 @@ export default function ClassCard({ cls }: { cls: PhysicalClass }) {
             src={cls.course_image_url}
             alt={cls.title}
             fill
-            sizes="(max-width: 767px) 100vw, (max-width: 1279px) 50vw, 33vw"
+            quality={75}
+            sizes="(max-width: 639px) 384px, 320px"
             className="object-cover"
           />
         ) : (
@@ -73,7 +74,8 @@ export default function ClassCard({ cls }: { cls: PhysicalClass }) {
                     src={cls.instructor_image_url}
                     alt={cls.instructor_name}
                     fill
-                    sizes="36px"
+                    quality={75}
+                    sizes="96px"
                     className="object-cover"
                   />
                 ) : (

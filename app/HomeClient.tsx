@@ -306,7 +306,8 @@ function PhysicalClassCard({ item }: { item: PhysicalClass }) {
             src={item.course_image_url}
             alt={item.title}
             fill
-            sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw"
+            quality={75}
+            sizes="(max-width: 639px) 384px, 320px"
             className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : (
@@ -973,7 +974,8 @@ export default function HomeClient({
                         src={course.cover_pic}
                         alt={course.title}
                         fill
-                        sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw"
+                        quality={75}
+                        sizes="(max-width: 639px) 384px, 320px"
                         className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     ) : (
@@ -1093,7 +1095,8 @@ export default function HomeClient({
                           src={course.cover_pic_url}
                           alt={course.course_name}
                           fill
-                          sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw"
+                          quality={75}
+                          sizes="(max-width: 639px) 384px, 320px"
                           className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                         />
                       ) : (
