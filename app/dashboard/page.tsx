@@ -124,7 +124,7 @@ function DashboardSkeleton() {
 function DashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const supabase = createClient();
+  const [supabase] = useState(() => createClient());
 
   // State
   const [userId, setUserId] = useState<string | null>(null);
@@ -194,7 +194,7 @@ function DashboardContent() {
           supabase.from("physicalcourses").select("*"),
           supabase
             .from("enrollments_v2")
-            .select("id,batch_id,course_id,course_name,is_confirmed,status,created_at,deleted")
+            .select("id,batch_id,is_confirmed,created_at,deleted")
             .eq("deleted", false)
             .or(studentFilter)
             .order("created_at", { ascending: false }),

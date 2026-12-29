@@ -1,6 +1,11 @@
 import { NextRequest } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { commandAccess } from '@/lib/command-auth';
+import {
+  fetchWithDeadline,
+  isAbortOrTimeoutError,
+  ROUTE_DEADLINES_MS,
+} from '@/lib/supabase-resilience';
 
 const PUBLIC_CATALOG_TABLES = new Set([
   'course_batches_v2',
@@ -54,7 +59,48 @@ async function handle(req:NextRequest,{params}:{params:Promise<{table:string}>})
     const value=req.headers.get(key);
     if(value) headers.set(key,value);
   }
-  const response=await fetch(url,{method:req.method,headers,body:(['POST','PATCH'].includes(req.method)?await req.text():undefined),cache:'no-store',redirect:'error'});
+  const isRead = ['GET', 'HEAD'].includes(req.method);
+  const deadlineMs = isRead ? ROUTE_DEADLINES_MS.PROXY_READ : ROUTE_DEADLINES_MS.PROXY_WRITE;
+  let response: Response;
+  try {
+    response = await fetchWithDeadline(
+      url,
+      {
+        method: req.method,
+        headers,
+        body: ['POST', 'PATCH'].includes(req.method) ? await req.text() : undefined,
+        cache: 'no-store',
+        redirect: 'error',
+        signal: req.signal,
+      },
+      deadlineMs
+    );
+  } catch (err) {
+    if (isAbortOrTimeoutError(err)) {
+      return new Response(
+        JSON.stringify({
+          error: isRead
+            ? 'Database request timed out. Please refresh and try again.'
+            : 'Request timed out before confirmation. Refresh and verify whether your change was saved before retrying.',
+        }),
+        {
+          status: 504,
+          headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'private, no-store',
+            'Retry-After': '5',
+          },
+        }
+      );
+    }
+    return new Response(
+      JSON.stringify({ error: 'Database service temporarily unavailable. Refresh before retrying.' }),
+      {
+        status: 503,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
+      }
+    );
+  }
   const out=new Headers({'Cache-Control':'private, no-store'});
   for(const key of ['content-type','content-range','range-unit','preference-applied']){
     const value=response.headers.get(key);

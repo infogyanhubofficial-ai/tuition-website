@@ -921,6 +921,9 @@ function OnlineBookingsView({
 
   const [isAddingBooking, setIsAddingBooking] = useState(false);
   const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
+  const [togglingConfirmationIds, setTogglingConfirmationIds] = useState<Set<string>>(() => new Set());
+  const togglingConfirmationRef = useRef<Set<string>>(new Set());
+  const rejectingPaymentRef = useRef<Set<string>>(new Set());
   const [newBooking, setNewBooking] = useState({
     name: "",
     email: "",
@@ -1022,6 +1025,7 @@ function OnlineBookingsView({
     enrollmentId: string,
     currentStatus: boolean
   ) => {
+    if (togglingConfirmationRef.current.has(enrollmentId)) return;
     const row = enrollments.find((e) => e.id === enrollmentId);
 
     if (!row?.order_id || !row.order_updated_at) {
@@ -1029,6 +1033,8 @@ function OnlineBookingsView({
       return;
     }
 
+    togglingConfirmationRef.current.add(enrollmentId);
+    setTogglingConfirmationIds(new Set(togglingConfirmationRef.current));
     try {
       const response = await fetch("/gh-command/set-confirmation", {
         method: "POST",
@@ -1043,20 +1049,28 @@ function OnlineBookingsView({
           desired_confirmed: !currentStatus,
         }),
       });
+      const body = await response.json().catch(() => null);
 
       if (!response.ok) {
-        alert("Confirmation blocked. Refresh and review order or payment details.");
+        alert(
+          body?.error ||
+            "Confirmation changed or blocked. Refreshing so you can review the latest status before trying again."
+        );
         await refresh();
         return;
       }
 
       await refresh();
     } catch {
-      alert("Could not update confirmation. Refresh before retrying.");
+      alert("Could not update confirmation. Refresh and verify the current status before retrying.");
+    } finally {
+      togglingConfirmationRef.current.delete(enrollmentId);
+      setTogglingConfirmationIds(new Set(togglingConfirmationRef.current));
     }
   };
 
   const rejectPendingEnrollmentPayment = async (enrollmentId: string) => {
+    if (rejectingPaymentRef.current.has(enrollmentId)) return;
     const row = enrollments.find((e) => e.id === enrollmentId);
     if (!row?.order_id || !row.order_updated_at || !(row.pending_amount > 0)) {
       alert("No pending payment found. Refresh and review.");
@@ -1068,6 +1082,7 @@ function OnlineBookingsView({
       )
     )
       return;
+    rejectingPaymentRef.current.add(enrollmentId);
     try {
       const response = await fetch("/gh-command/verify-payment", {
         method: "POST",
@@ -1086,6 +1101,8 @@ function OnlineBookingsView({
       }
     } catch {
       alert("Verification service unavailable. Refresh and retry.");
+    } finally {
+      rejectingPaymentRef.current.delete(enrollmentId);
     }
     await refresh();
   };
@@ -2074,10 +2091,11 @@ Confirm only after checking the actual payment records.`
                   <input
                     type="checkbox"
                     checked={isConf}
+                    disabled={togglingConfirmationIds.has(enr.id)}
                     onChange={() => toggleConfirmation(enr.id, isConf)}
-                    className="w-4 h-4 accent-[#12326B] rounded"
+                    className="w-4 h-4 accent-[#12326B] rounded disabled:opacity-50 disabled:cursor-not-allowed"
                   />
-                  <span>Confirm</span>
+                  <span>{togglingConfirmationIds.has(enr.id) ? "Updating..." : "Confirm"}</span>
                 </label>
               </div>
 
@@ -2277,12 +2295,13 @@ Confirm only after checking the actual payment records.`
                         <input
                           type="checkbox"
                           checked={isConf}
+                          disabled={togglingConfirmationIds.has(enr.id)}
                           aria-label={`Confirm enrollment for ${enr.full_name}`}
                           onChange={() => toggleConfirmation(enr.id, isConf)}
-                          className="w-4 h-4 cursor-pointer accent-[#12326B] rounded"
+                          className="w-4 h-4 cursor-pointer accent-[#12326B] rounded disabled:opacity-50 disabled:cursor-not-allowed"
                         />
                         <span className="text-[11px] font-medium text-[#5B6472]">
-                          {isConf ? "Confirmed" : "Pending"}
+                          {togglingConfirmationIds.has(enr.id) ? "Updating..." : isConf ? "Confirmed" : "Pending"}
                         </span>
                       </label>
                     </td>
@@ -2609,6 +2628,9 @@ function PhysicalLeadsView({
 
   const [isAddingLead, setIsAddingLead] = useState(false);
   const [isSubmittingLead, setIsSubmittingLead] = useState(false);
+  const [togglingConfirmationIds, setTogglingConfirmationIds] = useState<Set<string>>(() => new Set());
+  const togglingConfirmationRef = useRef<Set<string>>(new Set());
+  const rejectingPaymentRef = useRef<Set<string>>(new Set());
   const [newLead, setNewLead] = useState({
     full_name: "",
     phone: "",
@@ -2741,6 +2763,7 @@ function PhysicalLeadsView({
     leadId: string,
     currentStatus: boolean
   ) => {
+    if (togglingConfirmationRef.current.has(leadId)) return;
     const row = leadsWithOrders.find((l) => l.id === leadId);
 
     if (!row?.order_id || !row.order_updated_at) {
@@ -2748,6 +2771,8 @@ function PhysicalLeadsView({
       return;
     }
 
+    togglingConfirmationRef.current.add(leadId);
+    setTogglingConfirmationIds(new Set(togglingConfirmationRef.current));
     try {
       const response = await fetch("/gh-command/set-confirmation", {
         method: "POST",
@@ -2762,20 +2787,28 @@ function PhysicalLeadsView({
           desired_confirmed: !currentStatus,
         }),
       });
+      const body = await response.json().catch(() => null);
 
       if (!response.ok) {
-        alert("Confirmation blocked. Refresh and review order or payment details.");
+        alert(
+          body?.error ||
+            "Confirmation changed or blocked. Refreshing so you can review the latest status before trying again."
+        );
         await refresh();
         return;
       }
 
       await refresh();
     } catch {
-      alert("Could not update confirmation. Refresh before retrying.");
+      alert("Could not update confirmation. Refresh and verify the current status before retrying.");
+    } finally {
+      togglingConfirmationRef.current.delete(leadId);
+      setTogglingConfirmationIds(new Set(togglingConfirmationRef.current));
     }
   };
 
   const rejectPendingLeadPayment = async (leadId: string) => {
+    if (rejectingPaymentRef.current.has(leadId)) return;
     const row = leadsWithOrders.find((l) => l.id === leadId);
     if (!row?.order_id || !row.order_updated_at || !((row.pending_amount ?? 0) > 0)) {
       alert("No pending payment found. Refresh and review.");
@@ -2787,6 +2820,7 @@ function PhysicalLeadsView({
       )
     )
       return;
+    rejectingPaymentRef.current.add(leadId);
     try {
       const response = await fetch("/gh-command/verify-payment", {
         method: "POST",
@@ -2805,6 +2839,8 @@ function PhysicalLeadsView({
       }
     } catch {
       alert("Verification service unavailable. Refresh and retry.");
+    } finally {
+      rejectingPaymentRef.current.delete(leadId);
     }
     await refresh();
   };
@@ -3769,10 +3805,11 @@ Confirm only after checking the actual payment records.`
                   <input
                     type="checkbox"
                     checked={!!lead.is_confirmed}
+                    disabled={togglingConfirmationIds.has(lead.id)}
                     onChange={() => toggleConfirmation(lead.id, !!lead.is_confirmed)}
-                    className="w-4 h-4 accent-[#B44209] rounded"
+                    className="w-4 h-4 accent-[#B44209] rounded disabled:opacity-50 disabled:cursor-not-allowed"
                   />
-                  <span>Confirm</span>
+                  <span>{togglingConfirmationIds.has(lead.id) ? "Updating..." : "Confirm"}</span>
                 </label>
               </div>
 
@@ -3970,12 +4007,13 @@ Confirm only after checking the actual payment records.`
                         <input
                           type="checkbox"
                           checked={!!lead.is_confirmed}
+                          disabled={togglingConfirmationIds.has(lead.id)}
                           aria-label={`Confirm physical lead for ${lead.full_name}`}
                           onChange={() => toggleConfirmation(lead.id, !!lead.is_confirmed)}
-                          className="w-4 h-4 cursor-pointer accent-[#B44209] rounded"
+                          className="w-4 h-4 cursor-pointer accent-[#B44209] rounded disabled:opacity-50 disabled:cursor-not-allowed"
                         />
                         <span className="text-[11px] font-medium text-[#5B6472]">
-                          {lead.is_confirmed ? "Confirmed" : "Pending"}
+                          {togglingConfirmationIds.has(lead.id) ? "Updating..." : lead.is_confirmed ? "Confirmed" : "Pending"}
                         </span>
                       </label>
                     </td>

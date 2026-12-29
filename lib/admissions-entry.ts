@@ -3,6 +3,7 @@ import "server-only";
 import { registryDatabase } from "@/lib/certificate-registry";
 import { upsertContactWithSource } from "@/lib/email/contacts";
 import { emitAdmissionMilestoneEmail } from "@/lib/email/automations";
+import { isStaleStateConflict } from "@/lib/supabase-resilience";
 import {
   fail,
   headers,
@@ -40,7 +41,7 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
         kind, admission, target, reviewed_at, request_id, amount,
       });
       if (error?.code === "22023") return fail(400, error.message);
-      if (error && ["23505", "40001", "P0002"].includes(error.code))
+      if (error && (isStaleStateConflict(error) || ["23505", "P0002"].includes(error.code)))
         return fail(409, "Already reported or booking changed. Refresh and check pending payments.");
       if (!error && data === true) return NextResponse.json({ ok: true }, { headers });
     } catch { /* Never expose database internals. */ }
@@ -84,7 +85,7 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
       );
 
       if (error || data !== true) {
-        if (error?.code === "40001")
+        if (isStaleStateConflict(error))
           return fail(409, "Order changed. Refresh and reopen the booking.");
         if (error?.code === "P0002")
           return fail(409, "Active booking or activity record unavailable. Contact Registrar.");
@@ -166,7 +167,7 @@ export async function saveDeskEntry(req: NextRequest, registrar: boolean) {
       append ? "append_desk_plain_note" : "create_desk_admission",
       append ? input : { ...input, registrar },
     );
-    if (error?.code === "40001")
+    if (isStaleStateConflict(error))
       return fail(409, "Admission changed. Refresh and try again.");
 
     if (error?.code === "23505")

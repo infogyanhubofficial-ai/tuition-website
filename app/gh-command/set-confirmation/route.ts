@@ -8,6 +8,7 @@ import {
   uuid,
 } from "@/lib/admissions-request";
 import { emitAdmissionMilestoneEmail } from "@/lib/email/automations";
+import { isStaleStateConflict } from "@/lib/supabase-resilience";
 
 export async function POST(req: NextRequest) {
   const access = await commandAccess(req);
@@ -56,6 +57,11 @@ export async function POST(req: NextRequest) {
     );
 
     if (error?.code === "P3201") return fail(409, "Resolve the open request in Moderation first.");
+    if (isStaleStateConflict(error))
+      return fail(
+        409,
+        "Confirmation or order changed since you loaded this view. Refresh and review before trying again."
+      );
     if (error || data !== true)
       return fail(
         409,

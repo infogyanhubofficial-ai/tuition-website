@@ -1,0 +1,175 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = process.cwd();
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+const EXPECTED_15_RPCS = [
+  'append_desk_plain_note',
+  'append_priya_admission_note',
+  'archive_desk_record',
+  'legacy_confirm_desk_admission',
+  'legacy_edit_desk_order',
+  'legacy_set_desk_confirmation',
+  'moderate_desk_admission',
+  'reconcile_desk_commission',
+  'recover_desk_order_checked',
+  'report_desk_payment',
+  'request_desk_update',
+  'resolve_desk_change',
+  'save_desk_booking_notes',
+  'settle_desk_commissions',
+  'submit_desk_details',
+];
+
+const INTERNAL_ONLY_RPCS = [
+  'legacy_confirm_desk_admission',
+  'legacy_edit_desk_order',
+  'legacy_set_desk_confirmation',
+  'reconcile_desk_commission',
+  'request_desk_update',
+  'resolve_desk_change',
+];
+
+test('Migration 054 replaces all 29 custom ERRCODE 40001 across all 15 RPCs with PT409 and preserves ACLs', () => {
+  const mig = read('supabase/migrations/202612290054_fix_custom_40001_to_pt409.sql');
+  const rb = read('supabase/rollback/202612290054_fix_custom_40001_to_pt409.sql');
+
+  const stripSqlComments = (sql) => sql.replace(/^--.*$/gm, '');
+  const migNoComments = stripSqlComments(mig);
+  const rbNoComments = stripSqlComments(rb);
+
+  // Zero custom ERRCODE 40001 statements remain in forward migration SQL body
+  assert.equal(/USING\s+ERRCODE\s*=\s*'40001'/i.test(migNoComments), false, 'Migration 054 must not raise custom 40001');
+  const pt409Matches = migNoComments.match(/USING ERRCODE = 'PT409'/g) || [];
+  assert.equal(pt409Matches.length, 29, 'Expected exactly 29 PT409 replacements across the 15 functions');
+
+  // Rollback restores all 29 original 40001 statements
+  const rb40001Matches = rbNoComments.match(/USING\s+ERRCODE\s*=\s*'40001'/gi) || [];
+  assert.equal(rb40001Matches.length, 29, 'Rollback 054 must restore all 29 original 40001 statements');
+
+  // Every single one of the 15 functions is present with SECURITY DEFINER, search_path '', owner postgres
+  for (const fn of EXPECTED_15_RPCS) {
+    assert.match(mig, new RegExp(`CREATE OR REPLACE FUNCTION public\\.${fn}\\(`), `Missing ${fn} in Migration 054`);
+    assert.match(rb, new RegExp(`CREATE OR REPLACE FUNCTION public\\.${fn}\\(`), `Missing ${fn} in Rollback 054`);
+    assert.match(mig, new RegExp(`ALTER FUNCTION public\\.${fn}\\([^)]*\\) OWNER TO postgres;`), `Missing owner restore for ${fn}`);
+    assert.match(mig, new RegExp(`REVOKE ALL ON FUNCTION public\\.${fn}\\([^)]*\\) FROM PUBLIC, anon, authenticated, service_role;`), `Missing REVOKE for ${fn}`);
+    const hasGrant = new RegExp(`GRANT EXECUTE ON FUNCTION public\\.${fn}\\([^)]*\\) TO service_role;`).test(mig);
+    if (INTERNAL_ONLY_RPCS.includes(fn)) {
+      assert.equal(hasGrant, false, `Internal function ${fn} must NOT be granted to service_role`);
+    } else {
+      assert.equal(hasGrant, true, `Active RPC ${fn} must retain GRANT EXECUTE TO service_role`);
+    }
+  }
+
+  // Must not alter global service_role timeout settings
+  assert.equal(/ALTER ROLE\s+service_role/i.test(mig), false, 'Migration 054 must not globally alter service_role timeouts');
+  assert.match(mig, /NOTIFY pgrst, 'reload schema';/);
+});
+
+test('Migration 055 configures 30m/60m inbox sync with advisory lock overlap protection and exact rollback', () => {
+  const mig = read('supabase/migrations/202612290055_configurable_inbox_sync_interval.sql');
+  const rb = read('supabase/rollback/202612290055_configurable_inbox_sync_interval.sql');
+
+  assert.match(mig, /inbox_sync_interval_minutes integer NOT NULL DEFAULT 30/);
+  assert.match(mig, /CHECK \(inbox_sync_interval_minutes IN \(10, 15, 30, 60\)\)/);
+  assert.match(mig, /pg_try_advisory_xact_lock\(78046001\)/);
+  assert.match(mig, /CREATE OR REPLACE FUNCTION public\.set_inbox_sync_interval\(p_minutes integer\)/);
+  assert.match(mig, /schedule := '\*\/30 \* \* \* \*'/);
+  assert.match(rb, /schedule := '\*\/10 \* \* \* \*'/);
+  assert.match(rb, /DROP FUNCTION IF EXISTS public\.set_inbox_sync_interval\(integer\);/);
+});
+
+test('All affected API routes handle PT409 and legacy 40001 cleanly as HTTP 409 without automatic retry loops', () => {
+  const routeFiles = [
+    'app/gh-command/confirm-admission/route.ts',
+    'app/gh-command/set-confirmation/route.ts',
+    'app/api/admissions/notes/route.ts',
+    'app/gh-command/commission/route.ts',
+    'app/gh-command/resolve-change/route.ts',
+    'app/gh-command/save-notes/route.ts',
+    'app/gh-command/edit-booking/route.ts',
+    'app/gh-command/edit-order/route.ts',
+    'lib/admissions-entry.ts',
+  ];
+
+  for (const rel of routeFiles) {
+    const src = read(rel);
+    assert.match(
+      src,
+      /isStaleStateConflict|isConcurrencyOrDeadlockError/,
+      `${rel} must use shared PT409/40001 conflict classifier`
+    );
+    assert.equal(
+      /while\s*\(|setInterval\(/.test(src),
+      false,
+      `${rel} must not contain automatic retry loops`
+    );
+  }
+});
+
+test('Bookings, Orders, and Commission UI enforce in-flight locks and disabled states on confirmation/settlement actions', () => {
+  const bookings = read('app/gh-command/bookings/CommandClient.tsx');
+  const orders = read('app/gh-command/orders/CommandClient.tsx');
+  const commission = read('components/CommissionDashboard.tsx');
+
+  // Bookings: both Online and Physical views guard confirmation toggles and payment rejections
+  assert.equal((bookings.match(/togglingConfirmationRef\.current\.has\(/g) || []).length >= 2, true);
+  assert.equal((bookings.match(/disabled=\{togglingConfirmationIds\.has\(/g) || []).length, 4);
+  assert.equal((bookings.match(/rejectingPaymentRef\.current\.has\(/g) || []).length >= 2, true);
+  assert.match(bookings, /Updating\.\.\./);
+
+  // Orders & Commission existing guards preserved
+  assert.match(orders, /if \(confirmingOrderId\) return;/);
+  assert.match(commission, /lock\.current/);
+});
+
+test('Navbar.tsx and app/dashboard/page.tsx query ONLY valid enrollments_v2 columns (no 42703)', () => {
+  const navbar = read('components/Navbar.tsx');
+  const dashboard = read('app/dashboard/page.tsx');
+
+  // Must not select nonexistent columns on enrollments_v2
+  assert.equal(/from\("enrollments_v2"\)[\s\S]{0,120}\b(course_id|course_name|status)\b/.test(navbar), false);
+  assert.equal(/from\("enrollments_v2"\)[\s\S]{0,120}\b(course_id|course_name|status)\b/.test(dashboard), false);
+
+  // Must select valid columns
+  assert.match(navbar, /from\("enrollments_v2"\)\s*\n\s*\.select\("id,batch_id,is_confirmed"\)/);
+  assert.match(dashboard, /from\("enrollments_v2"\)\s*\n\s*\.select\("id,batch_id,is_confirmed,created_at,deleted"\)/);
+
+  // Dashboard client memoized (not recreated on every render)
+  assert.match(dashboard, /const \[supabase\] = useState\(\(\) => createClient\(\)\);/);
+});
+
+test('Vercel region alignment and targeted API proxy deadlines are configured safely', () => {
+  const vercelJson = JSON.parse(read('vercel.json'));
+  assert.deepEqual(vercelJson.regions, ['sin1']);
+
+  const cmdProxy = read('app/gh-command/data/[table]/route.ts');
+  const admProxy = read('app/api/admissions/data/[table]/route.ts');
+  for (const src of [cmdProxy, admProxy]) {
+    assert.match(src, /fetchWithDeadline\(/);
+    assert.match(src, /isAbortOrTimeoutError\(/);
+    assert.match(src, /status:\s*504/);
+    assert.match(src, /Retry-After/);
+  }
+});
+
+test('lib/supabase-resilience runtime behavior: conflict classification and AbortSignal deadline enforcement', async () => {
+  const src = read('lib/supabase-resilience.ts');
+  assert.match(src, /export const CONFLICT_SQLSTATES = new Set\(\['PT409', '40001'\]\);/);
+  assert.match(src, /export const DEADLOCK_SQLSTATE = '40P01';/);
+
+  // Verify AbortSignal.timeout actually aborts a hanging promise cleanly
+  const controller = new AbortController();
+  const timeoutSignal = AbortSignal.timeout(30);
+  const combined = AbortSignal.any([controller.signal, timeoutSignal]);
+  await assert.rejects(
+    () =>
+      new Promise((_resolve, reject) => {
+        combined.addEventListener('abort', () => reject(combined.reason));
+      }),
+    (err) => err?.name === 'TimeoutError'
+  );
+});

@@ -8,6 +8,7 @@ import {
   uuid,
 } from "@/lib/admissions-request";
 import { emitAdmissionMilestoneEmail } from "@/lib/email/automations";
+import { isStaleStateConflict } from "@/lib/supabase-resilience";
 
 export async function POST(req: NextRequest) {
   const access = await commandAccess(req);
@@ -71,7 +72,7 @@ export async function POST(req: NextRequest) {
       return fail(409, "Admission is already confirmed.");
 
     // Atomic locked confirmation transition: expected_confirmed=false -> desired_confirmed=true
-    // Also enforces require_closed_review (P3201) and optimistic concurrency (40001).
+    // Also enforces require_closed_review (P3201) and optimistic concurrency (PT409 / legacy 40001).
     const { data, error } = await db.rpc("set_desk_confirmation", {
       kind,
       admission,
@@ -83,7 +84,7 @@ export async function POST(req: NextRequest) {
 
     if (error?.code === "P3201")
       return fail(409, "Resolve the open request in Moderation first.");
-    if (error?.code === "40001")
+    if (isStaleStateConflict(error))
       return fail(409, "Admission or order changed. Refresh and review again.");
     if (error || data !== true)
       return fail(409, "Refresh and review this admission.");

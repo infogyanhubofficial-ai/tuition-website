@@ -8,6 +8,7 @@ import {
   uuid,
 } from "@/lib/admissions-request";
 import { emitAdmissionMilestoneEmail } from "@/lib/email/automations";
+import { isStaleStateConflict } from "@/lib/supabase-resilience";
 
 function validMoney(value: unknown): value is number {
   return (
@@ -79,6 +80,12 @@ export async function POST(req: NextRequest) {
     );
 
     if (error?.code === "P3201") return fail(409, "Resolve the open request in Moderation first.");
+    if (isStaleStateConflict(error)) {
+      return fail(
+        409,
+        "Booking or order changed since you opened it. Refresh and review before saving again."
+      );
+    }
     if (error || data !== true) {
       return fail(
         409,

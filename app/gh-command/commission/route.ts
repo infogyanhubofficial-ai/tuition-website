@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { commandAccess, commandActor } from "@/lib/command-auth";
 import { registryDatabase } from "@/lib/certificate-registry";
 import { fail, headers, jsonObject, uuid } from "@/lib/admissions-request";
+import { isConcurrencyOrDeadlockError } from "@/lib/supabase-resilience";
 
 export async function GET(req: NextRequest) {
   const access = await commandAccess(req);
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
         row && Object.keys(row).length === 2 && uuid(row.id) && typeof row.version === "string" &&
         Number.isFinite(Date.parse(row.version)))) return fail(400, "Select bookings from a refreshed list.");
   const { data, error } = await registryDatabase().rpc("settle_desk_commissions", { selection: input.selection });
-  if (error?.code === "40001" || error?.code === "40P01")
+  if (isConcurrencyOrDeadlockError(error))
     return fail(409, "Selection changed or already paid. Refresh before settling.");
   if (error?.code === "22023") return fail(400, error.message);
   if (error || !data) return fail(503, "Check paid history before retrying.");

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { hasAdmissionsSession } from "@/lib/admissions-auth";
 import { fail, headers, isText, jsonObject, uuid } from "@/lib/admissions-request";
 import { registryDatabase } from "@/lib/certificate-registry";
+import { isStaleStateConflict } from "@/lib/supabase-resilience";
 
 /**
  * Scoped, append-only admission notes endpoint for Priya Mam's portal.
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest) {
       p_request_id: input.request_id,
     });
 
-    if (error?.code === "40001") {
+    if (isStaleStateConflict(error)) {
       return fail(409, "Admission changed. Refresh and try again.");
     }
     if (error?.code === "23505") {

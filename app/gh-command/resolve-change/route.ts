@@ -8,6 +8,7 @@ import {
   uuid,
 } from "@/lib/admissions-request";
 import { emitAdmissionMilestoneEmail } from "@/lib/email/automations";
+import { isConcurrencyOrDeadlockError } from "@/lib/supabase-resilience";
 
 function validMoney(value: unknown): value is number {
   return (
@@ -122,7 +123,7 @@ export async function POST(req: NextRequest) {
     // Only expose controlled validation messages from the moderation function.
     if (error?.code === "23505")
       return fail(409, "Another booking matches this student and batch. Check for duplicates.");
-    if (error?.code === "40P01" || error?.code === "40001")
+    if (isConcurrencyOrDeadlockError(error))
       return fail(409, "The booking, activity record or request changed. Refresh and review again.");
     if (error?.code === "22023" || error?.code === "P0002")
       return fail(400, error.message);

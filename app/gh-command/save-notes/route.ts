@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { splitDeskNotes } from "@/lib/desk-notes";
 import { commandAccess } from "@/lib/command-auth";
 import { registryDatabase } from "@/lib/certificate-registry";
+import { isStaleStateConflict } from "@/lib/supabase-resilience";
 import {
   fail,
   headers,
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
     );
 
     if (error || data !== true) {
-      if (error?.code === "40001") return fail(409, "Booking or activity record changed. Refresh before saving your draft.");
+      if (isStaleStateConflict(error)) return fail(409, "Booking or activity record changed. Refresh before saving your draft.");
       if (error?.code === "P0002") return fail(409, "Active booking or linked activity record unavailable. Refresh and check the link.");
       if (error?.code === "22023") return fail(400, "Keep system activity unchanged and edit only ordinary notes.");
       return fail(503, "Notes service unavailable. Your draft has not been saved.");

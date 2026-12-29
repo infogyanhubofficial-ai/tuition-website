@@ -111,7 +111,7 @@ export default function Navbar() {
         const [enrollRes, orderRes, messagesRes] = await Promise.all([
           supabase
             .from("enrollments_v2")
-            .select("id,course_id,batch_id,course_name,status")
+            .select("id,batch_id,is_confirmed")
             .eq("deleted", false)
             .or(ownerOr),
           supabase
@@ -229,7 +229,8 @@ export default function Navbar() {
         }
 
         enrollments.forEach((e: any) => {
-          const batch = batches.find((b: any) => b.syllabus_id === e.course_id || b.id === e.batch_id);
+          const batch = batches.find((b: any) => b.id === e.batch_id);
+          const courseLabel = batch?.course_name || "your enrolled course";
           if (batch && batch.start_datetime) {
             const start = new Date(batch.start_datetime);
             const diffMs = start.getTime() - now.getTime();
@@ -237,7 +238,7 @@ export default function Navbar() {
               const isImminent = diffMs <= 3600000;
               notifs.push({
                 id: `live-${batch.id}`,
-                text: `Reminder: ${e.course_name} starts in ${isImminent ? "less than 1 hour" : "less than 24 hours"}.`,
+                text: `Reminder: ${courseLabel} starts in ${isImminent ? "less than 1 hour" : "less than 24 hours"}.`,
                 time: now.toISOString(),
                 type: "urgent",
                 icon: Video,
@@ -246,10 +247,10 @@ export default function Navbar() {
             }
           }
 
-          if (e.status === "active") {
+          if (e.is_confirmed === true) {
             notifs.push({
               id: `syl-upd-${e.id}`,
-              text: `Study materials are ready in ${e.course_name}.`,
+              text: `Study materials are ready in ${courseLabel}.`,
               time: now.toISOString(),
               type: "info",
               icon: BookOpen,

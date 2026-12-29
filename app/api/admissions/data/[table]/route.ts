@@ -14,6 +14,11 @@ import {
   uuid,
 } from "@/lib/admissions-request";
 import { registryDatabase } from "@/lib/certificate-registry";
+import {
+  fetchWithDeadline,
+  isAbortOrTimeoutError,
+  ROUTE_DEADLINES_MS,
+} from "@/lib/supabase-resilience";
 
 const statuses = [
   "new",
@@ -283,19 +288,24 @@ async function handle(
           secondaryDir,
       );
     }
-    const res = await fetch(url, {
-      method,
-      body,
-      cache: "no-store",
-      redirect: "error",
-      headers: {
-        apikey: key,
-        Authorization: "Bearer " + key,
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        Prefer: read ? "count=exact" : "return=representation",
+    const res = await fetchWithDeadline(
+      url,
+      {
+        method,
+        body,
+        cache: "no-store",
+        redirect: "error",
+        signal: req.signal,
+        headers: {
+          apikey: key,
+          Authorization: "Bearer " + key,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Prefer: read ? "count=exact" : "return=representation",
+        },
       },
-    });
+      read ? ROUTE_DEADLINES_MS.PROXY_READ : ROUTE_DEADLINES_MS.PROXY_WRITE,
+    );
     if (!res.ok) return fail(res.status >= 500 ? 503 : 400, "Request failed");
     if (!read) {
       if ((await res.json()).length !== 1) return fail(409, "Lead unavailable");
@@ -315,7 +325,17 @@ async function handle(
       out.set("X-CRM-Full-Count", String(crmFullCount));
     }
     return new Response(res.body, { status: res.status, headers: out });
-  } catch {
+  } catch (err) {
+    if (isAbortOrTimeoutError(err)) {
+      return NextResponse.json(
+        {
+          error: read
+            ? "Request timed out. Please refresh and try again."
+            : "Request timed out before confirmation. Refresh and verify whether your update was saved before retrying.",
+        },
+        { status: 504, headers: { ...headers, "Retry-After": "5" } },
+      );
+    }
     return fail(503, "Admissions service unavailable");
   }
 }
