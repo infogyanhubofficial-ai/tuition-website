@@ -179,6 +179,11 @@ async function run() {
     const storageSummary = Object.fromEntries(
       Object.entries(parsed.storageManifest || {}).map(([k, v]) => [k, v.length])
     );
+    const certBlobs = Array.isArray(parsed.certificateFiles) ? parsed.certificateFiles : [];
+    const certBytesRecovered = certBlobs.reduce(
+      (sum, f) => sum + (f.base64 ? Buffer.from(f.base64, "base64").length : 0),
+      0
+    );
     console.log(
       JSON.stringify(
         {
@@ -189,6 +194,8 @@ async function run() {
           decryptedBytes: plain.length,
           tableCounts: tableSummary,
           storageObjectCounts: storageSummary,
+          certificateImagesVerified: certBlobs.length,
+          certificateBytesRecovered: certBytesRecovered,
         },
         null,
         2
@@ -223,8 +230,39 @@ async function run() {
     };
   }
 
+  const includeCerts = args.includes("--include-certificates");
+  const certLimit = args.includes("--cert-limit")
+    ? Number(args[args.indexOf("--cert-limit") + 1] || 0)
+    : 0;
+
   for (const bucket of STORAGE_BUCKETS) {
     bundle.storageManifest[bucket] = await listBucketObjects(supabaseUrl, serviceKey, bucket);
+  }
+
+  // Optional actual certificate image binary backup (read-only download, encrypted inside bundle)
+  bundle.certificateFiles = [];
+  if (includeCerts) {
+    const certList = (bundle.storageManifest.certificates || []).filter(
+      (f) => f.size > 0 && /\.(png|jpe?g|webp)$/i.test(f.name)
+    );
+    const targets = certLimit > 0 ? certList.slice(0, certLimit) : certList;
+    for (const item of targets) {
+      const encodedPath = item.name.split("/").map(encodeURIComponent).join("/");
+      const dlRes = await fetch(
+        `${supabaseUrl}/storage/v1/object/authenticated/certificates/${encodedPath}`,
+        { headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } }
+      );
+      if (dlRes.ok) {
+        const buf = Buffer.from(await dlRes.arrayBuffer());
+        bundle.certificateFiles.push({
+          name: item.name,
+          mimetype: item.mimetype,
+          bytes: buf.length,
+          sha256: crypto.createHash("sha256").update(buf).digest("hex"),
+          base64: buf.toString("base64"),
+        });
+      }
+    }
   }
 
   const plainBuf = Buffer.from(JSON.stringify(bundle), "utf8");
@@ -246,6 +284,7 @@ async function run() {
         tablesExported: Object.keys(bundle.tables).filter((t) => !bundle.tables[t].skipped).length,
         totalRows: Object.values(bundle.tables).reduce((s, t) => s + t.count, 0),
         storageObjectsIndexed: Object.values(bundle.storageManifest).reduce((s, a) => s + a.length, 0),
+        certificateImagesBackedUp: bundle.certificateFiles.length,
       },
       null,
       2

@@ -37,12 +37,12 @@ jobs:
           FILE=$(ls -1 ./backup-out/*.ghbk.enc | head -n 1)
           node scripts/backup-gyanhub.mjs --verify-restore "$FILE"
 
-      - name: Upload encrypted backup artifact (30-day retention)
+      - name: Upload encrypted backup artifact (7-day retention, stays under GitHub Free 500 MB cap)
         uses: actions/upload-artifact@v4
         with:
           name: gyanhub-encrypted-backup-${{ github.run_id }}
           path: |
             ./backup-out/*.ghbk.enc
             ./backup-out/*.ghbk.enc.sha256
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: error
