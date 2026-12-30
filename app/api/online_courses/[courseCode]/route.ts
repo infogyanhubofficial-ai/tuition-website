@@ -159,7 +159,12 @@ export async function GET(request: Request, { params }: RouteContext) {
       tutor_bio: tutor?.tutor_bio || null,
     };
 
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, {
+      headers: {
+        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+        "Netlify-CDN-Cache-Control": "public, durable, s-maxage=300, stale-while-revalidate=600",
+      },
+    });
   } catch (error: any) {
     console.error("Course detail API error:", error);
 

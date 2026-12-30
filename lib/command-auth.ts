@@ -31,6 +31,136 @@ function getGhCredentials(): Credential[] {
 const COOKIE = "gh_cmd_session";
 const ACTOR_COOKIE = "gh_cmd_actor";
 const MAX_AGE = 60 * 60 * 8; // 8 hours
+const REVOCATION_CACHE_TTL_MS = 10_000;
+
+// In-memory revocation cache (token SHA-256 hex -> expiry ms) to avoid per-request DB overhead
+const localRevokedTokens = new Map<string, number>();
+let remoteCacheLoadedAt = 0;
+
+export async function hashSessionToken(rawToken: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(rawToken)
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function getSupabaseRestConfig(): { url: string; key: string } | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/+$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !key) return null;
+  return { url, key };
+}
+
+async function isTokenRevoked(
+  rawToken: string,
+  bypassCache = false
+): Promise<boolean> {
+  const tokenHash = await hashSessionToken(rawToken);
+  const now = Date.now();
+
+  // Prune expired local entries opportunistically
+  const localExp = localRevokedTokens.get(tokenHash);
+  if (localExp && localExp > now) return true;
+
+  const cfg = getSupabaseRestConfig();
+  if (!cfg) return false;
+
+  if (!bypassCache && now - remoteCacheLoadedAt < REVOCATION_CACHE_TTL_MS) {
+    return false;
+  }
+
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/command_revoked_sessions?select=token_hash,expires_at&expires_at=gt.${encodeURIComponent(
+        new Date(now).toISOString()
+      )}&limit=100`,
+      {
+        headers: {
+          apikey: cfg.key,
+          Authorization: `Bearer ${cfg.key}`,
+        },
+        cache: "no-store",
+      }
+    );
+    if (res.ok) {
+      const rows = (await res.json()) as Array<{
+        token_hash: string;
+        expires_at: string;
+      }>;
+      remoteCacheLoadedAt = now;
+      for (const row of rows) {
+        const expMs = Date.parse(row.expires_at);
+        if (row.token_hash && Number.isFinite(expMs) && expMs > now) {
+          localRevokedTokens.set(row.token_hash, expMs);
+        }
+      }
+      const refreshedExp = localRevokedTokens.get(tokenHash);
+      return Boolean(refreshedExp && refreshedExp > now);
+    }
+  } catch {
+    // Non-fatal: fall back to local cache so transient DB issues don't lock out valid admins
+  }
+
+  return false;
+}
+
+export async function revokeCommandSession(
+  request: NextRequest
+): Promise<void> {
+  const raw = request.cookies.get(COOKIE)?.value;
+  if (!raw) return;
+
+  const parts = raw.split(".");
+  const parsedExp = parts.length === 2 ? Number(parts[0]) : NaN;
+  const expiresAtMs =
+    Number.isSafeInteger(parsedExp) && parsedExp > Date.now()
+      ? Math.min(parsedExp, Date.now() + MAX_AGE * 1000)
+      : Date.now() + MAX_AGE * 1000;
+
+  const tokenHash = await hashSessionToken(raw);
+  localRevokedTokens.set(tokenHash, expiresAtMs);
+  remoteCacheLoadedAt = 0;
+
+  const cfg = getSupabaseRestConfig();
+  if (!cfg) return;
+
+  try {
+    await fetch(`${cfg.url}/rest/v1/command_revoked_sessions`, {
+      method: "POST",
+      headers: {
+        apikey: cfg.key,
+        Authorization: `Bearer ${cfg.key}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates",
+      },
+      body: JSON.stringify({
+        token_hash: tokenHash,
+        expires_at: new Date(expiresAtMs).toISOString(),
+      }),
+      cache: "no-store",
+    });
+
+    // Opportunistically prune expired revocation entries so table stays tiny
+    void fetch(
+      `${cfg.url}/rest/v1/command_revoked_sessions?expires_at=lt.${encodeURIComponent(
+        new Date().toISOString()
+      )}`,
+      {
+        method: "DELETE",
+        headers: {
+          apikey: cfg.key,
+          Authorization: `Bearer ${cfg.key}`,
+        },
+        cache: "no-store",
+      }
+    ).catch(() => {});
+  } catch {
+    // Local cache still protects current isolate
+  }
+}
 
 function findBasicAuthUser(request: NextRequest, creds: Credential[]): string | null {
   const auth = request.headers.get("authorization");
@@ -81,7 +211,8 @@ async function sign(value: string, secret: string): Promise<string> {
 
 async function hasValidCookie(
   request: NextRequest,
-  secret: string
+  secret: string,
+  bypassRevocationCache = false
 ): Promise<boolean> {
   const raw = request.cookies.get(COOKIE)?.value;
   if (!raw) return false;
@@ -100,7 +231,9 @@ async function hasValidCookie(
   ) {
     return false;
   }
-  return safeEqual(sig, await sign(exp, secret));
+  if (!safeEqual(sig, await sign(exp, secret))) return false;
+  if (await isTokenRevoked(raw, bypassRevocationCache)) return false;
+  return true;
 }
 
 function isBasicAuthOk(request: NextRequest, creds: Credential[]): boolean {
@@ -129,7 +262,8 @@ function isBasicAuthOk(request: NextRequest, creds: Credential[]): boolean {
 
 export async function commandAccess(
   request: NextRequest,
-  allowCredentials = false
+  allowCredentials = false,
+  options?: { bypassRevocationCache?: boolean }
 ) {
     const creds = getGhCredentials();
 
@@ -145,7 +279,7 @@ export async function commandAccess(
     // so changing any password invalidates old sessions.
     const secret = creds.map((c) => `${c.user}:${c.pass}`).join("|");
 
-    if (await hasValidCookie(request, secret)) {
+    if (await hasValidCookie(request, secret, Boolean(options?.bypassRevocationCache))) {
       return NextResponse.next();
     }
 

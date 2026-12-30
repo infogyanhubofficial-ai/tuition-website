@@ -1,5 +1,6 @@
 
 import { NextRequest, NextResponse } from "next/server";
+import { revokeCommandSession } from "@/lib/command-auth";
 
 export async function POST(request: NextRequest) {
   const headers = {
@@ -12,6 +13,9 @@ export async function POST(request: NextRequest) {
       { status: 403, headers }
     );
   }
+
+  // Server-side revocation prevents replay of logged-out cookies before TTL expiry (M-01)
+  await revokeCommandSession(request);
 
   const response = NextResponse.json(
     { ok: true },

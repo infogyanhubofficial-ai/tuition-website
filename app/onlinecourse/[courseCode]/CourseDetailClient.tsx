@@ -116,8 +116,10 @@ const SubRatingBar = ({ label, value }: { label: string; value: number }) => (
 
 export function CourseDetailClient({
   params,
+  initialCourse = null,
 }: {
   params: Promise<{ courseCode?: string; id?: string }>;
+  initialCourse?: Course | null;
 }) {
   const resolvedParams = use(params);
   const router = useRouter();
@@ -125,8 +127,8 @@ export function CourseDetailClient({
   const urlCourseCode = resolvedParams.courseCode || resolvedParams.id;
   const [supabase] = useState(() => createClient());
 
-  const [course, setCourse] = useState<Course | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [course, setCourse] = useState<Course | null>(initialCourse);
+  const [loading, setLoading] = useState(!initialCourse);
   const [error, setError] = useState(false);
 
   const [avatars, setAvatars] = useState<StudentAvatar[]>([]);
@@ -262,7 +264,13 @@ export function CourseDetailClient({
     let active = true;
     const controller = new AbortController();
 
-    setLoading(true);
+    const hasMatchingInitial =
+      Boolean(initialCourse) &&
+      initialCourse!.course_code?.toLowerCase() === urlCourseCode.toLowerCase();
+
+    if (!hasMatchingInitial) {
+      setLoading(true);
+    }
     setError(false);
     setReviews([]);
     setAverageRating(null);
@@ -272,177 +280,188 @@ export function CourseDetailClient({
 
     async function fetchCourseAndDynamicData() {
       let courseData: Course;
-      try {
-        const res = await fetch(`/api/online_courses/${urlCourseCode}`, {
-          signal: controller.signal,
-        });
-        if (!res.ok) throw new Error("Course not found");
-        courseData = await res.json();
-        if (!active) return;
+      if (hasMatchingInitial && initialCourse) {
+        courseData = initialCourse;
         setCourse(courseData);
         setLoading(false);
-      } catch (err) {
-        if (!active || (err instanceof DOMException && err.name === "AbortError")) return;
-        setError(true);
-        setLoading(false);
-        return;
-      }
-
-      // Ancillary enrichment runs independently so a transient RPC/network error never tears down the loaded course
-      if (courseData.syllabus_id) {
+      } else {
         try {
-          const { data: reviewsData } = await supabase
-            .from("reviews")
-            .select(
-              "id, created_at, name, overall_rating, tutor_rating, content_rating, materials_rating, skill_improvement_rating, liked_most, testimonial, would_recommend"
-            )
-            .eq("syllabus_id", courseData.syllabus_id)
-            .eq("status", "approved");
-
+          const res = await fetch(`/api/online_courses/${urlCourseCode}`, {
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error("Course not found");
+          courseData = await res.json();
           if (!active) return;
+          setCourse(courseData);
+          setLoading(false);
+        } catch (err) {
+          if (!active || (err instanceof DOMException && err.name === "AbortError")) return;
+          setError(true);
+          setLoading(false);
+          return;
+        }
+      }
 
-          if (reviewsData && reviewsData.length > 0) {
-            const allValidReviews = reviewsData as Review[];
+      // Run independent ancillary enrichments in parallel so total wait is max(t) instead of sum(t)
+      const tasks: Promise<void>[] = [];
 
-            const { data: profiles } = await supabase.rpc("registry_review_profiles", {
-              course_id: courseData.syllabus_id,
-            });
-            if (!active) return;
+      if (courseData.syllabus_id) {
+        tasks.push(
+          (async () => {
+            try {
+              const { data: reviewsData } = await supabase
+                .from("reviews")
+                .select(
+                  "id, created_at, name, overall_rating, tutor_rating, content_rating, materials_rating, skill_improvement_rating, liked_most, testimonial, would_recommend"
+                )
+                .eq("syllabus_id", courseData.syllabus_id)
+                .eq("status", "approved");
 
-            const profileMap = new Map<string, string>(
-              (profiles ?? []).map((p: { review_id: string; avatar_url: string }) => [
-                p.review_id,
-                p.avatar_url,
-              ])
-            );
+              if (!active) return;
 
-            const enrichedReviews = allValidReviews
-              .filter((r) => r.testimonial || r.liked_most)
-              .map((r) => ({
-                ...r,
-                avatar_url: profileMap.get(String(r.id)) || null,
-              }));
+              if (reviewsData && reviewsData.length > 0) {
+                const allValidReviews = reviewsData as Review[];
 
-            enrichedReviews.sort((a, b) => {
-              const aHasAvatar = a.avatar_url ? 1 : 0;
-              const bHasAvatar = b.avatar_url ? 1 : 0;
-              if (aHasAvatar !== bHasAvatar) return bHasAvatar - aHasAvatar;
+                const { data: profiles } = await supabase.rpc("registry_review_profiles", {
+                  course_id: courseData.syllabus_id,
+                });
+                if (!active) return;
 
-              const aRating = a.overall_rating || 0;
-              const bRating = b.overall_rating || 0;
-              if (aRating !== bRating) return bRating - aRating;
+                const profileMap = new Map<string, string>(
+                  (profiles ?? []).map((p: { review_id: string; avatar_url: string }) => [
+                    p.review_id,
+                    p.avatar_url,
+                  ])
+                );
 
-              const aHasTest = a.testimonial?.trim() ? 1 : 0;
-              const bHasTest = b.testimonial?.trim() ? 1 : 0;
-              return bHasTest - aHasTest;
-            });
+                const enrichedReviews = allValidReviews
+                  .filter((r) => r.testimonial || r.liked_most)
+                  .map((r) => ({
+                    ...r,
+                    avatar_url: profileMap.get(String(r.id)) || null,
+                  }));
 
-            setReviews(enrichedReviews);
+                enrichedReviews.sort((a, b) => {
+                  const aHasAvatar = a.avatar_url ? 1 : 0;
+                  const bHasAvatar = b.avatar_url ? 1 : 0;
+                  if (aHasAvatar !== bHasAvatar) return bHasAvatar - aHasAvatar;
 
-            let tTotal = 0,
-              cTotal = 0,
-              mTotal = 0,
-              sTotal = 0,
-              oTotal = 0;
-            let tCount = 0,
-              cCount = 0,
-              mCount = 0,
-              sCount = 0,
-              oCount = 0;
+                  const aRating = a.overall_rating || 0;
+                  const bRating = b.overall_rating || 0;
+                  if (aRating !== bRating) return bRating - aRating;
 
-            allValidReviews.forEach((r) => {
-              if (r.overall_rating) {
-                oTotal += r.overall_rating;
-                oCount++;
+                  const aHasTest = a.testimonial?.trim() ? 1 : 0;
+                  const bHasTest = b.testimonial?.trim() ? 1 : 0;
+                  return bHasTest - aHasTest;
+                });
+
+                setReviews(enrichedReviews);
+                setAvatars(
+                  enrichedReviews
+                    .filter((r) => r.name || r.avatar_url)
+                    .slice(0, 4)
+                    .map((r) => ({
+                      full_name: r.name || undefined,
+                      avatar_url: r.avatar_url || undefined,
+                    }))
+                );
+
+                let tTotal = 0,
+                  cTotal = 0,
+                  mTotal = 0,
+                  sTotal = 0,
+                  oTotal = 0;
+                let tCount = 0,
+                  cCount = 0,
+                  mCount = 0,
+                  sCount = 0,
+                  oCount = 0;
+
+                allValidReviews.forEach((r) => {
+                  if (r.overall_rating) {
+                    oTotal += r.overall_rating;
+                    oCount++;
+                  }
+                  if (r.tutor_rating) {
+                    tTotal += r.tutor_rating;
+                    tCount++;
+                  }
+                  if (r.content_rating) {
+                    cTotal += r.content_rating;
+                    cCount++;
+                  }
+                  if (r.materials_rating) {
+                    mTotal += r.materials_rating;
+                    mCount++;
+                  }
+                  if (r.skill_improvement_rating) {
+                    sTotal += r.skill_improvement_rating;
+                    sCount++;
+                  }
+                });
+
+                if (oCount > 0) {
+                  const avgOverall = oTotal / oCount;
+                  setAverageRating(avgOverall.toFixed(1));
+                  setCatAverages({
+                    tutor: tCount > 0 ? tTotal / tCount : avgOverall,
+                    content: cCount > 0 ? cTotal / cCount : avgOverall,
+                    materials: mCount > 0 ? mTotal / mCount : avgOverall,
+                    skills: sCount > 0 ? sTotal / sCount : avgOverall,
+                  });
+                }
               }
-              if (r.tutor_rating) {
-                tTotal += r.tutor_rating;
-                tCount++;
-              }
-              if (r.content_rating) {
-                cTotal += r.content_rating;
-                cCount++;
-              }
-              if (r.materials_rating) {
-                mTotal += r.materials_rating;
-                mCount++;
-              }
-              if (r.skill_improvement_rating) {
-                sTotal += r.skill_improvement_rating;
-                sCount++;
-              }
-            });
-
-            if (oCount > 0) {
-              const avgOverall = oTotal / oCount;
-              setAverageRating(avgOverall.toFixed(1));
-              setCatAverages({
-                tutor: tCount > 0 ? tTotal / tCount : avgOverall,
-                content: cCount > 0 ? cTotal / cCount : avgOverall,
-                materials: mCount > 0 ? mTotal / mCount : avgOverall,
-                skills: sCount > 0 ? sTotal / sCount : avgOverall,
-              });
+            } catch {
+              // non-fatal: keep loaded course visible without review stats
             }
-          }
-        } catch {
-          // non-fatal: keep loaded course visible without review stats
-        }
+          })()
+        );
 
-        try {
-          const sid = Number(courseData.syllabus_id);
-          let targetIds = [sid];
-          if ([6, 13, 16].includes(sid)) targetIds = [6, 13, 16];
-          else if ([1, 8, 7].includes(sid)) targetIds = [1, 8, 7];
+        tasks.push(
+          (async () => {
+            try {
+              const sid = Number(courseData.syllabus_id);
+              let targetIds = [sid];
+              if ([6, 13, 16].includes(sid)) targetIds = [6, 13, 16];
+              else if ([1, 8, 7].includes(sid)) targetIds = [1, 8, 7];
 
-          const { data: certCount } = await publicCertificateCount(targetIds);
-          if (active && certCount !== null && certCount > 0) {
-            setCertifiedStudentsCount(certCount);
-          }
-        } catch {
-          // non-fatal
-        }
+              const { data: certCount } = await publicCertificateCount(targetIds);
+              if (active && certCount !== null && certCount > 0) {
+                setCertifiedStudentsCount(certCount);
+              }
+            } catch {
+              // non-fatal
+            }
+          })()
+        );
       }
 
-      // Real-time batch seat count only when active_batch_id returns a verified value
       if (courseData.active_batch_id) {
-        try {
-          const { data: count, error: countError } = await supabase.rpc(
-            "published_batch_enrollment_count",
-            { batch: courseData.active_batch_id }
-          );
-          if (active && !countError && typeof count === "number") {
-            setVerifiedSeatsLeft(Math.max(0, 15 - count));
-          }
-        } catch {
-          // omit seat count when unavailable
-        }
+        tasks.push(
+          (async () => {
+            try {
+              const { data: count, error: countError } = await supabase.rpc(
+                "published_batch_enrollment_count",
+                { batch: courseData.active_batch_id }
+              );
+              if (active && !countError && typeof count === "number") {
+                setVerifiedSeatsLeft(Math.max(0, 15 - count));
+              }
+            } catch {
+              // omit seat count when unavailable
+            }
+          })()
+        );
       }
+
+      await Promise.allSettled(tasks);
     }
     void fetchCourseAndDynamicData();
     return () => {
       active = false;
       controller.abort();
     };
-  }, [urlCourseCode, supabase]);
-
-  useEffect(() => {
-    async function fetchAvatars() {
-      try {
-        const res = await fetch("/api/dashboard");
-        if (res.ok) {
-          const data = await res.json();
-          setAvatars(
-            Array.isArray(data)
-              ? data.filter((p: StudentAvatar) => p.full_name || p.avatar_url)
-              : []
-          );
-        }
-      } catch {
-        // non-critical
-      }
-    }
-    void fetchAvatars();
-  }, []);
+  }, [urlCourseCode, supabase, initialCourse]);
 
   if (loading) {
     return (

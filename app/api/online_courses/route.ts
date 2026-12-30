@@ -3,7 +3,10 @@ import { publicCourses } from '@/lib/public-courses';
 export async function GET() {
   try {
     return Response.json(await publicCourses(), {
-      headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' },
+      headers: {
+        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+        'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=300, stale-while-revalidate=600',
+      },
     });
   }
   catch (error) {

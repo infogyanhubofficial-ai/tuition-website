@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Search,
@@ -128,6 +128,56 @@ const GLIMPSE_PHOTOS = [
     caption: "Individual Certificate Distribution",
   },
 ];
+
+function LazyLocationMap() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || visible) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "200px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl border border-[#DCE3ED] bg-[#E6ECF5]"
+    >
+      {visible ? (
+        <iframe
+          src="https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d14130.826620579247!2d85.3362545!3d27.6920528!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39eb1990925a6f83%3A0xaec6838aa0bdb23d!2sGyan%20Hub%20Pvt.%20Ltd!5e0!3m2!1sen!2snp!4v1700000000000!5m2!1sen!2snp"
+          width="100%"
+          height="100%"
+          style={{ border: 0 }}
+          allowFullScreen={false}
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+          title="GyanHub New Baneshwor Location Map"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setVisible(true)}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DCE3ED] bg-white px-4 py-2 text-sm font-semibold text-[#12326B] hover:bg-[#EEF4FD]"
+        >
+          <MapPin size={16} aria-hidden="true" />
+          Load interactive map
+        </button>
+      )}
+    </div>
+  );
+}
 
 function CourseCard({ cls }: { cls: PhysicalClass }) {
   const fullPrice = cls.price;
@@ -762,18 +812,7 @@ export default function OfflineClassesPage() {
             </div>
 
             <div className="lg:col-span-6">
-              <div className="aspect-video w-full overflow-hidden rounded-xl border border-[#DCE3ED] bg-[#E6ECF5]">
-                <iframe
-                  src="https://www.google.com/maps/embed?pb=!1m14!1m8!1m3!1d14130.826620579247!2d85.3362545!3d27.6920528!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x39eb1990925a6f83%3A0xaec6838aa0bdb23d!2sGyan%20Hub%20Pvt.%20Ltd!5e0!3m2!1sen!2snp!4v1700000000000!5m2!1sen!2snp"
-                  width="100%"
-                  height="100%"
-                  style={{ border: 0 }}
-                  allowFullScreen={false}
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  title="GyanHub New Baneshwor Location Map"
-                />
-              </div>
+              <LazyLocationMap />
             </div>
           </div>
         </div>

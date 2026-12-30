@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-const PUBLIC_CACHE = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" };
+const PUBLIC_CACHE = {
+  "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+  "Netlify-CDN-Cache-Control": "public, durable, s-maxage=300, stale-while-revalidate=600",
+};
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,

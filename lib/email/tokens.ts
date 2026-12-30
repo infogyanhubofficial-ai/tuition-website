@@ -6,6 +6,21 @@ function getTokenSecret(): string {
   return s;
 }
 
+/**
+ * Returns ordered candidate secrets for token verification so newly generated
+ * tokens use dedicated EMAIL_TOKEN_SECRET while previously emailed preference
+ * and unsubscribe links signed with legacy GUEST_CHECKOUT_SECRET remain valid.
+ */
+function getVerificationSecrets(): string[] {
+  const raw = [
+    process.env.EMAIL_TOKEN_SECRET,
+    process.env.GUEST_CHECKOUT_SECRET,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+  ].filter((v): v is string => Boolean(v && v.trim()));
+  if (raw.length === 0) throw new Error('Email token secret is not configured');
+  return Array.from(new Set(raw));
+}
+
 export interface PreferenceTokenPayload {
   cid: string; // contact_id (UUID)
   em: string;  // normalized email
@@ -35,10 +50,13 @@ export function verifyPreferenceToken(token: string | null | undefined): Prefere
   if (!body || !sig) return null;
 
   try {
-    const expected = crypto.createHmac('sha256', getTokenSecret()).update(body).digest('base64url');
     const a = Buffer.from(sig, 'utf8');
-    const b = Buffer.from(expected, 'utf8');
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const valid = getVerificationSecrets().some((secret) => {
+      const expected = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+      const b = Buffer.from(expected, 'utf8');
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    });
+    if (!valid) return null;
 
     const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as PreferenceTokenPayload;
     if (!parsed?.cid || !parsed?.em || typeof parsed.exp !== 'number') return null;

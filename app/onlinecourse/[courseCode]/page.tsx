@@ -4,6 +4,11 @@ import { CourseDetailClient } from "./CourseDetailClient";
 import { supabase } from "@/lib/supabase";
 
 export const revalidate = 600;
+export const dynamicParams = true;
+
+export async function generateStaticParams() {
+  return [];
+}
 
 import { siteUrl } from '@/lib/site';
 
@@ -17,7 +22,9 @@ type PageProps = {
 const getCourse = cache(async (courseCode: string) => {
   const { data: syllabus } = await supabase
     .from("syllabi_v2")
-    .select("id, course_code, name, description, cover_pic, duration, faqs")
+    .select(
+      "id, course_code, name, description, cover_pic, duration, faqs, learning_outcomes, demo_video_url, syllabus_pdf, syllabus_url, online_tutors(name, tutor_pic_url, tutor_bio)"
+    )
     .ilike("course_code", courseCode)
     .maybeSingle();
 
@@ -25,23 +32,49 @@ const getCourse = cache(async (courseCode: string) => {
 
   const { data: storefront } = await supabase
     .from("online_courses_v2")
-    .select("name, fee, discount, is_active")
+    .select("name, fee, discount, is_active, active_batch_no")
     .eq("syllabus_id", syllabus.id)
     .eq("is_active", true)
     .maybeSingle();
 
   if (!storefront) return null;
 
+  let activeBatch: { id: string; start_datetime?: string | null; timing?: string | null } | null = null;
+  if (storefront.active_batch_no) {
+    const { data: batch } = await supabase
+      .from("course_batches_v2")
+      .select("id, start_datetime, timing")
+      .eq("syllabus_id", syllabus.id)
+      .eq("batch_no", storefront.active_batch_no)
+      .maybeSingle();
+    activeBatch = batch || null;
+  }
+
+  const tutor = Array.isArray(syllabus.online_tutors)
+    ? syllabus.online_tutors[0]
+    : syllabus.online_tutors;
+
   return {
+    id: String(syllabus.id),
+    syllabus_id: syllabus.id,
     course_code: syllabus.course_code,
     title: storefront.name || syllabus.name,
     name: storefront.name || syllabus.name,
     description: syllabus.description,
-    cover_pic: syllabus.cover_pic,
-    duration: syllabus.duration,
+    cover_pic: syllabus.cover_pic || undefined,
+    duration: syllabus.duration || "TBA",
     faqs: syllabus.faqs,
-    fee: storefront.fee,
-    discount: storefront.discount,
+    learning_outcomes: syllabus.learning_outcomes,
+    demo_video_url: syllabus.demo_video_url || undefined,
+    syllabus_url: syllabus.syllabus_pdf || syllabus.syllabus_url || "",
+    fee: Number(storefront.fee || 0),
+    discount: Number(storefront.discount || 0),
+    active_batch_id: activeBatch?.id || undefined,
+    start_datetime: activeBatch?.start_datetime || undefined,
+    timing: activeBatch?.timing || "TBA",
+    tutor_name: tutor?.name || undefined,
+    tutor_pic_url: tutor?.tutor_pic_url || undefined,
+    tutor_bio: tutor?.tutor_bio || undefined,
   };
 });
 
@@ -188,6 +221,7 @@ export default async function Page({ params }: PageProps) {
         params={Promise.resolve({
           courseCode: decodedCourseCode,
         })}
+        initialCourse={course}
       />
     </>
   );

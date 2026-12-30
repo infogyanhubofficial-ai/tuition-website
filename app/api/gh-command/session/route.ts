@@ -14,7 +14,9 @@ export async function GET(request: NextRequest) {
       headers: {
         cookie: request.headers.get("cookie") ?? "",
       },
-    })
+    }),
+    false,
+    { bypassRevocationCache: true }
   );
 
   return NextResponse.json(

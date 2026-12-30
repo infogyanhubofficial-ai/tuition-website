@@ -1,0 +1,48 @@
+name: Daily Encrypted Backup (Zero-Cost DR)
+
+on:
+  schedule:
+    # 20:15 UTC = 02:00 AM NPT daily
+    - cron: "15 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  encrypted-backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run encrypted Supabase data & storage manifest backup
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          node scripts/backup-gyanhub.mjs --out-dir ./backup-out
+
+      - name: Verify encrypted backup integrity & isolated decryption
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          FILE=$(ls -1 ./backup-out/*.ghbk.enc | head -n 1)
+          node scripts/backup-gyanhub.mjs --verify-restore "$FILE"
+
+      - name: Upload encrypted backup artifact (30-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: gyanhub-encrypted-backup-${{ github.run_id }}
+          path: |
+            ./backup-out/*.ghbk.enc
+            ./backup-out/*.ghbk.enc.sha256
+          retention-days: 30
+          if-no-files-found: error

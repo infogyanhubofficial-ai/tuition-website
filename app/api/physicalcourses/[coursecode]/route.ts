@@ -16,7 +16,10 @@ const supabase = createClient(
 );
 
 export const revalidate = 300;
-const PUBLIC_CACHE = { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" };
+const PUBLIC_CACHE = {
+  "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+  "Netlify-CDN-Cache-Control": "public, durable, s-maxage=300, stale-while-revalidate=600",
+};
 
 export async function GET(
   request: Request,
