@@ -22,13 +22,13 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run encrypted Supabase data & storage manifest backup
+      - name: Run encrypted Supabase data, storage manifest & recent certificate binary backup
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
         run: |
-          node scripts/backup-gyanhub.mjs --out-dir ./backup-out
+          node scripts/backup-gyanhub.mjs --out-dir ./backup-out --include-recent-certificates 48
 
       - name: Verify encrypted backup integrity & isolated decryption
         env:

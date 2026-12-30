@@ -22,6 +22,7 @@ const CRITICAL_TABLES = [
   "course_batches_v2",
   "online_tutors",
   "orders_v2",
+  "enrollments_v2",
   "admissions",
   "crm_leads",
   "certificates",
@@ -34,6 +35,7 @@ const CRITICAL_TABLES = [
   "email_jobs",
   "expenses",
   "profiles",
+  "command_revoked_sessions",
 ];
 
 const STORAGE_BUCKETS = [
@@ -231,6 +233,9 @@ async function run() {
   }
 
   const includeCerts = args.includes("--include-certificates");
+  const recentHours = args.includes("--include-recent-certificates")
+    ? Number(args[args.indexOf("--include-recent-certificates") + 1] || 48)
+    : 0;
   const certLimit = args.includes("--cert-limit")
     ? Number(args[args.indexOf("--cert-limit") + 1] || 0)
     : 0;
@@ -241,10 +246,16 @@ async function run() {
 
   // Optional actual certificate image binary backup (read-only download, encrypted inside bundle)
   bundle.certificateFiles = [];
-  if (includeCerts) {
-    const certList = (bundle.storageManifest.certificates || []).filter(
-      (f) => f.size > 0 && /\.(png|jpe?g|webp)$/i.test(f.name)
-    );
+  if (includeCerts || recentHours > 0) {
+    const cutoffMs = recentHours > 0 ? Date.now() - recentHours * 3600 * 1000 : 0;
+    const certList = (bundle.storageManifest.certificates || []).filter((f) => {
+      if (!(f.size > 0 && /\.(png|jpe?g|webp)$/i.test(f.name))) return false;
+      if (cutoffMs > 0) {
+        const ts = f.updated_at ? Date.parse(f.updated_at) : 0;
+        return Number.isFinite(ts) && ts >= cutoffMs;
+      }
+      return true;
+    });
     const targets = certLimit > 0 ? certList.slice(0, certLimit) : certList;
     for (const item of targets) {
       const encodedPath = item.name.split("/").map(encodeURIComponent).join("/");
