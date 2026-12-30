@@ -49,7 +49,7 @@ BEGIN
   -- TEST 1: Online admission WITHOUT email (Reception intake)
   SELECT public.create_desk_admission(
     v_req1, 'online', v_syllabus_id::text, v_batch_no, v_batch_id,
-    'Synthetic NoEmail Online', '9801122334', '', 4000.00, 0.00, '', false
+    'Synthetic NoEmail Online', '9809998887', '', 4000.00, 0.00, '', false
   ) INTO v_ok;
   IF NOT v_ok THEN RAISE EXCEPTION 'TEST 1 FAILED: create_desk_admission online without email'; END IF;
 
@@ -76,10 +76,10 @@ BEGIN
 
   -- TEST 3: Approve online admission WITHOUT email via moderate_desk_admission
   v_booking := jsonb_build_object('id', v_enr_id, 'name', 'Synthetic NoEmail Online', 'email', NULL,
-    'phone', '9801122334', 'batch', v_batch_id, 'confirmed', false);
+    'phone', '9809998887', 'batch', v_batch_id, 'confirmed', false);
   SELECT public.moderate_desk_admission(
     v_ord_id, v_rev, v_booking, 0.00, 0.00, true, 'retain', 'confirm',
-    4000.00, NULL, 'Synthetic NoEmail Online', '', '9801122334', v_batch_id, NULL, 'Test Course'
+    4000.00, NULL, 'Synthetic NoEmail Online', '', '9809998887', v_batch_id, NULL, 'Test Course'
   ) INTO v_ok;
   IF NOT v_ok THEN RAISE EXCEPTION 'TEST 3 FAILED: moderate_desk_admission without email'; END IF;
 
