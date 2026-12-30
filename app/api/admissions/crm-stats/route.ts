@@ -6,6 +6,7 @@ import {
 } from "@/lib/admissions-crm-cutoff";
 import { fail, headers } from "@/lib/admissions-request";
 import { registryDatabase } from "@/lib/certificate-registry";
+import { fetchWithDeadline, ROUTE_DEADLINES_MS } from "@/lib/supabase-resilience";
 
 const ALLOWED_STATUSES = new Set([
   "new",
@@ -44,17 +45,21 @@ async function headCount(
   }
   const url = new URL("/rest/v1/crm_leads", supabaseUrl);
   url.search = params.toString().replace(/\+/g, "%20");
-  const res = await fetch(url, {
-    method: "HEAD",
-    cache: "no-store",
-    redirect: "error",
-    headers: {
-      apikey: key,
-      Authorization: "Bearer " + key,
-      Accept: "application/json",
-      Prefer: "count=exact",
+  const res = await fetchWithDeadline(
+    url,
+    {
+      method: "HEAD",
+      cache: "no-store",
+      redirect: "error",
+      headers: {
+        apikey: key,
+        Authorization: "Bearer " + key,
+        Accept: "application/json",
+        Prefer: "count=exact",
+      },
     },
-  });
+    ROUTE_DEADLINES_MS.PROXY_READ,
+  );
   if (!res.ok) throw new Error("Stats fallback failed");
   const range = res.headers.get("content-range") ?? "";
   const totalStr = range.split("/")[1];

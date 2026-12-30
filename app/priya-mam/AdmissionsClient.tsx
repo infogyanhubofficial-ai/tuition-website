@@ -649,7 +649,7 @@ function KpiCard({
   active,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   icon: React.ReactNode;
   accent: string;
   onClick?: () => void;
@@ -680,7 +680,7 @@ function KpiCard({
       </span>
       <div className="min-w-0">
         <p className={cn(TX.emph, "font-mono font-semibold leading-none text-white")}>
-          <AnimatedNumber value={value} />
+          {typeof value === "number" ? <AnimatedNumber value={value} /> : value}
         </p>
         <p className={cn(TX.micro, "mt-1 truncate uppercase tracking-wide text-slate-300")}>
           {label}
@@ -3976,6 +3976,9 @@ export default function CrmLeadsDashboard() {
   const statsSeqRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [coursesLoading, setCoursesLoading] = useState(true);
+  const [coursesLoaded, setCoursesLoaded] = useState(false);
+  const [coursesError, setCoursesError] = useState<string | null>(null);
 
   const [stats, setStats] = useState<DashboardStats>({
     newLeads: 0,
@@ -4037,29 +4040,50 @@ export default function CrmLeadsDashboard() {
   };
 
   const fetchCourses = useCallback(async () => {
-    const [syllabiRes, onlineRes, batchRes] = await Promise.all([
-      supabase
-        .from("syllabi_v2")
-        .select("id, name, description, online_tutors(name)")
-        .order("name", { ascending: true }),
-      loadDeskRows("online_courses_v2"),
-      loadDeskRows("course_batches_v2"),
-    ]);
-    setSchedules(classSchedules(
-      (onlineRes.data ?? []) as Parameters<typeof classSchedules>[0],
-      (batchRes.data ?? []) as Parameters<typeof classSchedules>[1],
-    ));
-    if (!syllabiRes.error && syllabiRes.data) {
-      setCourses(syllabiRes.data as unknown as SyllabusRef[]);
-    }
-    if (!onlineRes.error && Array.isArray(onlineRes.data)) {
-      const activeSet = new Set<number>();
-      for (const row of onlineRes.data as { syllabus_id?: number; is_active?: boolean }[]) {
-        if (row.is_active && typeof row.syllabus_id === "number") {
-          activeSet.add(row.syllabus_id);
-        }
+    setCoursesLoading(true);
+    setCoursesError(null);
+    try {
+      const [syllabiRes, onlineRes, batchRes] = await Promise.all([
+        supabase
+          .from("syllabi_v2")
+          .select("id, name, description, online_tutors(name)")
+          .order("name", { ascending: true }),
+        loadDeskRows("online_courses_v2"),
+        loadDeskRows("course_batches_v2"),
+      ]);
+      const hadError = Boolean(syllabiRes.error || onlineRes.error || batchRes.error);
+      if (!onlineRes.error && !batchRes.error) {
+        setSchedules(classSchedules(
+          (onlineRes.data ?? []) as Parameters<typeof classSchedules>[0],
+          (batchRes.data ?? []) as Parameters<typeof classSchedules>[1],
+        ));
       }
-      setActiveCourseIds(activeSet);
+      if (!syllabiRes.error && syllabiRes.data) {
+        setCourses(syllabiRes.data as unknown as SyllabusRef[]);
+      }
+      if (!onlineRes.error && Array.isArray(onlineRes.data)) {
+        const activeSet = new Set<number>();
+        for (const row of onlineRes.data as { syllabus_id?: number; is_active?: boolean }[]) {
+          if (row.is_active && typeof row.syllabus_id === "number") {
+            activeSet.add(row.syllabus_id);
+          }
+        }
+        setActiveCourseIds(activeSet);
+      }
+      if (hadError) {
+        const msg =
+          syllabiRes.error?.message ||
+          onlineRes.error?.message ||
+          batchRes.error?.message ||
+          "Unable to load course catalog.";
+        setCoursesError(msg);
+      } else {
+        setCoursesLoaded(true);
+      }
+    } catch {
+      setCoursesError("Connection error while loading courses. Please retry.");
+    } finally {
+      setCoursesLoading(false);
     }
   }, []);
 
@@ -4177,8 +4201,15 @@ export default function CrmLeadsDashboard() {
       const { data, error, count } = await query;
       if (controller.signal.aborted || seq !== leadsSeqRef.current) return;
       if (error) {
-        setError(error.message || "Unable to load leads. Please retry.");
-        setLeads([]);
+        const rawMsg = error.message || "";
+        const friendlyMsg = /session required|unauthorized|401/i.test(rawMsg)
+          ? "Your frontdesk session expired. Please unlock again."
+          : /timed out|504|timeout/i.test(rawMsg)
+            ? "Request timed out while loading leads. Please retry."
+            : /forbidden|invalid query|invalid origin|403/i.test(rawMsg)
+              ? "Permission or filter validation error while loading leads."
+              : rawMsg || "Unable to load leads. Please retry.";
+        setError(friendlyMsg);
       } else {
         setLeads((data ?? []) as unknown as CrmLead[]);
         const nextCount = count ?? 0;
@@ -4192,7 +4223,7 @@ export default function CrmLeadsDashboard() {
       }
     } catch {
       if (controller.signal.aborted || seq !== leadsSeqRef.current) return;
-      setError("Connection error while loading leads. Please retry.");
+      setError("Network error while loading leads. Check your connection and retry.");
     } finally {
       if (!controller.signal.aborted && seq === leadsSeqRef.current) {
         setLoading(false);
@@ -4691,7 +4722,13 @@ export default function CrmLeadsDashboard() {
             />
             <KpiCard
               label="Courses"
-              value={courses.filter(c => activeCourseIds.has(c.id)).length}
+              value={
+                coursesLoaded || courses.length > 0
+                  ? courses.filter(c => activeCourseIds.has(c.id)).length
+                  : coursesLoading
+                    ? "…"
+                    : "—"
+              }
               icon={<BookOpen size={ICON.md} />}
               accent="#A78BFA"
               onClick={() => setShowCoursesModal(true)}
@@ -5066,6 +5103,26 @@ export default function CrmLeadsDashboard() {
             <div className="mx-auto w-full max-w-[1500px] px-4 sm:px-6 py-5 sm:py-6">
               <div className="overflow-hidden rounded-[var(--radius-card)] border border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_28px_-16px_rgba(15,23,42,0.15)]">
                 {saveError && <p role="alert" className="bg-rose-50 p-3 text-sm text-rose-800">{saveError}</p>}
+                {coursesError && (
+                  <div
+                    role="alert"
+                    className={cn(
+                      TX.body,
+                      "flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-amber-900"
+                    )}
+                  >
+                    <span className="flex items-center gap-2">
+                      <AlertTriangle size={ICON.md} /> Partial data warning — could not load active courses: {coursesError}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void fetchCourses()}
+                      className="min-h-[36px] rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                    >
+                      Retry Courses
+                    </button>
+                  </div>
+                )}
                 {error && (
                   <div
                     role="alert"
@@ -5118,7 +5175,40 @@ export default function CrmLeadsDashboard() {
                         Array.from({ length: 6 }).map((_, i) => (
                           <SkeletonRow key={i} />
                         ))}
-                      {!loading && visibleLeads.length === 0 && (
+                      {!loading && visibleLeads.length === 0 && error && (
+                        <tr>
+                          <td colSpan={9} className="px-2 py-16 text-center">
+                            <AlertTriangle
+                              size={26}
+                              className="mx-auto mb-2 text-rose-400"
+                            />
+                            <p
+                              className={cn(
+                                TX.body,
+                                "font-semibold text-rose-700"
+                              )}
+                            >
+                              Unable to load leads
+                            </p>
+                            <p
+                              className={cn(
+                                TX.dense,
+                                "mt-0.5 text-slate-500"
+                              )}
+                            >
+                              {error}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => void fetchLeads()}
+                              className="mt-3 inline-flex min-h-[38px] items-center rounded-md border border-rose-300 bg-rose-50 px-4 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+                            >
+                              Retry Loading Leads
+                            </button>
+                          </td>
+                        </tr>
+                      )}
+                      {!loading && visibleLeads.length === 0 && !error && (
                         <tr>
                           <td colSpan={9} className="px-2 py-16 text-center">
                             <Inbox
@@ -5524,7 +5614,11 @@ export default function CrmLeadsDashboard() {
         >
           <span className="flex items-center gap-1.5">
             <BookOpen size={ICON.sm} className="text-violet-300" />{" "}
-            {courses.filter(c => activeCourseIds.has(c.id)).length} active courses
+            {coursesLoaded || courses.length > 0
+              ? `${courses.filter(c => activeCourseIds.has(c.id)).length} active courses`
+              : coursesError
+                ? "Courses unavailable"
+                : "Loading courses…"}
           </span>
           <span className="hidden h-3.5 w-px bg-white/15 sm:block" />
           <span className="flex items-center gap-1.5">

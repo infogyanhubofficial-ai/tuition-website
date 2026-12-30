@@ -61,10 +61,22 @@ export async function fetchWithDeadline(
       ? AbortSignal.any([callerSignal, timeoutSignal])
       : timeoutSignal;
 
-  return fetch(input, {
+  const rejectRedirects = init?.redirect === 'error';
+  const normalizedInit: RequestInit = {
     ...init,
     signal: combinedSignal,
-  });
+    ...(rejectRedirects ? { redirect: 'manual' } : {}),
+  };
+
+  if (process.env.CLOUDFLARE_WORKERS === '1' && 'cache' in normalizedInit) {
+    delete normalizedInit.cache;
+  }
+
+  const res = await fetch(input, normalizedInit);
+  if (rejectRedirects && res.status >= 300 && res.status < 400) {
+    throw new TypeError(`Unexpected redirect response (${res.status})`);
+  }
+  return res;
 }
 
 /** Targeted deadline presets (ms) tuned per endpoint class. */

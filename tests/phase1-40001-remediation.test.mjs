@@ -191,14 +191,16 @@ test('Migration 056 hotfixes moderate_desk_admission num_nulls with transactiona
   assert.equal(mod.err40001, 0);
 });
 
-test('lib/checkout-rate-limit trusts x-nf-client-connection-ip on Netlify and x-vercel-forwarded-for on Vercel without trusting spoofable x-forwarded-for', () => {
+test('lib/checkout-rate-limit trusts cf-connecting-ip on Cloudflare, x-nf-client-connection-ip on Netlify, and x-vercel-forwarded-for on Vercel without trusting spoofable x-forwarded-for', () => {
   const src = read('lib/checkout-rate-limit.ts');
+  assert.match(src, /function isCloudflareRuntime\(\)/);
+  assert.match(src, /get\('cf-connecting-ip'\)/);
   assert.match(src, /function isNetlifyRuntime\(\)/);
   assert.match(src, /get\('x-nf-client-connection-ip'\)/);
   assert.match(src, /get\('x-vercel-forwarded-for'\)/);
   assert.equal(/get\('x-forwarded-for'\)/.test(src), false, 'Must never trust spoofable x-forwarded-for for rate-limit IP');
   assert.match(src, /fnName\.includes\('netlify'\)/);
-  assert.match(src, /isIP\(ip\)/);
+  assert.match(src, /isValidIp\(ip\)/);
 
   const logoutSrc = read('app/api/gh-command/logout/route.ts');
   assert.match(logoutSrc, /gh_cmd_session/);
@@ -221,4 +223,36 @@ test('lib/supabase-resilience runtime behavior: conflict classification and Abor
       }),
     (err) => err?.name === 'TimeoutError'
   );
+});
+
+test('acceptsJson handles Netlify/CDN rewritten Accept headers without false 406 and rejects non-JSON Accept headers', async () => {
+  const { acceptsJson } = await import('../lib/accept-header.ts');
+  assert.equal(acceptsJson(null), true);
+  assert.equal(acceptsJson(''), true);
+  assert.equal(acceptsJson('*/*'), true);
+  assert.equal(acceptsJson('application/json'), true);
+  assert.equal(acceptsJson('application/json, text/plain, */*'), true);
+  assert.equal(acceptsJson('text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'), true);
+  assert.equal(acceptsJson('image/avif,image/webp,*/*'), true);
+  assert.equal(acceptsJson('application/json; charset=utf-8'), true);
+  assert.equal(acceptsJson('text/plain'), false);
+  assert.equal(acceptsJson('image/webp, image/png'), false);
+  assert.equal(acceptsJson('application/json;q=0'), false);
+
+  const dataRoute = read('app/api/admissions/data/[table]/route.ts');
+  assert.match(dataRoute, /acceptsJson\(req\.headers\.get\("accept"\)\)/);
+
+  const clientSrc = read('lib/admissions-client.ts');
+  assert.match(clientSrc, /reqHeaders\.set\("accept", "application\/json"\)/);
+
+  const cutoffSrc = read('lib/admissions-crm-cutoff.ts');
+  assert.match(cutoffSrc, /fetchWithDeadline\(/);
+
+  const statsSrc = read('app/api/admissions/crm-stats/route.ts');
+  assert.match(statsSrc, /fetchWithDeadline\(/);
+
+  const uiSrc = read('app/priya-mam/AdmissionsClient.tsx');
+  assert.match(uiSrc, /visibleLeads\.length === 0 && error/);
+  assert.match(uiSrc, /visibleLeads\.length === 0 && !error/);
+  assert.match(uiSrc, /coursesError/);
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { fetchWithDeadline, ROUTE_DEADLINES_MS } from "@/lib/supabase-resilience";
 
 export const DEFAULT_CRM_LEAD_LIMIT = 2000;
 
@@ -39,17 +40,21 @@ async function queryCrmDefaultCutoff(
       "(payment_status.neq.paid,payment_status.is.null)",
     );
   }
-  const res = await fetch(cutoffUrl, {
-    method: "GET",
-    cache: "no-store",
-    redirect: "error",
-    headers: {
-      apikey: key,
-      Authorization: "Bearer " + key,
-      Accept: "application/json",
-      Prefer: "count=exact",
+  const res = await fetchWithDeadline(
+    cutoffUrl,
+    {
+      method: "GET",
+      cache: "no-store",
+      redirect: "error",
+      headers: {
+        apikey: key,
+        Authorization: "Bearer " + key,
+        Accept: "application/json",
+        Prefer: "count=exact",
+      },
     },
-  });
+    ROUTE_DEADLINES_MS.PROXY_READ,
+  );
   // PostgREST returns 416 for a valid offset past the last eligible row.
   if (
     res.status === 416 &&

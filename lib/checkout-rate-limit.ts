@@ -2,7 +2,6 @@
 import 'server-only';
 
 import { createHmac } from 'node:crypto';
-import { isIP } from 'node:net';
 import { NextRequest, NextResponse } from 'next/server';
 import { registryDatabase } from '@/lib/certificate-registry';
 
@@ -13,6 +12,19 @@ export type CheckoutRateScope =
   | 'payment_proof'
   | 'order_lookup'
   | 'registrar_login' | "admissions_login";
+
+const IPV4_RE = /^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const IPV6_RE = /^[0-9a-fA-F:]+$/;
+
+function isValidIp(ip: string): boolean {
+  if (!ip || ip.length > 45) return false;
+  if (IPV4_RE.test(ip)) return true;
+  if (ip.includes(':') && IPV6_RE.test(ip)) {
+    const parts = ip.split(':');
+    return parts.length >= 3 && parts.length <= 8;
+  }
+  return false;
+}
 
 function hashKey(value: string): string {
   const secret = process.env.GUEST_CHECKOUT_SECRET;
@@ -29,6 +41,15 @@ function hashKey(value: string): string {
     .digest('hex');
 }
 
+function isCloudflareRuntime(): boolean {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  return (
+    process.env.CLOUDFLARE_WORKERS === '1' ||
+    process.env.CF_PAGES === '1' ||
+    ua === 'Cloudflare-Workers'
+  );
+}
+
 function isNetlifyRuntime(): boolean {
   const fnName = process.env.AWS_LAMBDA_FUNCTION_NAME || '';
   return (
@@ -40,12 +61,18 @@ function isNetlifyRuntime(): boolean {
 }
 
 export function resolveTrustedClientIP(req: NextRequest): string {
+  if (isCloudflareRuntime()) {
+    const ip = req.headers.get('cf-connecting-ip')?.trim();
+    if (ip && isValidIp(ip)) return ip;
+    throw new Error('Client IP unavailable');
+  }
+
   if (process.env.VERCEL === '1') {
     const ip = req.headers
       .get('x-vercel-forwarded-for')
       ?.trim();
 
-    if (ip && isIP(ip)) {
+    if (ip && isValidIp(ip)) {
       return ip;
     }
 
@@ -57,7 +84,7 @@ export function resolveTrustedClientIP(req: NextRequest): string {
       .get('x-nf-client-connection-ip')
       ?.trim();
 
-    if (ip && isIP(ip)) {
+    if (ip && isValidIp(ip)) {
       return ip;
     }
 

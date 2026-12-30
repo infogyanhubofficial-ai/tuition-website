@@ -19,6 +19,7 @@ import {
   isAbortOrTimeoutError,
   ROUTE_DEADLINES_MS,
 } from "@/lib/supabase-resilience";
+import { acceptsJson } from "@/lib/accept-header";
 
 const statuses = [
   "new",
@@ -168,7 +169,7 @@ async function handle(
   const origin = req.headers.get("origin");
   if ((!read || origin) && origin !== req.nextUrl.origin)
     return fail(403, "Invalid origin");
-  if (!["*/*", "application/json"].includes(req.headers.get("accept") ?? "*/*"))
+  if (!acceptsJson(req.headers.get("accept")))
     return fail(406, "JSON required");
   const q = req.nextUrl.searchParams;
   let body: string | undefined;

@@ -65,6 +65,7 @@ export function createClient() {
   const tables = new PostgrestClient(origin + "/api/admissions/data", {
     fetch: async (input, init) => {
       const reqHeaders = new Headers(init?.headers);
+      if (!reqHeaders.has("accept")) reqHeaders.set("accept", "application/json");
       if (crmShowAll) reqHeaders.set("x-crm-show-all", "1");
       const response = await fetch(input, {
         ...init,
