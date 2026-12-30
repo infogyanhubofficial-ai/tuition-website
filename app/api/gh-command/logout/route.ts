@@ -18,14 +18,16 @@ export async function POST(request: NextRequest) {
     { headers }
   );
 
-  response.cookies.set("gh_cmd_session", "", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 0,
-    expires: new Date(0),
-  });
+  for (const cookieName of ["gh_cmd_session", "gh_cmd_actor"]) {
+    response.cookies.set(cookieName, "", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+      expires: new Date(0),
+    });
+  }
 
   return response;
 }

@@ -29,10 +29,32 @@ function hashKey(value: string): string {
     .digest('hex');
 }
 
-function getClientIP(req: NextRequest): string {
+function isNetlifyRuntime(): boolean {
+  const fnName = process.env.AWS_LAMBDA_FUNCTION_NAME || '';
+  return (
+    process.env.NETLIFY === 'true' ||
+    Boolean(process.env.NETLIFY_LOCAL) ||
+    fnName.includes('netlify') ||
+    Boolean(fnName && (process.env.SITE_ID || process.env.DEPLOY_ID || process.env.CONTEXT))
+  );
+}
+
+export function resolveTrustedClientIP(req: NextRequest): string {
   if (process.env.VERCEL === '1') {
     const ip = req.headers
       .get('x-vercel-forwarded-for')
+      ?.trim();
+
+    if (ip && isIP(ip)) {
+      return ip;
+    }
+
+    throw new Error('Client IP unavailable');
+  }
+
+  if (isNetlifyRuntime()) {
+    const ip = req.headers
+      .get('x-nf-client-connection-ip')
       ?.trim();
 
     if (ip && isIP(ip)) {
@@ -59,7 +81,7 @@ export async function checkoutRateLimit(
   };
 
   try {
-    const ip = getClientIP(req);
+    const ip = resolveTrustedClientIP(req);
 
   const keys = [
   {
@@ -108,7 +130,11 @@ if (identity) {
 
     return null;
 
-  } catch {
+  } catch (err) {
+    console.error(
+      '[checkout-rate-limit] Rate limit guard unavailable:',
+      err instanceof Error ? err.message : 'unknown'
+    );
     return NextResponse.json(
       {
         error: 'Service temporarily unavailable',

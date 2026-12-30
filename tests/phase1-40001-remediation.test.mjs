@@ -191,6 +191,20 @@ test('Migration 056 hotfixes moderate_desk_admission num_nulls with transactiona
   assert.equal(mod.err40001, 0);
 });
 
+test('lib/checkout-rate-limit trusts x-nf-client-connection-ip on Netlify and x-vercel-forwarded-for on Vercel without trusting spoofable x-forwarded-for', () => {
+  const src = read('lib/checkout-rate-limit.ts');
+  assert.match(src, /function isNetlifyRuntime\(\)/);
+  assert.match(src, /get\('x-nf-client-connection-ip'\)/);
+  assert.match(src, /get\('x-vercel-forwarded-for'\)/);
+  assert.equal(/get\('x-forwarded-for'\)/.test(src), false, 'Must never trust spoofable x-forwarded-for for rate-limit IP');
+  assert.match(src, /fnName\.includes\('netlify'\)/);
+  assert.match(src, /isIP\(ip\)/);
+
+  const logoutSrc = read('app/api/gh-command/logout/route.ts');
+  assert.match(logoutSrc, /gh_cmd_session/);
+  assert.match(logoutSrc, /gh_cmd_actor/);
+});
+
 test('lib/supabase-resilience runtime behavior: conflict classification and AbortSignal deadline enforcement', async () => {
   const src = read('lib/supabase-resilience.ts');
   assert.match(src, /export const CONFLICT_SQLSTATES = new Set\(\['PT409', '40001'\]\);/);
