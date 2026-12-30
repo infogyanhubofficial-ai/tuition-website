@@ -4,7 +4,7 @@ import { publicPage } from "@/lib/page-metadata";
 import RecordingClient from "./RecordingClient";
 
 // Same public cache lifetime as the home catalogue. Never cache a session.
-export const revalidate = 60;
+export const revalidate = 600;
 
 async function loadRecordings() {
   const db = createClient(

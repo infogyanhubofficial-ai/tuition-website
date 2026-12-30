@@ -193,6 +193,8 @@ h1{line-height:1.2;letter-spacing:-.03em}p{color:#475569}a,strong{color:#1d4ed8}
     const redirectResponse =
       NextResponse.redirect(loginUrl);
 
+    redirectResponse.headers.set("Cache-Control", "private, no-store");
+
     // Preserve Supabase session cookie changes
     supabaseResponse.cookies.getAll().forEach(
       (cookie) => {
@@ -203,6 +205,7 @@ h1{line-height:1.2;letter-spacing:-.03em}p{color:#475569}a,strong{color:#1d4ed8}
     return redirectResponse;
   }
 
+  supabaseResponse.headers.set("Cache-Control", "private, no-store");
   return supabaseResponse;
 }
 

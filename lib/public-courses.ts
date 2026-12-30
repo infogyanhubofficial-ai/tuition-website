@@ -90,4 +90,4 @@ export const publicCourses = unstable_cache(async () => {
   });
 
   return mappedCourses;
-}, ['published-online-courses'], { revalidate: 60, tags: ['published-online-courses'] });
+}, ['published-online-courses'], { revalidate: 300, tags: ['published-online-courses', 'public-catalog'] });

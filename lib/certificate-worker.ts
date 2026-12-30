@@ -43,13 +43,13 @@ async function processItem(item: Claim) {
     const path = `generated/jobs/${item.job_id}/${item.position}-${item.lease}.jpg`;
     reason = "Private Storage did not confirm the upload.";
     const upload = await db.storage.from("certificates").upload(path, bytes, {
-      contentType: "image/jpeg", upsert: false, cacheControl: "0",
+      contentType: "image/webp", upsert: false, cacheControl: "0",
     });
     if (upload.error || !upload.data) throw Error(reason);
 
     reason = "The uploaded image could not be read back or did not match the rendered file.";
     const response = await certificateFile(path);
-    if (!response.ok || response.headers.get("content-type") !== "image/jpeg" ||
+    if (!response.ok || response.headers.get("content-type") !== "image/webp" ||
         !Buffer.from(await response.arrayBuffer()).equals(bytes)) throw Error(reason);
 
     reason = "Could not publish the verified image. Check the record and retry.";

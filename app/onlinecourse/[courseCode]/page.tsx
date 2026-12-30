@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { CourseDetailClient } from "./CourseDetailClient";
 import { supabase } from "@/lib/supabase";
 
-export const revalidate = 300;
+export const revalidate = 600;
 
 import { siteUrl } from '@/lib/site';
 

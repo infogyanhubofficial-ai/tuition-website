@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, revalidateTag } from 'next/cache';
 import { commandAccess } from '@/lib/command-auth';
 import {
   fetchWithDeadline,
@@ -12,6 +12,7 @@ const PUBLIC_CATALOG_TABLES = new Set([
   'online_courses_v2',
   'online_tutors',
   'physicalcourses',
+  'recordings',
   'reviews',
   'syllabi_v2',
 ]);
@@ -108,10 +109,14 @@ async function handle(req:NextRequest,{params}:{params:Promise<{table:string}>})
   }
   if (response.ok && !['GET', 'HEAD'].includes(req.method) && PUBLIC_CATALOG_TABLES.has(table)) {
     try {
+      revalidateTag('published-home', 'max');
+      revalidateTag('public-catalog', 'max');
       revalidatePath('/');
       revalidatePath('/onlinecourse');
       revalidatePath('/onlinecourse/[courseCode]', 'page');
       revalidatePath('/offline-class');
+      revalidatePath('/recording');
+      revalidatePath('/syllabus/[id]', 'page');
     } catch {
       // non-fatal cache invalidation
     }

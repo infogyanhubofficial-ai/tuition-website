@@ -238,6 +238,25 @@ test('acceptsJson handles Netlify/CDN rewritten Accept headers without false 406
   assert.equal(acceptsJson('text/plain'), false);
   assert.equal(acceptsJson('image/webp, image/png'), false);
   assert.equal(acceptsJson('application/json;q=0'), false);
+  assert.equal(acceptsJson('application/json;q=0, */*'), false, 'RFC 9110: explicit q=0 on application/json must override */*');
+  assert.equal(acceptsJson('application/*;q=0, */*'), false, 'RFC 9110: explicit q=0 on application/* must override */*');
+  assert.equal(acceptsJson('application/json;q=0.9, */*;q=0.8'), true);
+
+  const mwSrc = read('middleware.ts');
+  assert.match(mwSrc, /redirectResponse\.headers\.set\("Cache-Control", "private, no-store"\)/);
+  assert.match(mwSrc, /supabaseResponse\.headers\.set\("Cache-Control", "private, no-store"\)/);
+
+  const ordersSrc = read('app/gh-command/orders/CommandClient.tsx');
+  assert.equal(ordersSrc.includes('"*,order_operations(state,version)"'), false, 'Orders must not fetch wildcard * columns');
+  assert.match(ordersSrc, /ORDER_SELECT_FIELDS/);
+  assert.match(ordersSrc, /INITIAL_ORDERS_PAGE_SIZE = 200/);
+  assert.equal(ordersSrc.includes('contact_number,order_type'), false, 'Must not select non-existent contact_number column');
+
+  const certRenderer = read('lib/certificate-renderer.tsx');
+  assert.match(certRenderer, /OUTPUT_CONTENT_TYPE = "image\/webp"/);
+  assert.match(certRenderer, /WEBP_QUALITY = 80/);
+  const certWorker = read('lib/certificate-worker.ts');
+  assert.match(certWorker, /contentType: "image\/webp"/);
 
   const dataRoute = read('app/api/admissions/data/[table]/route.ts');
   assert.match(dataRoute, /acceptsJson\(req\.headers\.get\("accept"\)\)/);

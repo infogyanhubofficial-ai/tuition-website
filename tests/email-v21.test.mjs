@@ -172,10 +172,10 @@ test('Google Calendar URL generator encodes Asia/Kathmandu start/end times, cour
 
 test('Vercel CPU & Origin Transfer optimizations are enforced across public routes, middleware, and polling', () => {
   const home = fs.readFileSync(path.join(process.cwd(), 'app/page.tsx'), 'utf8');
-  assert.ok(home.includes('export const revalidate = 300') && !home.includes('force-dynamic'));
+  assert.ok(/export const revalidate = (?:300|600)\b/.test(home) && !home.includes('force-dynamic'));
 
   const coursePage = fs.readFileSync(path.join(process.cwd(), 'app/onlinecourse/[courseCode]/page.tsx'), 'utf8');
-  assert.ok(coursePage.includes('export const revalidate = 300') && !coursePage.includes('force-dynamic'));
+  assert.ok(/export const revalidate = (?:300|600)\b/.test(coursePage) && !coursePage.includes('force-dynamic'));
 
   const mw = fs.readFileSync(path.join(process.cwd(), 'middleware.ts'), 'utf8');
   assert.ok(mw.includes('/gh-command/email-management'));

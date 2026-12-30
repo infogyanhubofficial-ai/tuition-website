@@ -104,9 +104,15 @@ function useSupabase() {
   return useMemo(() => createClient(), []);
 }
 
-function useOrders(supabase: any, enabled: boolean) {
+const INITIAL_ORDERS_PAGE_SIZE = 200;
+const ORDER_SELECT_FIELDS =
+  "id,full_name,email,whatsapp_number,order_type,order_name,paid_amount,pending_amount,locked_price,remaining_amount,payment_screenshots,status,created_at,updated_at,user_id,enrollment_id,leads_id,bill_no,order_operations(state,version)";
+
+function useOrders(supabase: any, enabled: boolean, loadAll: boolean) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   const fetchOrders = useCallback(async (forceFresh = false) => {
@@ -116,22 +122,93 @@ function useOrders(supabase: any, enabled: boolean) {
       invalidateCommandCache("physical_leads");
     }
     setLoading(true);
-    async function pages(table: string, fields: string) {
-      const data = [];
+    setError(null);
+
+    async function fetchOrderRows() {
+      if (!loadAll) {
+        const result = await supabase
+          .from("orders_v2")
+          .select(ORDER_SELECT_FIELDS)
+          .eq("deleted", false)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(0, INITIAL_ORDERS_PAGE_SIZE);
+        if (result.error) return { data: null, error: result.error, more: false };
+        const rows = result.data || [];
+        const more = rows.length > INITIAL_ORDERS_PAGE_SIZE;
+        return {
+          data: more ? rows.slice(0, INITIAL_ORDERS_PAGE_SIZE) : rows,
+          error: null,
+          more,
+        };
+      }
+      const data: any[] = [];
       for (let start = 0; ; start += 1000) {
-        let query = supabase.from(table).select(fields).eq("deleted", false);
-        if (table === "orders_v2") query = query.order("created_at", { ascending: false });
-        const result = await query.order("id").range(start, start + 999);
-        if (result.error) return { data: null, error: result.error };
-        data.push(...result.data);
-        if (result.data.length < 1000) return { data, error: null };
+        const result = await supabase
+          .from("orders_v2")
+          .select(ORDER_SELECT_FIELDS)
+          .eq("deleted", false)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(start, start + 999);
+        if (result.error) return { data: null, error: result.error, more: false };
+        data.push(...(result.data || []));
+        if ((result.data || []).length < 1000) return { data, error: null, more: false };
       }
     }
-    const [ordRes, enrRes, leadRes] = await Promise.all([
-      pages("orders_v2", "*,order_operations(state,version)"),
-      pages("enrollments_v2", "id,is_confirmed"),
-      pages("physical_leads", "id,is_confirmed"),
+
+    async function fetchConfirmationsByIds(table: string, ids: string[]) {
+      if (ids.length === 0) return { data: [], error: null };
+      const out: any[] = [];
+      const chunkSize = 200;
+      for (let i = 0; i < ids.length; i += chunkSize) {
+        const chunk = ids.slice(i, i + chunkSize);
+        const res = await supabase
+          .from(table)
+          .select("id,is_confirmed")
+          .eq("deleted", false)
+          .in("id", chunk);
+        if (res.error) return { data: out, error: res.error };
+        out.push(...(res.data || []));
+      }
+      return { data: out, error: null };
+    }
+
+    const ordRes = await fetchOrderRows();
+
+    if (ordRes.error) {
+      console.error("Orders Fetch Error:", ordRes.error);
+      setError(ordRes.error.message || "Unable to load orders. Please retry.");
+      setLoading(false);
+      return;
+    }
+
+    const rawOrders = ordRes.data || [];
+    setHasMore(Boolean(ordRes.more));
+
+    const enrIds = Array.from(
+      new Set(
+        rawOrders
+          .filter((o: any) => ["enrollment", "Online Course"].includes(o.order_type) && Boolean(o.enrollment_id) && !o.leads_id)
+          .map((o: any) => String(o.enrollment_id))
+      )
+    ) as string[];
+    const leadIds = Array.from(
+      new Set(
+        rawOrders
+          .filter((o: any) => o.order_type === "Physical Class" && Boolean(o.leads_id) && !o.enrollment_id)
+          .map((o: any) => String(o.leads_id))
+      )
+    ) as string[];
+
+    const [enrRes, leadRes] = await Promise.all([
+      fetchConfirmationsByIds("enrollments_v2", enrIds),
+      fetchConfirmationsByIds("physical_leads", leadIds),
     ]);
+
+    if (enrRes.error || leadRes.error) {
+      setError("Orders loaded, but admission confirmation statuses could not be fully fetched. Refresh to retry.");
+    }
 
     const enrConfirmed = new Map<string, boolean>();
     (enrRes.data || []).forEach((e: any) => {
@@ -142,10 +219,7 @@ function useOrders(supabase: any, enabled: boolean) {
       leadConfirmed.set(String(l.id), Boolean(l.is_confirmed));
     });
 
-    if (ordRes.error) {
-      console.error("Orders Fetch Error:", ordRes.error);
-    } else if (ordRes.data) {
-      const normalized: Order[] = ordRes.data.map((o: any) => {
+    const normalized: Order[] = rawOrders.map((o: any) => {
         const paid = Number(o.paid_amount ?? 0);
         const pending = Number(o.pending_amount ?? 0);
         const locked = Number(o.locked_price ?? 0);
@@ -194,15 +268,14 @@ function useOrders(supabase: any, enabled: boolean) {
       });
       setOrders(normalized);
       setLastUpdatedAt(new Date());
-    }
     setLoading(false);
-  }, [supabase]);
+  }, [supabase, loadAll]);
 
   const manualRefresh = useCallback(() => fetchOrders(true), [fetchOrders]);
 
   useCommandRefresh(enabled, fetchOrders);
 
-  return { orders, loading, lastUpdatedAt, refresh: manualRefresh };
+  return { orders, loading, error, hasMore, lastUpdatedAt, refresh: manualRefresh };
 }
 
 /* ============================================================================
@@ -496,12 +569,20 @@ function OrdersManager({
   supabase,
   data,
   loading,
+  error,
+  hasMore,
+  loadAll,
+  onLoadAll,
   lastUpdatedAt,
   refresh,
 }: {
   supabase: any;
   data: Order[];
   loading: boolean;
+  error: string | null;
+  hasMore: boolean;
+  loadAll: boolean;
+  onLoadAll: () => void;
   lastUpdatedAt: Date | null;
   refresh: () => void;
 }) {
@@ -540,6 +621,11 @@ function OrdersManager({
   };
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  useEffect(() => {
+    if (searchQuery.trim().length > 0 && hasMore && !loadAll) {
+      onLoadAll();
+    }
+  }, [searchQuery, hasMore, loadAll, onLoadAll]);
   const [statusFilter, setStatusFilter] = useState<
     "all" | "pending_deposit" | "pending" | "verified" | "rejected"
   >("all");
@@ -760,6 +846,16 @@ function OrdersManager({
                 Last refreshed {lastUpdatedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
               </span>
             )}
+            {hasMore && !loadAll && (
+              <button
+                type="button"
+                onClick={onLoadAll}
+                disabled={loading}
+                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-[#BFDBFE] bg-[#EEF4FD] px-3.5 py-2 text-xs font-semibold text-[#12326B] hover:bg-[#DBEAFE] transition-colors"
+              >
+                <span>Showing latest {data.length} · Load All Historical Orders</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={refresh}
@@ -772,6 +868,24 @@ function OrdersManager({
           </div>
         }
       />
+
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#991B1B]"
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <AlertCircle size={16} aria-hidden="true" /> {error}
+          </span>
+          <button
+            type="button"
+            onClick={refresh}
+            className="min-h-[36px] rounded-lg border border-[#FCA5A5] bg-white px-3 py-1.5 text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2]"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       <OrderInsights data={data} />
 
@@ -1391,8 +1505,13 @@ export default function OrdersPage() {
     };
   }, []);
 
+  const [loadAllOrders, setLoadAllOrders] = useState(false);
   const isUnlocked = !isLocked && !loadingAuth;
-  const { orders, loading, lastUpdatedAt, refresh } = useOrders(supabase, isUnlocked);
+  const { orders, loading, error, hasMore, lastUpdatedAt, refresh } = useOrders(
+    supabase,
+    isUnlocked,
+    loadAllOrders
+  );
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1518,6 +1637,10 @@ export default function OrdersPage() {
       supabase={supabase}
       data={orders}
       loading={loading}
+      error={error}
+      hasMore={hasMore}
+      loadAll={loadAllOrders}
+      onLoadAll={() => setLoadAllOrders(true)}
       lastUpdatedAt={lastUpdatedAt}
       refresh={refresh}
     />

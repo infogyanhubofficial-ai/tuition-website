@@ -4,6 +4,8 @@ import React from "react";
 import type { Metadata } from "next";
 import OnlineCoursesPage from "./OnlineCourseClient";
 
+export const revalidate = 300;
+
 import { siteUrl } from '@/lib/site';
 const pageUrl = `${siteUrl}/onlinecourse`;
 

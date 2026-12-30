@@ -1,6 +1,6 @@
 import { publicHome } from '@/lib/public-home';
 import { certificateCount } from '@/lib/certificate-registry';
-export const revalidate = 300;
+export const revalidate = 600;
 import { publicPage } from '@/lib/page-metadata';
 import HomeClient from "./HomeClient";
 
