@@ -156,6 +156,41 @@ test('Vercel region alignment and targeted API proxy deadlines are configured sa
   }
 });
 
+test('Migration 056 hotfixes moderate_desk_admission num_nulls with transactional MD5 guard and verify-rpc-integrity covers all 17 RPCs', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const mig056 = read('supabase/migrations/202612300056_hotfix_moderate_desk_admission_num_nulls.sql');
+  const rb056 = read('supabase/rollback/202612300056_hotfix_moderate_desk_admission_num_nulls.sql');
+
+  // Must contain exact num_nulls guard in approve=true branch and never num_nonnulls on (learner, phone, new_order_name)
+  const migNoComments = mig056.replace(/^--.*$/gm, '');
+  assert.match(migNoComments, /IF num_nulls\(learner, phone, new_order_name\) > 0/);
+  assert.equal(/num_nonnulls\(learner, phone, new_order_name\)/.test(migNoComments), false);
+
+  // Must preserve PT409 and never re-introduce custom 40001
+  assert.equal(/USING\s+ERRCODE\s*=\s*'40001'/i.test(migNoComments), false);
+  assert.equal((migNoComments.match(/USING ERRCODE = 'PT409'/g) || []).length, 3);
+
+  // Must contain self-verifying transactional MD5 & ACL guard
+  assert.match(mig056, /43261f5050580b068efa5eb863c08466/);
+  assert.match(mig056, /DO \$verify_056\$/);
+  assert.match(mig056, /GRANT EXECUTE ON FUNCTION public\.moderate_desk_admission\(/);
+  assert.match(rb056, /forward correctness hotfix/i);
+
+  // Mandatory integrity verifier script must emit all 17 tracked functions cleanly
+  const manifest = JSON.parse(
+    execFileSync(process.execPath, ['scripts/verify-rpc-integrity.mjs', '--json'], { cwd: ROOT, encoding: 'utf8' })
+  );
+  assert.equal(manifest.count, 17);
+  const mod = manifest.functions.find((f) => f.proname === 'moderate_desk_admission');
+  assert.ok(mod);
+  assert.equal(mod.sourceMigration, '202612300056_hotfix_moderate_desk_admission_num_nulls.sql');
+  assert.equal(mod.normMd5, '43261f5050580b068efa5eb863c08466');
+  assert.equal(mod.numNulls, 2);
+  assert.equal(mod.numNonnulls, 1);
+  assert.equal(mod.pt409, 3);
+  assert.equal(mod.err40001, 0);
+});
+
 test('lib/supabase-resilience runtime behavior: conflict classification and AbortSignal deadline enforcement', async () => {
   const src = read('lib/supabase-resilience.ts');
   assert.match(src, /export const CONFLICT_SQLSTATES = new Set\(\['PT409', '40001'\]\);/);

@@ -1,0 +1,11 @@
+-- =============================================================================
+-- Rollback 056: Documented No-Op / Safety Notice
+-- =============================================================================
+-- Migration 056 restores the exact intended Migration 054 definition of
+-- public.moderate_desk_admission (fixing a live num_nonnulls transfer typo
+-- while keeping PT409 intact). Rolling back to the broken num_nonnulls typo or
+-- to custom SQLSTATE 40001 is intentionally NOT performed.
+-- If an emergency revert of moderate_desk_admission to pre-054 is ever required,
+-- use the audited block in supabase/rollback/202612290054_fix_custom_40001_to_pt409.sql.
+-- =============================================================================
+SELECT 'Migration 056 is a forward correctness hotfix; no destructive rollback required.' AS notice;
